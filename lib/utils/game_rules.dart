@@ -163,3 +163,15 @@ const kRuleGroceries = GameRule('La liste de courses', [
       'J’en ai · Bientôt fini · Plus rien. Seuls les produits habituels reviennent seuls sur la liste ; les autres, « Ajouter à la liste » dans leur fiche.'),
   RuleCard('🧾', 'En caisse', '« J’y vais », puis « Passer en caisse » : le ticket devient des dépenses, et ce que tu as acheté passe « J’en ai ».'),
 ]);
+
+/// Les rangs de la jauge des 7 jours (2026-12-09, `utils/hours_rank.dart`).
+const kRuleHoursRank = GameRule('Les rangs', [
+  RuleCard('🪜', 'Un rang toutes les 4 heures',
+      'Ton rang vient de tes heures actives des 7 derniers jours : un rang toutes les 4 h, 25 rangs, le sommet à 100 h.'),
+  RuleCard('🟢', 'Ce qui compte', 'Tout ton temps actif : le vert de la jauge. Sommeil, repas et détente ne comptent pas.'),
+  RuleCard('⏳', 'Il redescend tout seul',
+      'La fenêtre glisse : une heure d’il y a 7 jours qui sort te fait redescendre si tu ne la remplaces pas. La fiche dit ce qu’il faut d’ici demain pour garder ton rang.'),
+  RuleCard('🔒', 'Des noms à découvrir',
+      'Le nom d’un rang reste caché tant que tu ne l’as pas atteint. Une fois découvert, il reste visible, même si tu redescends.'),
+  RuleCard('❄', 'Figé pendant Le minimum', 'Quand tu passes au minimum, ton rang ne monte ni ne descend. Il reprend avec tes heures réelles à la fin.'),
+]);

@@ -82,8 +82,11 @@ import 'package:productivitwo_v1/widgets/week_review_screen.dart' show showWeekR
 import 'package:productivitwo_v1/widgets/freedom_screens.dart' show PendingUrgeCard;
 import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursTile;
+import 'package:productivitwo_v1/hours_rank_store.dart';
+import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursTile, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/module_proposal_card.dart';
 
@@ -187,6 +190,7 @@ class TodayViewState extends State<TodayView> {
   void initState() {
     super.initState();
     _loadBadgeSignals();
+    HoursRankStore.load();
     widget.sync?.fetchDayWindow().then((w) {
       if (mounted && w.endMin != _dayEndMin) setState(() => _dayEndMin = w.endMin);
     }).catchError((_) {});
@@ -1145,7 +1149,33 @@ class TodayViewState extends State<TodayView> {
       _hoursKey = key;
       _hours = weekHours(sessions: st.sessions, activities: st.activities, leisureIds: leisureActivityIds, now: now);
     }
+    _noteRank(_hours!);
     return WeekHoursTile(logic: widget.logic, hours: _hours!);
+  }
+
+  /// Le rang de la jauge (2026-12-09) : retient le plus haut atteint (les noms au-dessus restent cachés) et annonce
+  /// « Promu » / « Rétrogradé » une fois par changement. Rien pendant Le minimum : le rang y est figé.
+  void _noteRank(WeekHours h) {
+    final logic = widget.logic;
+    if (!logic.metaLoaded || !HoursRankStore.loaded || logic.minimumNow != null) return;
+    final level = rankLevelOf(h.activeMin);
+    final discovered = logic.noteHoursRank(level);
+    final seen = HoursRankStore.seen;
+    if (seen == level) return;
+    HoursRankStore.save(level);
+    if (seen == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (discovered && level >= kRankMax) {
+        showSummitCard(context, logic, h);
+        return;
+      }
+      ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
+        content: Text(rankChangeLine(from: seen, to: level, activeMin: h.activeMin, discovered: discovered), key: const Key('rank-change')),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: 'Voir', onPressed: () => showWeekHoursSheet(context, logic)),
+      ));
+    });
   }
 
   /// Lance (ou reprend) une Guérilla / une Offensive — boutons de l'en-tête

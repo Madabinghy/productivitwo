@@ -321,3 +321,37 @@ WeekHours weekHours({
     dayLeisure: dayLeisure,
   );
 }
+
+/// Le record : la meilleure fenêtre de 168 h jamais tenue (heures actives), cherchée sur [days] jours au plus.
+/// `(minutes actives, fin de la fenêtre)` ; `(0, null)` sans rien d'actif. Sert à la carte du sommet des rangs.
+(int, DateTime?) bestActiveWindow({
+  required List<Session> sessions,
+  required List<Activity> activities,
+  required DateTime now,
+  Set<String> leisureIds = const {},
+  int days = 370,
+}) {
+  final nowMin = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+  DateTime? first;
+  for (final s in sessions) {
+    if (s.deleted) continue;
+    if (first == null || s.startAt.isBefore(first)) first = s.startAt;
+  }
+  if (first == null || !first.isBefore(nowMin)) return (0, null);
+  final floor = nowMin.subtract(Duration(days: days));
+  final from = first.isBefore(floor) ? floor : DateTime(first.year, first.month, first.day, first.hour, first.minute);
+  final n = nowMin.difference(from).inMinutes;
+  if (n <= 0) return (0, null);
+  final cells = List<HoursKind>.filled(n, HoursKind.free);
+  _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
+  var sum = 0, best = 0, bestEnd = -1;
+  for (var i = 0; i < n; i++) {
+    if (cells[i] == HoursKind.active) sum++;
+    if (i >= kWeekHoursMin && cells[i - kWeekHoursMin] == HoursKind.active) sum--;
+    if (sum > best) {
+      best = sum;
+      bestEnd = i;
+    }
+  }
+  return best == 0 ? (0, null) : (best, from.add(Duration(minutes: bestEnd + 1)));
+}

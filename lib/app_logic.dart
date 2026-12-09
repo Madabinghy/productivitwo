@@ -2669,6 +2669,20 @@ class AppLogic implements HuntStore {
   /// qui en dépendent attendent ce premier passage pour ne pas clignoter.
   bool metaLoaded = false;
 
+  /// Le plus haut rang atteint sur la jauge des 7 jours (`data/meta.hoursRankTop`, `utils/hours_rank.dart`) : les
+  /// noms des rangs au-dessus restent cachés. Null = jamais posé (le premier passage le pose sans rien annoncer).
+  int? hoursRankTop;
+
+  /// Note le rang du moment : vrai quand il vient d'être DÉCOUVERT (plus haut que tout ce qui a été atteint).
+  bool noteHoursRank(int level) {
+    if (!metaLoaded) return false;
+    final top = hoursRankTop;
+    if (top != null && level <= top) return false;
+    hoursRankTop = level;
+    sync?.setMetaFields({'hoursRankTop': level});
+    return top != null;
+  }
+
   /// Enregistre la revue de la semaine qui commence à [monday].
   Future<void> saveWeekReview(String monday, WeekReview r) async {
     weekReviews = {...weekReviews, monday: r};
