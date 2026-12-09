@@ -58,7 +58,6 @@ import 'package:productivitwo_v1/widgets/sniper_screen.dart' show kSniperAccent,
 import 'package:productivitwo_v1/widgets/card_reveal.dart' show CardRevealPrompt;
 import 'package:productivitwo_v1/utils/sniper.dart' show SniperPlan, SniperScope, kSniperKind;
 import 'package:productivitwo_v1/sniper_now.dart';
-import 'package:productivitwo_v1/utils/routine_moments.dart' show currentMoment, kMomentMiracle;
 import 'package:productivitwo_v1/utils/run_session.dart' show PendingRun;
 import 'package:productivitwo_v1/widgets/sniper_scope.dart' show MagRound, SniperModeTile, sniperRounds;
 import 'package:productivitwo_v1/utils/mode.dart' show DayMode;
@@ -1019,11 +1018,8 @@ class TodayViewState extends State<TodayView> {
     (kind: kOffensiveKind, tooltip: 'Offensive · en forme, à fond', accent: kOffensiveAccent, light: Color(0xFF2A6F94), name: 'Offensive', line: 'en forme, à fond'),
   ];
 
-  bool get _inMiracle {
-    final l = widget.logic, now = l.livedNowMinNow;
-    final m = currentMoment(now, l.moments);
-    return m.key == kMomentMiracle && now >= m.startMin && now < m.endMin;
-  }
+  /// Pendant le Miracle Morning : sa fenêtre réglée, ou un bloc « Miracle morning » en cours (2026-12-09).
+  bool get _inMiracle => inMiracleNow(widget.logic);
 
   /// Le mode qui va avec l'élan du moment : Flemme → Guérilla, Normal →
   /// Sniper, En forme → Offensive ; rien en recharge.

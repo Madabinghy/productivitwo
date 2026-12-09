@@ -112,6 +112,32 @@ Map<String, (int, int)> withMiracleWindow(Map<String, (int, int)> windows, {requ
   };
 }
 
+/// Un bloc « Miracle morning » du programme (2026-12-09) RÉSERVE le moment pour ce jour-là : le Miracle Morning prend
+/// la fenêtre du bloc [startMin] → [endMin] (minutes de la journée vécue), à la place de celle du réglage. Un moment
+/// qui commence pendant le bloc commence à sa fin, un moment qui court encore au début du bloc s'arrête à son début,
+/// un moment tenu tout entier dans le bloc s'efface.
+List<Moment> timedMomentsWithMiracleBlock(List<Moment> timed, int startMin, int endMin) {
+  if (endMin <= startMin) return timed;
+  final out = <Moment>[kMiracleMoment.withWindow(startMin, endMin)];
+  for (final m in timed) {
+    if (m.key == kMomentMiracle) continue;
+    if (m.startMin >= startMin && m.endMin <= endMin) continue;
+    if (m.startMin >= startMin && m.startMin < endMin) {
+      out.add(m.withWindow(endMin, m.endMin));
+    } else if (m.startMin < startMin && m.endMin > startMin) {
+      out.add(m.withWindow(m.startMin, startMin));
+    } else {
+      out.add(m);
+    }
+  }
+  out.sort((a, b) => a.startMin.compareTo(b.startMin));
+  return out;
+}
+
+/// Vrai si une routine est rangée dans le moment Miracle Morning (placée ou répartie dessus).
+bool hasMiracleRoutine(Iterable<Activity> activities) => activities.any(
+    (a) => a.isHabit && !a.deleted && (a.splitMoments.contains(kMomentMiracle) || (a.splitMoments.length < 2 && momentKeyOf(a) == kMomentMiracle)));
+
 /// Les six moments (horaires réglés + toute la journée + libre), pour les vues.
 List<Moment> momentsWith(Map<String, (int, int)> windows, {int dayStartMin = kDefaultDayStartMin}) => [
       ...timedMomentsWith(windows, dayStartMin: dayStartMin),
