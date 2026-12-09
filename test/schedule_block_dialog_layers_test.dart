@@ -133,14 +133,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(block.activityId, 'a1');
   });
-  testWidgets('Miracle morning n’est plus proposé comme mode', (tester) async {
+  testWidgets('Miracle morning se propose comme mode', (tester) async {
     final free = ScheduleBlock(startTime: '05:30', durationMin: 60, title: '', category: 'personal');
     await open(tester, free)();
     expect(find.byKey(const ValueKey('block-mode-deep')), findsOneWidget);
-    expect(find.byKey(const ValueKey('block-mode-morning')), findsNothing);
-    await save(tester);
-    await tester.pumpAndSettle();
-    expect(free.timeBlock, isNull);
+    expect(find.byKey(const ValueKey('block-mode-morning')), findsOneWidget);
   });
 
   testWidgets('un ancien bloc Miracle morning garde son mode', (tester) async {

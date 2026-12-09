@@ -2255,12 +2255,11 @@ class _BlockEditSheetState extends State<_BlockEditSheet> {
                     letterSpacing: 1,
                     color: Theme.of(context).colorScheme.onSurface.withOpacity(.55))),
             const SizedBox(height: 4),
-            Text('Deep work lance une Offensive, Petites choses une Guérilla. Détente : tu choisis de quoi souffler, et le bloc ne pèse sur rien.',
+            Text('Deep work lance une Offensive, Petites choses une Guérilla. Miracle morning : le Sniper déroule tes routines du réveil, dans ton ordre. Détente : tu choisis de quoi souffler, et le bloc ne pèse sur rien.',
                 style: TextStyle(fontSize: 11.5, height: 1.3, color: Theme.of(context).colorScheme.onSurface.withOpacity(.55))),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              // « Miracle morning » n'est plus proposé (2026-11-21 : c'est un moment de la journée) ; un bloc qui l'est déjà le garde.
-              for (final k in ['deep', 'small', if (widget.block.timeBlock == 'morning') 'morning', 'leisure', if (widget.block.timeBlock == 'buffer') 'buffer'])
+              for (final k in ['deep', 'small', 'morning', 'leisure', if (widget.block.timeBlock == 'buffer') 'buffer'])
                 ChoiceChip(
                   avatar: Icon(Icons.circle, size: 9, color: kTimeBlockColors[k]),
                   label: Text(kTimeBlockLabels[k]!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),

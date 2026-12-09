@@ -1516,6 +1516,21 @@ class _WeekViewState extends State<WeekView> {
           category: 'personal',
           timeBlock: 'small'),
     ),
+    // Miracle morning (revenu le 2026-12-09) : réserve le moment Miracle Morning pour ce jour-là ; au ▶ (mobile),
+    // le Sniper déroule les routines du réveil dans ton ordre.
+    _PlaceItem(
+      key: 'time:morning',
+      group: 'Poser du temps',
+      title: 'Miracle morning',
+      defaultMin: 60,
+      color: const Color(0xFFFFD27A),
+      make: (s, dur) => ScheduleBlock(
+          startTime: '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}',
+          durationMin: dur,
+          title: 'Miracle morning',
+          category: 'routine',
+          timeBlock: 'morning'),
+    ),
     // Détente (2026-11-18) : du temps pour souffler ; au ▶ (mobile), on choisit de quoi.
     _PlaceItem(
       key: 'time:leisure',
@@ -1736,9 +1751,13 @@ class _WeekViewState extends State<WeekView> {
     setState(() => (_byDay[key] ??= []).add(block));
     await widget.sync.upsertScheduleBlock(key, block);
     final left = it.remainingMin - dur;
+    // Un Miracle morning avant le début de la journée tombe dans la nuit de la veille : ses routines ne compteraient
+    // pas pour ce jour-là.
+    final night = block.timeBlock == 'morning' && startMin < widget.dayStartMin;
     _snack(
         '« ${it.title} » posé ${_kDayLong[d.weekday - 1]} ${d.day} à ${_hhmm(startMin)}'
-        '${it.remainingMin > 0 ? (left >= 10 ? ' · il reste ${_fmtHm(left)}' : ' · couvert') : ''}',
+        '${it.remainingMin > 0 ? (left >= 10 ? ' · il reste ${_fmtHm(left)}' : ' · couvert') : ''}'
+        '${night ? ' · ta journée commence à ${_hhmm(widget.dayStartMin)} : avance « La journée commence à » dans les Paramètres de l’app, sinon c’est encore la nuit' : ''}',
         actionLabel: 'Annuler', onAction: () async {
       setState(() => _byDay[key]?.remove(block));
       await widget.sync.updateBlockStatus(key, block.id, 'deleted');

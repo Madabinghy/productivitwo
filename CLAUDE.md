@@ -1771,6 +1771,19 @@ déjà faite = « Plus tard · ce midi » ; pendant le Miracle Morning = « Plus
 reste de ce qui est en jeu. Concerne aussi Pompes et Tractions (« Journée » d'après leur nom). Fiche routine : l'aide de « Toute la
 journée » le dit. Les autres écrans (lanceur, Journée parfaite) ne la découpent pas.
 
+**Le bloc Miracle morning revient** (2026-12-09, retour user : poser son Miracle Morning à 4 h 30 dans Cette semaine au lieu
+de Petites choses) : `timeBlock: "morning"` se propose de nouveau — POSER DU TEMPS de Cette semaine (`time:morning`, 60 min,
+category `routine`), le Mode de « Modifier le bloc » web (`block-mode-morning`) et « Nouveau bloc » / « Modifier » mobile. Le bloc
+RÉSERVE le moment Miracle Morning pour ce jour-là : tant qu'un bloc Miracle morning à faire est en cours (`miracleBlockNow`,
+`lib/sniper_now.dart`), le Miracle Morning prend la fenêtre du bloc (`sniperMomentsNow` → `timedMomentsWithMiracleBlock`,
+`utils/routine_moments.dart` : le matin commence à la fin du bloc, un moment qui courait encore s'arrête à son début), même s'il n'est
+pas réglé ; la tuile du mode passe sur le Sniper (`inMiracleNow`, `_inMiracle` de `today_view.dart`) et le ▶ du bloc ouvre le Sniper,
+qui déroule le rituel dans l'ordre réglé. Sans routine rangée dans le Miracle Morning (`hasMiracleRoutine`), le rituel prend celles du
+MATIN (`sniperScopeOf(ritualOf: kMomentMorning)` : leur part du matin pour une routine répartie). Le bloc doit tomber après le début
+de la journée vécue : posé avant (`dayStartMin`), il appartient à la nuit de la veille — Cette semaine le dit à la pose. Serveur :
+`schedule_day {timeBlock:"morning"}` à poser seulement à la demande (description de `tools.ts`). Ce qui précède sur « le bloc Miracle
+morning n'est plus proposé » décrit l'état d'avant.
+
 ## MAINTENANT, la bonne chose (2026-11-07, maquette validée, 3 lots)
 
 UNE chose en grand, choisie dans un ordre fixe, avec la règle qui a gagné. **Lot 1 livré (l'ordre et le « parce que »)** : logique

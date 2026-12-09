@@ -3164,9 +3164,9 @@ class _AppRootState extends State<AppRoot>
     if (st == null) return;
     // Un bloc de temps réserve un MODE (retour user 2026-10-31) : Deep work =
     // Offensive, Petites choses = Guérilla ; leur chrono compte pour le bloc.
-    // Un ancien bloc « Miracle morning » (plus proposé depuis le 2026-11-21 : le
-    // Miracle Morning est un moment de la journée) ouvre le Sniper, qui déroule
-    // les routines du moment. Comme tout bloc de temps, il se règle au chrono.
+    // Un bloc « Miracle morning » (revenu le 2026-12-09) réserve le moment
+    // Miracle Morning pour ce jour-là : il ouvre le Sniper, qui déroule les
+    // routines du moment. Comme tout bloc de temps, il se règle au chrono.
     if (block.timeBlock == 'morning') {
       await showSniperScreen(context, logic, badges: _badges);
       if (mounted) setState(() {});

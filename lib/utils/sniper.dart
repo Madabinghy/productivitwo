@@ -104,7 +104,10 @@ class SniperScope {
 }
 
 /// Le moment vu par le Sniper, d'après la journée en routines ([buildRoutineDay]).
-SniperScope sniperScopeOf(RoutineDay day) {
+///
+/// [ritualOf] = pendant le Miracle Morning, le moment dont les routines font le rituel quand aucune n'est rangée dans
+/// le Miracle Morning lui-même (2026-12-09 : celles du matin).
+SniperScope sniperScopeOf(RoutineDay day, {String? ritualOf}) {
   final cur = day.current;
   final section = <String, int>{}, later = <String, String>{}, shareLeft = <String, int>{}, shareLabel = <String, String>{};
   final from = <String>{};
@@ -112,7 +115,8 @@ SniperScope sniperScopeOf(RoutineDay day) {
   final ritual = cur.key == kMomentMiracle;
   for (final s in day.slots) {
     if (s.reached || day.dismissed.contains(s.id)) continue;
-    final m = day.timed.where((x) => x.key == s.moment).firstOrNull;
+    final mk = ritual && ritualOf != null && s.moment == ritualOf ? cur.key : s.moment;
+    final m = day.timed.where((x) => x.key == mk).firstOrNull;
     final key = 'routine:${s.id}';
     if (m == null) {
       // « Toute la journée » à plusieurs fois par jour : répartie sur la journée (du matin au soir). Libre et

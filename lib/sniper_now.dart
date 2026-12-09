@@ -8,7 +8,7 @@ import 'package:productivitwo_v1/utils/sniper_block.dart';
 import 'package:productivitwo_v1/utils/sniper_container.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
 import 'package:productivitwo_v1/utils/time_spent.dart' show estimateFactor, spentByAction;
-import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin;
+import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
 
 /// Ce que le Sniper viserait là, maintenant : partagé par le viseur de l'écran
 /// Sniper et par la miniature de la tuile du mode d'Aujourd'hui, pour qu'ils
@@ -44,14 +44,42 @@ typedef SniperBudget = ({int minutes, int untilMin, ScheduleBlock? until});
 /// Réel / estimé des actions (1 quand rien n'est mesuré).
 double sniperFactorNow(AppLogic logic) => estimateFactor(logic.currentProjects, spentByAction(logic.state.sessions)) ?? 1;
 
+/// Le bloc « Miracle morning » à faire en cours (2026-12-09), sinon null : il réserve le moment Miracle Morning.
+ScheduleBlock? miracleBlockNow(AppLogic logic) {
+  try {
+    final now = logic.livedNowMinNow;
+    for (final b in logic.todayBlocks) {
+      if (b.timeBlock != 'morning' || b.status != 'pending') continue;
+      if (now >= blockStartMin(b) && now < blockEndMin(b)) return b;
+    }
+  } catch (_) {}
+  return null;
+}
+
+/// Les moments de la journée vus par le Sniper : ceux du réglage, et pendant un bloc « Miracle morning », le Miracle
+/// Morning à la fenêtre du bloc.
+List<Moment> sniperMomentsNow(AppLogic logic) {
+  final b = miracleBlockNow(logic);
+  return b == null ? logic.moments : timedMomentsWithMiracleBlock(logic.moments, blockStartMin(b), blockEndMin(b));
+}
+
+/// Vrai pendant le Miracle Morning : sa fenêtre réglée, ou un bloc « Miracle morning » en cours.
+bool inMiracleNow(AppLogic logic) {
+  final now = logic.livedNowMinNow;
+  final m = currentMoment(now, sniperMomentsNow(logic));
+  return m.key == kMomentMiracle && now >= m.startMin && now < m.endMin;
+}
+
 /// Le moment vu par le Sniper, là, maintenant : les routines du moment, ce qui reste des moments d'avant, ce qui
-/// attend plus tard. À moins d'un quart d'heure de la fin d'un moment, c'est déjà le suivant.
+/// attend plus tard. À moins d'un quart d'heure de la fin d'un moment, c'est déjà le suivant. Pendant le Miracle
+/// Morning sans routine rangée dedans, le rituel prend les routines du matin.
 SniperScope? sniperScopeNow(AppLogic logic) {
   try {
-    final ms = logic.moments;
+    final ms = sniperMomentsNow(logic);
     final shift = sniperMomentShift(logic.livedNowMinNow, ms);
     final ymd = logic.livedYmdNow;
-    return sniperScopeOf(buildRoutineDay(
+    final ritualOf = hasMiracleRoutine(logic.state.activeActivities) ? null : kMomentMorning;
+    return sniperScopeOf(ritualOf: ritualOf, buildRoutineDay(
       activities: logic.state.activeActivities,
       hits: logic.state.habitHits,
       now: DateTime.now().add(Duration(minutes: shift)),

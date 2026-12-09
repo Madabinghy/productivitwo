@@ -4192,7 +4192,7 @@ async function executeScheduleDay(
     reportReason: b.reportReason ?? null, // raison donnée au moment du report
     sessionTemplateId: b.sessionTemplateId ?? null, // séance (déroulé) → ▶ = player
     // Bloc de TEMPS (2026-10-31) : "deep" | "small" | "buffer", sans source.
-    // "morning" (2026-11-16) = Miracle morning : le bloc ouvre « Mon Miracle Morning ».
+    // "morning" = Miracle morning : le bloc réserve le moment Miracle Morning (le Sniper déroule ses routines).
     // "leisure" (2026-11-18) = Détente : du temps pour souffler, qui ne pèse sur rien.
     ...(b.timeBlock === "deep" || b.timeBlock === "small" || b.timeBlock === "morning" || b.timeBlock === "leisure" || b.timeBlock === "buffer"
       ? { timeBlock: b.timeBlock }
