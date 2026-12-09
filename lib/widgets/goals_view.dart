@@ -29,6 +29,8 @@ import 'package:productivitwo_v1/widgets/actions_view.dart' show ActionsView;
 import 'package:productivitwo_v1/run_session_store.dart' show RunSessionStore;
 import 'package:productivitwo_v1/utils/modules.dart' show AppModule;
 import 'package:productivitwo_v1/utils/offensive.dart' show kOffensiveKind, kPressingFront, kTodayFront;
+import 'package:productivitwo_v1/utils/work_split.dart';
+import 'package:productivitwo_v1/widgets/work_sessions_section.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/offensive_screen.dart' show kOffensiveAccent, showOffensiveScreen;
 
@@ -95,6 +97,33 @@ class _GoalsViewState extends State<GoalsView> {
   List<CaptureItem> _pendingCaptures = const [];
   bool _todayAll = false;
   static const _kTodayMax = 5;
+  /// Mes projets | Mon travail (2026-12-09, `utils/work_split.dart`) : le côté affiché, gardé sur l'appareil.
+  static const _kSideKey = 'projects_side';
+  ProjectSide _side = ProjectSide.own;
+
+  Map<String, String> get _sides => widget.logic?.projectSides ?? const {};
+  /// Le côté de chaque projet, recalculé à chaque dessin (`_readSides`).
+  Map<String, ProjectSide> _sideMap = const {};
+  ProjectSide _sideOf(Project p) => _sideMap[p.id] ?? ProjectSide.own;
+
+  /// La bascule n'existe que s'il y a du travail à séparer : sans projet à séances, l'onglet reste entier.
+  bool _split = false;
+
+  void _readSides() {
+    _sideMap = sidesOf(_projects, overrides: _sides);
+    _split = _projects.any((p) => p.status == 'active' && !isFolderProject(p, _projects) && _sideOf(p) == ProjectSide.work);
+  }
+
+  Future<void> _setSide(ProjectSide side) async {
+    if (side == _side) return;
+    setState(() {
+      _side = side;
+      _todayAll = false;
+    });
+    _open.reset();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kSideKey, side == ProjectSide.work ? kSideWork : kSideOwn);
+  }
 
   List<Domain> get domains => widget.domains;
 
@@ -118,6 +147,7 @@ class _GoalsViewState extends State<GoalsView> {
         if (d != null) _domainFilter = d.toSet();
         _hintSeen = prefs.getBool(_kHintKey) ?? false;
         _clientFilter = c;
+        if (prefs.getString(_kSideKey) == kSideWork) _side = ProjectSide.work;
       });
     });
   }
@@ -148,7 +178,10 @@ class _GoalsViewState extends State<GoalsView> {
   String? _domainOf(Project p) => p.domainId ?? rootProjectOf(p, _projects).domainId;
 
   bool _passes(Project p) =>
-      (_domainFilter.isEmpty || _domainFilter.contains(_domainOf(p))) && inClient(_clientFilter, p, _projects);
+      (_domainFilter.isEmpty || _domainFilter.contains(_domainOf(p))) && inClient(_clientFilter, p, _projects) && _onSide(p);
+
+  /// Le projet est-il du côté affiché ? Toujours vrai tant qu'il n'y a rien à séparer.
+  bool _onSide(Project p) => !_split || _sideOf(p) == _side;
 
   /// Abonnement au stream projets AVEC réabonnement sur erreur : un stream
   /// Firestore tué (ex. bascule d'auth) figeait la liste.
@@ -214,6 +247,7 @@ class _GoalsViewState extends State<GoalsView> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
+    _readSides();
     // Domaines qui portent au moins un projet (hors veille) et racines « Pour ».
     final usedDomainIds = {for (final p in _projects) if (p.status != 'archived') _domainOf(p)};
     final filterDomains = domains.where((d) => usedDomainIds.contains(d.id)).toList();
@@ -230,6 +264,9 @@ class _GoalsViewState extends State<GoalsView> {
     final archived = _projects.where((p) => p.status == 'archived' && _passes(p)).toList()..sort((a, b) => a.title.compareTo(b.title));
     final paused = _projects.where((p) => p.status == 'active' && p.paused && !isFolderProject(p, _projects) && _passes(p)).toList();
     final nothingAtAll = _projects.isEmpty;
+    final split = _split;
+    final work = split && _side == ProjectSide.work;
+    final sessions = split ? workSessions(_projects, now, overrides: _sides) : const <WorkSession>[];
     final empty = ranked.isEmpty && done.isEmpty && archived.isEmpty && paused.isEmpty;
     final running = runningTargets(widget.sessions);
     BrickRow rowOf(Project p) => projectBricks(p, now, runningTaskIds: running.taskIds, runningActionIds: running.actionIds);
@@ -258,7 +295,15 @@ class _GoalsViewState extends State<GoalsView> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
               children: [
                 if (widget.header != null) widget.header!,
+                if (split)
+                  ProjectSideSwitch(
+                    side: _side,
+                    ownCount: _projects.where((p) => p.status == 'active' && !p.paused && !isFolderProject(p, _projects) && _sideOf(p) == ProjectSide.own).length,
+                    sessionCount: sessions.length,
+                    onChanged: _setSide,
+                  ),
                 ..._actionsTop(cs, now),
+                if (work) ..._workTop(cs, now, sessions),
                 if (empty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
@@ -266,7 +311,7 @@ class _GoalsViewState extends State<GoalsView> {
                         textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: .5))),
                   ),
                 if (live.isNotEmpty) ...[
-                  _deepHeader('MES PROJETS · ${live.length}', 'Du plus pressant', kPressingFront, 'projects-deep-pressing'),
+                  _deepHeader('${work ? 'PROJETS DU TRAVAIL' : 'MES PROJETS'} · ${live.length}', 'Du plus pressant', kPressingFront, 'projects-deep-pressing'),
                   for (final m in live) _item(m, liveRows[m.project.id]!, now, defaultId: null, moment: m == live.first),
                 ],
                 if (upcoming.isNotEmpty) ..._section('upcoming', 'À VENIR · ${upcoming.length}', [
@@ -281,7 +326,7 @@ class _GoalsViewState extends State<GoalsView> {
                 if (archived.isNotEmpty) ..._section('archived', 'EN VEILLE · ${archived.length}', [
                   for (final p in archived) _plainRow(p, 'en veille'),
                 ]),
-                ..._looseSection(cs, now),
+                if (!work) ..._looseSection(cs, now),
                 const SizedBox(height: 8),
                 Center(
                   child: TextButton.icon(
@@ -735,7 +780,12 @@ class _GoalsViewState extends State<GoalsView> {
     if (pending != null) {
       await showOffensiveScreen(context, logic, resume: pending);
     } else {
-      await showOffensiveScreen(context, logic, front: front, deepWork: true, autoStart: true);
+      await showOffensiveScreen(context, logic,
+          front: front,
+          deepWork: true,
+          autoStart: true,
+          onlyProjectIds: _split ? {for (final p in _projects) if (_sideOf(p) == _side) p.id} : null,
+          withLoose: !_split || _side == ProjectSide.own);
     }
     if (mounted) setState(() {});
   }
@@ -747,7 +797,9 @@ class _GoalsViewState extends State<GoalsView> {
     final today = focusToday(now);
     final parole = logic.paroles[logic.livedTodayYmd]?.ids.toSet() ?? const <String>{};
     final program = {for (final b in logic.todayBlocks) if (b.status == 'pending') ...b.targetActionIds};
-    final list = todayActions(projects: _projects, activities: widget.activities, today: today, paroleIds: parole, programActionIds: program);
+    final all = todayActions(projects: _projects, activities: widget.activities, today: today, paroleIds: parole, programActionIds: program);
+    // Les actions sans projet restent du côté de « Mes projets ».
+    final list = !_split ? all : [for (final x in all) if (x.project == null ? _side == ProjectSide.own : _sideOf(x.project!) == _side) x];
     _inToday = {for (final x in list) x.action.id};
     final shown = _todayAll ? list : list.take(_kTodayMax).toList();
     final n = _pendingCaptures.length;
@@ -796,6 +848,20 @@ class _GoalsViewState extends State<GoalsView> {
               child: Text(_todayAll ? 'Réduire' : '+ ${list.length - _kTodayMax} autre${list.length - _kTodayMax > 1 ? 's' : ''}'),
             ),
           ),
+      ],
+    ];
+  }
+
+  /// « Mon travail » : les séances à venir par client avec l'état de leur préparation (`WorkSessionsSection`),
+  /// puis le travail au fil de l'eau.
+  List<Widget> _workTop(ColorScheme cs, DateTime now, List<WorkSession> sessions) {
+    final flow = flowWork(_projects, now, overrides: _sides).where((x) => !_inToday.contains(x.action.id)).toList();
+    _inToday = {..._inToday, for (final x in flow) x.action.id};
+    return [
+      WorkSessionsSection(sessions: sessions, onOpen: (s) => _openPlan(s.project, taskId: s.taskToOpen.id)),
+      if (flow.isNotEmpty) ...[
+        ListSectionTitle('AU FIL DE L\'EAU · ${flow.length}'),
+        for (final x in flow) _actionLine(cs, x.action, '${x.project.title} › ${x.task.title}', project: x.project, task: x.task),
       ],
     ];
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/work_split.dart';
 import 'package:productivitwo_v1/utils/actions_logic.dart' show actionDueLabel, effectiveDueDate, flowTaskOf, focusLabel, focusToday, kFlowTaskId;
 import 'package:productivitwo_v1/utils/checklist_logic.dart' show setActionDone;
 import 'package:productivitwo_v1/utils/default_estimate.dart' show defaultEstimateFor;
@@ -618,8 +619,33 @@ class _ProjectFicheState extends State<_ProjectFiche> {
               child: Text('Prochaine action · ${m.next!.task.title} · ouvre la page focus',
                   style: TextStyle(fontSize: 12.5, color: cs.onSurface.withValues(alpha: .6))),
             ),
+          // Mes projets ou Mon travail (2026-12-09) : deviné d'après les séances, corrigeable ici.
+          if (widget.logic != null && p.status == 'active') _sideLine(cs, p),
         ],
       ),
+    );
+  }
+
+  Widget _sideLine(ColorScheme cs, Project p) {
+    final logic = widget.logic!;
+    final work = sideOf(p, widget.allProjects, overrides: logic.projectSides) == ProjectSide.work;
+    final picked = logic.projectSides.containsKey(p.id);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(children: [
+        Expanded(
+          child: Text('Rangé dans ${work ? '« Mon travail »' : '« Mes projets »'}${picked ? ' · choisi à la main' : ''}',
+              style: TextStyle(fontSize: 12.5, color: cs.onSurface.withValues(alpha: .6))),
+        ),
+        TextButton(
+          key: const ValueKey('project-side-switch'),
+          onPressed: () async {
+            await logic.setProjectSide(p.id, work ? kSideOwn : kSideWork);
+            if (mounted) setState(() {});
+          },
+          child: Text(work ? 'Mettre dans Mes projets' : 'Mettre dans Mon travail', style: const TextStyle(fontSize: 12.5)),
+        ),
+      ]),
     );
   }
 
