@@ -62,6 +62,8 @@ Future<void> showOffensiveScreen(BuildContext context, AppLogic logic,
     bool keepChrono = false,
     bool autoStart = false,
     String? front,
+    Set<String>? onlyProjectIds,
+    bool withLoose = true,
     VoidCallback? onChooseProject}) {
   return Navigator.of(context).push(MaterialPageRoute(
       fullscreenDialog: true,
@@ -77,6 +79,8 @@ Future<void> showOffensiveScreen(BuildContext context, AppLogic logic,
           keepChrono: keepChrono,
           autoStart: autoStart,
           front: front,
+          onlyProjectIds: onlyProjectIds,
+          withLoose: withLoose,
           onChooseProject: onChooseProject)));
 }
 
@@ -100,6 +104,11 @@ class OffensiveScreen extends StatefulWidget {
   final bool keepChrono;
   final bool autoStart;
   final String? front;
+
+  /// Lancé d'un côté de l'onglet Projets (« Mes projets » ou « Mon travail », 2026-12-09) : les listes « Pour
+  /// aujourd'hui » et « du plus pressant » ne prennent que ces projets ; [withLoose] = les actions sans projet aussi.
+  final Set<String>? onlyProjectIds;
+  final bool withLoose;
   final VoidCallback? onChooseProject;
   const OffensiveScreen(
       {super.key,
@@ -114,6 +123,8 @@ class OffensiveScreen extends StatefulWidget {
       this.keepChrono = false,
       this.autoStart = false,
       this.front,
+      this.onlyProjectIds,
+      this.withLoose = true,
       this.onChooseProject});
 
   @override
@@ -135,12 +146,19 @@ class _OffensiveScreenState extends State<OffensiveScreen> {
     final now = DateTime.now();
     final parole = logic.paroles[logic.livedTodayYmd]?.ids.toSet() ?? const <String>{};
     final program = {for (final b in logic.todayBlocks) if (b.status == 'pending') ...b.targetActionIds};
-    return todayActions(
+    final list = todayActions(
         projects: logic.currentProjects, activities: logic.state.activities, today: focusToday(now), paroleIds: parole, programActionIds: program);
+    final only = widget.onlyProjectIds;
+    if (only == null) return list;
+    return [for (final x in list) if (x.project == null ? widget.withLoose : only.contains(x.project!.id)) x];
   }
 
   /// MES PROJETS de Projets, du plus pressant au moins pressant.
-  List<ProjectMoment> _ranked() => rankProjectMoments(logic.currentProjects, logic.state.sessions, DateTime.now());
+  List<ProjectMoment> _ranked() {
+    final all = rankProjectMoments(logic.currentProjects, logic.state.sessions, DateTime.now());
+    final only = widget.onlyProjectIds;
+    return only == null ? all : [for (final m in all) if (only.contains(m.project.id)) m];
+  }
 
   /// Le projet du moment (le premier de Projets qui a une action prête).
   ProjectMoment? _moment() => _ranked().where((m) => !m.upcoming && m.next != null).firstOrNull;

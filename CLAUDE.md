@@ -2292,7 +2292,28 @@ jour, ton record = `bestActiveWindow` (`utils/week_hours.dart`, meilleure fenêt
 **Annonces** (`_noteRank` de `today_view.dart`, à chaque calcul de la tuile) : « Promu : Machine rodée · nouveau rang découvert » /
 « Rétrogradé : Pilier solide · 57 h actives sur 7 jours », une fois par changement face au dernier rang VU sur l'appareil
 (`HoursRankStore`, `lib/hours_rank_store.dart`, SharedPreferences `hours_rank_seen`) ; le sommet découvert ouvre sa carte. Module Analyse,
-mobile seulement. Lot 2 à venir : l'onglet Projets séparé en « Mes projets | Mon travail ».
+mobile seulement.
+**Mes projets | Mon travail** (2026-12-09, même maquette, lot 2 ; retour user : les projets perso passaient toujours derrière la prépa
+des cours) : l'onglet Projets mobile (`goals_view.dart`) porte une bascule en tête (`ProjectSideSwitch`,
+`widgets/work_sessions_section.dart`, `projects-side-own` / `projects-side-work`, côté gardé sur l'appareil `projects_side`) —
+**Mes projets** = ce qui a un but et une fin, **Mon travail** = ce qui revient de séance en séance. Rien ne change dans les
+projets : seul l'affichage se sépare. Logique pure `utils/work_split.dart` : `sideOf` / `sidesOf` (en une passe) — le choix fait à la
+main pour le projet, sinon pour son dossier, sinon deviné : du TRAVAIL dès que le projet, ou un projet du même dossier, porte une
+vraie séance (`hasSessions` : séance native, ou jalon accompagné de sa préparation ou de sa clôture ; un simple jalon de plan n'en
+fait pas du travail). Choix à la main = `data/meta.projectSides {<id>: own|work}` (`AppLogic.projectSides` / `setProjectSide`, champ
+remplacé en entier, flux meta de main.dart, dans `kBackupMetaKeys`), posé depuis la fiche projet (appui long sur une ligne) : « Rangé
+dans « Mon travail » · Mettre dans Mes projets » (`project-side-switch`). La bascule n'existe que s'il y a du travail à séparer
+(`_split`) : sans projet à séances, l'onglet reste entier. Chaque côté filtre tout l'onglet (`_onSide` dans `_passes`) : POUR
+AUJOURD'HUI (les actions sans projet restent côté Mes projets), la liste des projets et son projet du moment, À venir · En pause ·
+Terminés · En veille, SANS PROJET (Mes projets seulement), et les deux Deep work (`showOffensiveScreen(onlyProjectIds:, withLoose:)` :
+« Pour aujourd'hui » et « du plus pressant » ne prennent que les projets du côté affiché). **Mon travail** ajoute en tête
+`WorkSessionsSection` : SÉANCES · n · « k à préparer » — les séances pas encore faites des 14 jours (`workSessions` → `WorkSession
+{session, client, daysTo, prepared, prepLabel, whenLabel, taskToOpen}`, en retard d'abord, puis date et heure), rangées par client
+(`sessionsByClient` : le dossier, sinon le projet), une ligne par séance (jour, heure, titre, « demain » · « dans 5 j » · « en
+retard », « prête » · « à imprimer » · « 1 / 3 préparé ») ; la première pas prête est cerclée et le bouton « Préparer · … »
+(`work-prepare-next`, `nextToPrepare`) ouvre sa préparation dans le projet déplié ; tap sur une séance = sa préparation tant qu'elle
+n'est pas finie, sinon la séance. Puis AU FIL DE L'EAU (`flowWork` : la prochaine action hors tâches de séance de chaque projet de
+travail), puis PROJETS DU TRAVAIL (les lignes habituelles). Pas encore : le web (tableau Projets), la tuile Projets d'Aujourd'hui.
 
 ## Modules (2026-11-16, inventaire validé « cœur, modules, à couper » + maquette « Modules et parcours », 6 lots)
 

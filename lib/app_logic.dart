@@ -2673,6 +2673,24 @@ class AppLogic implements HuntStore {
   /// noms des rangs au-dessus restent cachés. Null = jamais posé (le premier passage le pose sans rien annoncer).
   int? hoursRankTop;
 
+  /// Projets rangés à la main dans « Mes projets » ou « Mon travail » (`data/meta.projectSides`, `utils/work_split.dart`) ;
+  /// sans choix, le côté est deviné (un projet à séances = du travail).
+  Map<String, String> projectSides = const {};
+
+  /// Range un projet d'un côté ([side] = `own` | `work`), ou rend le choix au tri automatique (null).
+  Future<void> setProjectSide(String projectId, String? side) async {
+    final next = {...projectSides};
+    if (side == null) {
+      next.remove(projectId);
+    } else {
+      next[projectId] = side;
+    }
+    projectSides = next;
+    onChange();
+    // Le champ est remplacé en entier : une fusion garderait un choix retiré.
+    await sync?.replaceMetaField('projectSides', next);
+  }
+
   /// Note le rang du moment : vrai quand il vient d'être DÉCOUVERT (plus haut que tout ce qui a été atteint).
   bool noteHoursRank(int level) {
     if (!metaLoaded) return false;

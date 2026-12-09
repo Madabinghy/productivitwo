@@ -90,6 +90,7 @@ import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/utils/embers.dart' show EmberSpend;
 import 'package:productivitwo_v1/utils/rest_periods.dart' show parseRestPeriods;
 import 'package:productivitwo_v1/utils/hard_days.dart' show parseHardDays;
+import 'package:productivitwo_v1/utils/work_split.dart' show parseProjectSides;
 import 'package:productivitwo_v1/utils/minimum.dart' show parseMinimumPeriods, minimumPeriodsToJson;
 import 'package:productivitwo_v1/utils/seasons.dart' show parseSeasons;
 import 'package:productivitwo_v1/utils/acquired.dart' show parseAcquired, parseAcquireAsked;
@@ -1847,6 +1848,7 @@ class _AppRootState extends State<AppRoot>
       final periods = parseRestPeriods(m['restPeriods']);
       final freezes = parseRestPeriods(m['freezes']);
       final hardDays = parseHardDays(m['hardDays']);
+      final sides = parseProjectSides(m['projectSides']);
       final rankTopRemote = (m['hoursRankTop'] as num?)?.toInt();
       final rankTop = rankTopRemote == null ? logic.hoursRankTop : max(rankTopRemote, logic.hoursRankTop ?? 0);
       // Nouveau compte (2026-11-16) : meta presque vide et pas encore de réglage des modules → le cœur seul.
@@ -1899,6 +1901,7 @@ class _AppRootState extends State<AppRoot>
           periods.map((x) => x.toJson().toString()).join('|') == logic.restPeriods.map((x) => x.toJson().toString()).join('|') &&
           freezes.map((x) => x.toJson().toString()).join('|') == logic.freezes.map((x) => x.toJson().toString()).join('|') &&
           hardDays.join('|') == logic.hardDays.join('|') &&
+          sides.toString() == logic.projectSides.toString() &&
           rankTop == logic.hoursRankTop &&
           modules.sameAs(logic.modules) &&
           journey.sameAs(logic.journey) &&
@@ -1954,6 +1957,7 @@ class _AppRootState extends State<AppRoot>
       logic.restPeriods = periods;
       logic.freezes = freezes;
       logic.hardDays = hardDays;
+      logic.projectSides = sides;
       logic.hoursRankTop = rankTop;
       logic.modules = modules;
       logic.journey = journey;
