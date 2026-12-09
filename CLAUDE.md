@@ -2265,6 +2265,34 @@ nature, sinon la nature, sinon « rien » en gris — `hoursPastShort`) ; la jau
 **Tout compris dans la feuille** (2026-11-23, demande user : voir le total sur les 168 h, pas seulement l'actif) : sous « actives sur 7
 jours », la feuille des 7 jours dit « Tout compris : 128 h tracées sur 168 h » (`week-hours-sheet-tracked`, `trackedMin`) puis, en petit et
 à leurs couleurs, actives · besoins · sommeil · détente · libres (`_sheetPart`).
+**Les rangs sur la jauge** (2026-12-09, maquette validée « Projets, travail et rangs », lot 1 ; inspiré de Productivity Challenge) :
+un rang toutes les 4 h ACTIVES sur les 168 dernières heures (`kRankStepMin`), 25 rangs, le sommet à 100 h. Le rang est RECALCULÉ à
+partir de la jauge, jamais stocké : il monte quand on travaille, redescend tout seul quand une heure ancienne sort de la fenêtre.
+Tout le temps actif compte (le vert, choix user) ; un seul rang. Logique pure `utils/hours_rank.dart` : `rankLevelOf`, `rankOf` →
+`HoursRank {level, name, floorMin, nextMin, toNextMin, progress}`, `rankTomorrow`, `rankKeepNeedMin` (ce qu'il faut d'ici demain pour
+garder son rang = seuil du rang − `tomorrowActiveMin`), `rankMarks` (crans du cadran), `rankChangeLine`. **Noms** (`rankName`, ton
+piquant choisi par l'user) : 0 Encéphalogramme plat · 1-3 Flemmard assumé · récidiviste · en rémission · 4-6 Touriste égaré · curieux ·
+assidu · 7-9 Stagiaire perdu · motivé · prometteur · 10-12 Bosseur honnête · appliqué · acharné · 13-15 Pilier fiable · solide ·
+indispensable · 16-18 Machine rodée · bien huilée · de guerre · 19-21 Forgeron occasionnel · déterminé · irrécupérable · 22-24 Forcené
+en herbe · décoré · légendaire · 25 Udarnik. **Noms cachés** (demande user) : un nom ne se découvre qu'en atteignant son rang ;
+`data/meta.hoursRankTop` = le plus haut rang atteint (`AppLogic.hoursRankTop` / `noteHoursRank`, flux meta de main.dart au plus grand
+des deux, dans `kBackupMetaKeys`), tout ce qui est en dessous est connu (`rankUnlocked`, `rankLabel` « Rang 16 », `rankNextLine`
+« pour découvrir le rang 16 ») ; le premier passage pose le rang du moment sans rien annoncer. **Figé pendant Le minimum**
+(`hoursRankNow`, `lib/hours_rank_now.dart` → `HoursRankNow {rank, real, frozen, top}`) : le rang affiché est celui du début de la période
+(jauge recalculée à cette date), ni promotion ni rétrogradation ; il reprend avec les heures réelles à la fin. Une veille de domaine ou
+le gel d'une activité ne figent PAS le rang (ils ne concernent qu'une partie du temps). **Écrans** : cadran (`_GaugePainter`) = un cran par
+rang passé dans le vert (jauges ≥ 100 px) et le seuil du rang suivant en trait doré `kRankGold` ; tuile d'Aujourd'hui = pastille dorée
+avec le numéro dans le coin bas droit (`hours-tile-rank`, bleue quand figé) ; carte d'Organisation = ligne « Rang 15 · Pilier
+indispensable » (`week-hours-rank`) ; feuille des 7 jours = `HoursRankBlock` (`widgets/hours_rank_sheet.dart`, `hours-rank-block` : RANG
+k SUR 25, nom, barre jusqu'au suivant, « Demain si rien · ↘ 55 h · Pilier fiable », « Pour garder ton rang · 4 h 50 d'ici demain ») ;
+tap = l'échelle `showHoursRankSheet` (25 → 0, `rank-row-<n>`, noms pas atteints « ? ? ? » + cadenas, le sien en doré, cadre ambre
+« demain si rien », ⓘ `kRuleHoursRank`) ; tap sur le rang 25 = la carte du sommet `showSummitCard` (carte rouge et or : nom et
+description du « travailleur de choc » une fois atteint, sinon « ? ? ? » ; LA DISTINCTION : 100 h actives en 7 jours, 14 h 20 par
+jour, ton record = `bestActiveWindow` (`utils/week_hours.dart`, meilleure fenêtre de 168 h sur 370 jours, recalculée), obtenu ou pas).
+**Annonces** (`_noteRank` de `today_view.dart`, à chaque calcul de la tuile) : « Promu : Machine rodée · nouveau rang découvert » /
+« Rétrogradé : Pilier solide · 57 h actives sur 7 jours », une fois par changement face au dernier rang VU sur l'appareil
+(`HoursRankStore`, `lib/hours_rank_store.dart`, SharedPreferences `hours_rank_seen`) ; le sommet découvert ouvre sa carte. Module Analyse,
+mobile seulement. Lot 2 à venir : l'onglet Projets séparé en « Mes projets | Mon travail ».
 
 ## Modules (2026-11-16, inventaire validé « cœur, modules, à couper » + maquette « Modules et parcours », 6 lots)
 

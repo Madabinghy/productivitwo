@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/hours_rank_now.dart';
+import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart' show kBSurface;
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
+import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
 /// Redessiné le 2026-11-18 (maquette « Couleurs de la jauge », choix user) : palette plus vive, temps libre en tirets,
@@ -24,6 +27,8 @@ const kHoursBasic = Color(0xFFFFD479);
 const kHoursSleep = Color(0xFF6F92F2);
 const kHoursFree = Color(0xFF7FF0D6);
 const kHoursLoss = Color(0xFFF5B041);
+/// Le doré des rangs (`utils/hours_rank.dart`).
+const kRankGold = Color(0xFFFFD98A);
 const _kHatchBase = Color(0xFF0F2A1E);
 
 Color hoursKindColor(HoursKind k) => switch (k) {
@@ -360,6 +365,28 @@ class _GaugePainter extends CustomPainter {
             ..strokeCap = StrokeCap.round);
     }
 
+    // Les rangs (2026-12-09) : un cran par rang passé dans le vert (jauges assez grandes), et le seuil du rang
+    // suivant en doré, dans le temps libre.
+    final marks = rankMarks(g, h.activeMin);
+    if (w >= 100) {
+      final cut = Paint()
+        ..color = hole
+        ..strokeWidth = math.max(1.2, w * .0075);
+      for (final a in marks.notches) {
+        canvas.drawLine(at(r - stroke / 2 - .5, a), at(r + stroke / 2 + .5, a), cut);
+      }
+    }
+    final na0 = marks.nextAt;
+    if (na0 != null && na0 < end - .5 * _deg) {
+      canvas.drawLine(
+          at(r - stroke / 2 - w * .018, na0),
+          at(r + stroke / 2 + w * .03, na0),
+          Paint()
+            ..color = kRankGold
+            ..strokeWidth = math.max(1.8, w * .013)
+            ..strokeCap = StrokeCap.round);
+    }
+
     if (showPrev && h.prevActiveMin > 0) {
       canvas.drawArc(
           Rect.fromCircle(center: c, radius: r - stroke / 2 - w * .027),
@@ -445,6 +472,7 @@ class WeekHoursCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final mute = cs.onSurface.withValues(alpha: .6);
     final h = hours;
+    final rank = hoursRankNow(logic, h);
     return Material(
       color: cs.surfaceContainerHighest.withValues(alpha: .35),
       borderRadius: BorderRadius.circular(18),
@@ -467,6 +495,9 @@ class WeekHoursCard extends StatelessWidget {
                     TextSpan(text: spanLabel(h.activeMin), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kHoursActive)),
                     TextSpan(text: ' actives', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: mute)),
                   ])),
+                  // Le rang (2026-12-09) : un toutes les 4 h actives, figé pendant Le minimum.
+                  Text('${rank.frozen ? '❄ ' : ''}Rang ${rank.rank.level} · ${rank.rank.name}',
+                      key: const ValueKey('week-hours-rank'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: kRankGold)),
                   // Le reste du cadran, dans son ordre et à ses couleurs.
                   Wrap(spacing: 10, runSpacing: 1, children: [
                     if (h.basicMin > 0) _part('week-hours-basic', '${spanLabel(h.basicMin)} de besoins', kHoursBasic),
@@ -518,7 +549,8 @@ class WeekHoursTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = hours;
     final tomorrow = hoursShowsTomorrow(h);
-    final label = 'Tes 7 derniers jours · ${spanLabel(h.activeMin)} actives · maintenant : ${hoursMomentLabel(h.nowKind, h.nowName, now: true)}'
+    final rank = hoursRankNow(logic, h);
+    final label = 'Tes 7 derniers jours · ${spanLabel(h.activeMin)} actives · rang ${rank.rank.level}, ${rank.rank.name}${rank.frozen ? ' (figé)' : ''} · maintenant : ${hoursMomentLabel(h.nowKind, h.nowName, now: true)}'
         '${hoursShowsTomorrow(h) ? ' · demain si rien : ${hoursTomorrowLabel(h)} · demain à fond : ${hoursFullLabel(h)}' : ''}'
         ' · il y a 7 jours : ${hoursMomentLabel(h.pastKind, h.pastName)}';
     return Tooltip(
@@ -569,6 +601,22 @@ class WeekHoursTile extends StatelessWidget {
                       maxLines: 1,
                       textScaler: TextScaler.noScaling,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kHoursActive, height: 1)),
+                ),
+                // Le rang, en pastille dorée dans le coin (2026-12-09) : un toutes les 4 h actives, bleu quand il est figé.
+                Positioned(
+                  right: 5,
+                  bottom: 5,
+                  child: Container(
+                    width: 19,
+                    height: 19,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: rank.frozen ? kHoursSleep : kRankGold, width: 1.5)),
+                    child: Text('${rank.rank.level}',
+                        key: const Key('hours-tile-rank'),
+                        maxLines: 1,
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: rank.frozen ? kHoursSleep : kRankGold, height: 1)),
+                  ),
                 ),
                 if (tomorrow)
                   Positioned(
@@ -739,6 +787,9 @@ class _WeekHoursSheet extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 14),
+      // Le rang : un toutes les 4 h actives ; tap = l'échelle.
+      HoursRankBlock(logic: logic, h: h),
+      const SizedBox(height: 12),
       // L'aiguille et le triangle, en clair, puis ce que ça change : la minute d'il y a 7 jours sort, celle de maintenant entre.
       Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -772,6 +823,8 @@ class _WeekHoursSheet extends StatelessWidget {
                   'c\'est la minute qui sort de ta fenêtre. Alignés, tu fais pareil. '),
           const TextSpan(text: 'Le vert', style: TextStyle(fontWeight: FontWeight.w700, color: kHoursActive)),
           TextSpan(text: ', tes heures actives, touche ton temps libre et grandit dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
+          const TextSpan(text: 'Les crans dans le vert', style: TextStyle(fontWeight: FontWeight.w700, color: kRankGold)),
+          const TextSpan(text: ' : un rang toutes les 4 h actives. Le trait doré est le seuil du rang suivant. '),
           TextSpan(text: 'Le filet sous le vert', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           TextSpan(text: ' : les 7 jours d\'avant, ${hoursLabel(h.prevActiveMin)} actives · ${_deltaLabel(h.deltaMin)}.'),
         ]),
