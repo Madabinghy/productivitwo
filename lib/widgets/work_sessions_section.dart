@@ -61,15 +61,31 @@ class ProjectSideSwitch extends StatelessWidget {
 const _weekdays = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const _ok = Color(0xFF3DDC84), _amber = Color(0xFFF5B041);
 
-/// Les séances des 14 jours par client, chacune avec l'état de sa préparation ; la première qui n'est pas prête
-/// est cerclée, et le bouton du bas ouvre sa préparation.
-class WorkSessionsSection extends StatelessWidget {
+const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+/// Les séances de cette semaine et de la suivante par client ([workWindow]), chacune avec l'état de sa
+/// préparation ; la première qui n'est pas prête est cerclée, et le bouton du bas ouvre sa préparation. Les séances
+/// d'avant restées ouvertes ([past]) ne sont qu'une ligne en bas, qui se déplie.
+class WorkSessionsSection extends StatefulWidget {
   final List<WorkSession> sessions;
+  final List<WorkSession> past;
+  /// Le dernier jour de la fenêtre (le dimanche de la semaine prochaine).
+  final DateTime? until;
   final ValueChanged<WorkSession> onOpen;
-  const WorkSessionsSection({super.key, required this.sessions, required this.onOpen});
+  const WorkSessionsSection({super.key, required this.sessions, required this.onOpen, this.past = const [], this.until});
+
+  @override
+  State<WorkSessionsSection> createState() => _WorkSessionsSectionState();
+}
+
+class _WorkSessionsSectionState extends State<WorkSessionsSection> {
+  bool _pastOpen = false;
 
   @override
   Widget build(BuildContext context) {
+    final sessions = widget.sessions, past = widget.past, onOpen = widget.onOpen;
+    final until = widget.until;
+    final untilLabel = until == null ? null : '${_weekdays[until.weekday - 1]} ${until.day} ${_months[until.month - 1]}';
     final cs = Theme.of(context).colorScheme;
     final mute = cs.onSurface.withValues(alpha: .6);
     final toPrepare = sessions.where((s) => !s.prepared).length;
@@ -123,11 +139,16 @@ class WorkSessionsSection extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListSectionTitle('SÉANCES · ${sessions.length}', action: toPrepare > 0 ? '$toPrepare à préparer' : null),
-      if (sessions.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text('Aucune séance dans les 14 jours.', style: TextStyle(fontSize: 13, color: mute)),
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(
+          sessions.isEmpty
+              ? 'Aucune séance cette semaine ni la suivante.'
+              : 'Cette semaine et la suivante${untilLabel == null ? '' : ' · jusqu\'au $untilLabel'}',
+          key: const ValueKey('work-window'),
+          style: TextStyle(fontSize: 12.5, color: mute),
         ),
+      ),
       for (final (client, list) in sessionsByClient(sessions)) ...[
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 6),
@@ -150,6 +171,26 @@ class WorkSessionsSection extends StatelessWidget {
             label: Text('Préparer · ${next.session.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
+      if (past.isNotEmpty) ...[
+        InkWell(
+          key: const ValueKey('work-past'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _pastOpen = !_pastOpen),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                  '${past.length} séance${past.length > 1 ? 's' : ''} passée${past.length > 1 ? 's' : ''} à clôturer',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute),
+                ),
+              ),
+              Icon(_pastOpen ? Icons.expand_less : Icons.expand_more, size: 18, color: mute),
+            ]),
+          ),
+        ),
+        if (_pastOpen) for (final s in past) row(s),
+      ],
     ]);
   }
 }

@@ -101,6 +101,30 @@ void main() {
     expect(nextToPrepare(list)!.project.title, 'Oubliée');
   });
 
+  test('la fenêtre : du lundi de cette semaine au dimanche de la suivante, elle avance le lundi', () {
+    expect(workWindow(DateTime(2026, 12, 9)), (from: DateTime(2026, 12, 7), to: DateTime(2026, 12, 20)));
+    expect(workWindow(DateTime(2026, 12, 13, 23)), (from: DateTime(2026, 12, 7), to: DateTime(2026, 12, 20)));
+    expect(workWindow(DateTime(2026, 12, 14)), (from: DateTime(2026, 12, 14), to: DateTime(2026, 12, 27)));
+    // Passage d'un mois et d'une année à l'autre.
+    expect(workWindow(DateTime(2026, 12, 30)), (from: DateTime(2026, 12, 28), to: DateTime(2027, 1, 10)));
+  });
+
+  test('hors fenêtre : une séance d\'avant ce lundi est « à clôturer », une séance d\'après n\'est pas listée', () {
+    final vieille = withSession('Avant ce lundi', DateTime(2026, 12, 4), id: 'a');
+    final plusVieille = withSession('Il y a un mois', DateTime(2026, 11, 9), id: 'b');
+    final lundi = withSession('Lundi de cette semaine', DateTime(2026, 12, 7), id: 'c');
+    final dernier = withSession('Dimanche prochain', DateTime(2026, 12, 20), id: 'd');
+    final apres = withSession('Lundi d\'après', DateTime(2026, 12, 21), id: 'e');
+    final all = [vieille, plusVieille, lundi, dernier, apres];
+    expect([for (final s in workSessions(all, today)) s.project.title], ['Lundi de cette semaine', 'Dimanche prochain']);
+    // Les plus récentes d'abord.
+    expect([for (final s in pastWorkSessions(all, today)) s.project.title], ['Avant ce lundi', 'Il y a un mois']);
+    // Le lundi suivant, la fenêtre avance : la séance du 21 entre, celle du 7 passe « à clôturer ».
+    final next = DateTime(2026, 12, 14);
+    expect([for (final s in workSessions(all, next)) s.project.title], ['Dimanche prochain', 'Lundi d\'après']);
+    expect(pastWorkSessions(all, next).first.project.title, 'Lundi de cette semaine');
+  });
+
   test('au fil de l\'eau : la prochaine action hors séance de chaque projet de travail', () {
     final techno = withSession('Technologie', DateTime(2026, 12, 10));
     final app = plain('Productivitwo');

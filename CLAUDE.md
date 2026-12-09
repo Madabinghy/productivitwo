@@ -2294,6 +2294,15 @@ jour, ton record = `bestActiveWindow` (`utils/week_hours.dart`, meilleure fenêt
 (`HoursRankStore`, `lib/hours_rank_store.dart`, SharedPreferences `hours_rank_seen`) ; le sommet découvert ouvre sa carte. Module Analyse,
 mobile seulement.
 **Mes projets | Mon travail** (2026-12-09, même maquette, lot 2 ; retour user : les projets perso passaient toujours derrière la prépa
+**Séances : cette semaine et la suivante** (2026-12-09, demande user : 30 séances à préparer d'un coup, ça décourage) : « Mon
+travail » ne liste plus que les séances pas encore faites du LUNDI de cette semaine au DIMANCHE de la semaine prochaine
+(`workWindow(today)` → `(from, to)`, `utils/work_split.dart` ; la fenêtre avance chaque lundi), au lieu de tous les retards + 14 jours
+glissants. `workSessions` = la fenêtre (une séance de cette semaine déjà passée y reste, « en retard ») ; `pastWorkSessions` = les
+séances d'avant ce lundi restées ouvertes, plus récentes d'abord — hors de la liste et du compte « à préparer », rappelées d'une ligne
+« n séances passées à clôturer » qui se déplie (`work-past`, `WorkSessionsSection(past:, until:)`, devenue `StatefulWidget`). Sous le
+titre : « Cette semaine et la suivante · jusqu'au dim. 20 déc. » (`work-window`). Même règle côté Claude : la description de
+`add_intervention` (`functions/src/tools.ts`) dit de ne créer que les séances de la fenêtre, jamais toute une période d'avance, et
+d'ajouter chaque lundi celles de la semaine qui entre (déployé au merge).
 des cours) : l'onglet Projets mobile (`goals_view.dart`) porte une bascule en tête (`ProjectSideSwitch`,
 `widgets/work_sessions_section.dart`, `projects-side-own` / `projects-side-work`, côté gardé sur l'appareil `projects_side`) —
 **Mes projets** = ce qui a un but et une fin, **Mon travail** = ce qui revient de séance en séance. Rien ne change dans les

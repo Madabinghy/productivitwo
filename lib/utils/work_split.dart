@@ -83,18 +83,22 @@ int _startMinOf(Intervention i) {
   return (int.tryParse(t[0]) ?? 0) * 60 + (int.tryParse(t[1]) ?? 0);
 }
 
-/// Les séances du travail pas encore faites, jusqu'à [horizonDays] jours : en retard d'abord, puis par date et heure.
-List<WorkSession> workSessions(List<Project> all, DateTime today, {Map<String, String> overrides = const {}, int horizonDays = 14}) {
+/// La fenêtre des séances à préparer (demande user 2026-12-09 : voir 30 séances d'un coup décourage) : du lundi
+/// de cette semaine au dimanche de la semaine prochaine. Elle avance chaque lundi.
+({DateTime from, DateTime to}) workWindow(DateTime today) {
+  final monday = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+  return (from: monday, to: DateTime(monday.year, monday.month, monday.day + 13));
+}
+
+List<WorkSession> _openSessions(List<Project> all, DateTime today, Map<String, String> overrides, bool Function(DateTime date) keep) {
   final d = _day(today);
   final sides = sidesOf(all, overrides: overrides);
   final out = <WorkSession>[];
   for (final p in all) {
     if (!_live(p) || isFolderProject(p, all) || sides[p.id] != ProjectSide.work) continue;
     for (final i in interventionsOf(p)) {
-      if (i.isDone || i.isCancelled) continue;
-      final days = i.date.difference(d).inDays;
-      if (days > horizonDays) continue;
-      out.add(WorkSession(i, rootProjectOf(p, all), days));
+      if (i.isDone || i.isCancelled || !keep(_day(i.date))) continue;
+      out.add(WorkSession(i, rootProjectOf(p, all), _day(i.date).difference(d).inDays));
     }
   }
   out.sort((a, b) {
@@ -102,6 +106,19 @@ List<WorkSession> workSessions(List<Project> all, DateTime today, {Map<String, S
     return c != 0 ? c : _startMinOf(a.session).compareTo(_startMinOf(b.session));
   });
   return out;
+}
+
+/// Les séances du travail pas encore faites de la fenêtre ([workWindow]) : cette semaine et la suivante, par date
+/// puis heure. Une séance de cette semaine déjà passée y reste, « en retard ».
+List<WorkSession> workSessions(List<Project> all, DateTime today, {Map<String, String> overrides = const {}}) {
+  final w = workWindow(today);
+  return _openSessions(all, today, overrides, (date) => !date.isBefore(w.from) && !date.isAfter(w.to));
+}
+
+/// Les séances d'avant la fenêtre restées ouvertes : hors de la liste, rappelées d'une ligne (à clôturer).
+List<WorkSession> pastWorkSessions(List<Project> all, DateTime today, {Map<String, String> overrides = const {}}) {
+  final w = workWindow(today);
+  return _openSessions(all, today, overrides, (date) => date.isBefore(w.from)).reversed.toList();
 }
 
 /// Les séances rangées par client, dans l'ordre de leur première séance.

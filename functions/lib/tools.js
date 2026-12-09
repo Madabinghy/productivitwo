@@ -975,7 +975,10 @@ const ADD_INTERVENTION_TOOL = {
         "📝 Préparer (J-7 → J-1), 🎯 Séance (jalon le jour J, action « Dérouler la séance » avec le déroulé en étapes cochables) " +
         "et ✅ Clôturer (J → J+2). Les actions de prépa / clôture viennent du modèle (manage_intervention_templates ; " +
         "« default » = adapter au bilan précédent, produire les supports, fiche de séquence, imprimer @impression / fiche de " +
-        "séquence, report, dépôt) ou de prepActions / closureActions. Préfère cet outil à add_task pour toute séance.",
+        "séquence, report, dépôt) ou de prepActions / closureActions. Préfère cet outil à add_task pour toute séance. " +
+        "FENÊTRE : pour des séances récurrentes (cours, formation), ne crée que celles de cette semaine et de la suivante " +
+        "(jusqu'au dimanche de la semaine prochaine), jamais toute une période d'avance ; chaque lundi, ajoute celles de la " +
+        "semaine qui entre. Au-delà, seulement si l'utilisateur le demande.",
     inputSchema: {
         type: "object",
         required: ["projectId", "title", "date"],
