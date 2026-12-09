@@ -858,7 +858,12 @@ class _GoalsViewState extends State<GoalsView> {
     final flow = flowWork(_projects, now, overrides: _sides).where((x) => !_inToday.contains(x.action.id)).toList();
     _inToday = {..._inToday, for (final x in flow) x.action.id};
     return [
-      WorkSessionsSection(sessions: sessions, onOpen: (s) => _openPlan(s.project, taskId: s.taskToOpen.id)),
+      WorkSessionsSection(
+        sessions: sessions,
+        past: pastWorkSessions(_projects, now, overrides: _sides),
+        until: workWindow(now).to,
+        onOpen: (s) => _openPlan(s.project, taskId: s.taskToOpen.id),
+      ),
       if (flow.isNotEmpty) ...[
         ListSectionTitle('AU FIL DE L\'EAU · ${flow.length}'),
         for (final x in flow) _actionLine(cs, x.action, '${x.project.title} › ${x.task.title}', project: x.project, task: x.task),

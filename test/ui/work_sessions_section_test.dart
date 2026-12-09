@@ -37,12 +37,14 @@ void main() {
         home: Scaffold(
             body: ListView(padding: const EdgeInsets.all(16), children: [
       ProjectSideSwitch(side: ProjectSide.work, ownCount: 3, sessionCount: sessions.length, onChanged: (s) => picked = s),
-      WorkSessionsSection(sessions: sessions, onOpen: (s) => opened = s),
+      WorkSessionsSection(sessions: sessions, until: workWindow(today).to, onOpen: (s) => opened = s),
     ]))));
     expect(find.text('Mes projets · 3', findRichText: true), findsOneWidget);
     expect(find.text('Mon travail · 3 séances', findRichText: true), findsOneWidget);
     expect(find.text('SÉANCES · 3'), findsOneWidget);
     expect(find.text('2 à préparer'), findsOneWidget);
+    expect(find.text('Cette semaine et la suivante · jusqu\'au dim. 20 déc.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('work-past')), findsNothing);
     expect(find.text('Les Chérubins'), findsOneWidget);
     expect(find.text('Mathématiques 6e / 5e'), findsOneWidget);
     expect(find.text('jeu. 10'), findsNWidgets(2));
@@ -62,7 +64,32 @@ void main() {
 
   testWidgets('aucune séance : la section le dit, pas de bouton', (t) async {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: WorkSessionsSection(sessions: const [], onOpen: (_) {}))));
-    expect(find.text('Aucune séance dans les 14 jours.'), findsOneWidget);
+    expect(find.text('Aucune séance cette semaine ni la suivante.'), findsOneWidget);
     expect(find.byKey(const ValueKey('work-prepare-next')), findsNothing);
+  });
+
+  testWidgets('séances d\'avant la fenêtre : une ligne « à clôturer » qui se déplie', (t) async {
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final vieille = cours('Maths', 'Fractions du 3 déc', DateTime(2026, 12, 3), '12:45');
+    final demain = cours('Techno', 'Technologie 5e', DateTime(2026, 12, 10), '15:00');
+    final all = [vieille, demain];
+    WorkSession? opened;
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ListView(padding: const EdgeInsets.all(16), children: [
+      WorkSessionsSection(
+          sessions: workSessions(all, today), past: pastWorkSessions(all, today), until: workWindow(today).to, onOpen: (s) => opened = s),
+    ]))));
+    expect(find.text('SÉANCES · 1'), findsOneWidget);
+    expect(find.text('1 séance passée à clôturer'), findsOneWidget);
+    expect(find.text('Fractions du 3 déc'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('work-past')));
+    await t.pump();
+    expect(find.text('Fractions du 3 déc'), findsOneWidget);
+    await t.tap(find.text('Fractions du 3 déc'));
+    expect(opened!.session.title, 'Fractions du 3 déc');
+    expect(t.takeException(), isNull);
   });
 }
