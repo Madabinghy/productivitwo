@@ -2293,6 +2293,14 @@ jour, ton record = `bestActiveWindow` (`utils/week_hours.dart`, meilleure fenêt
 « Rétrogradé : Pilier solide · 57 h actives sur 7 jours », une fois par changement face au dernier rang VU sur l'appareil
 (`HoursRankStore`, `lib/hours_rank_store.dart`, SharedPreferences `hours_rank_seen`) ; le sommet découvert ouvre sa carte. Module Analyse,
 mobile seulement.
+**Le rang en tuile sous Objectifs** (2026-12-11, demande user : voir son rang et retrouver tous les rangs sans ouvrir la jauge
+des 72 h) : dans TON TABLEAU DE BORD mobile, la colonne à droite de Badges est coupée en deux — Objectifs en haut, le rang dessous
+(`DashboardTiles.rankTile`, placé juste après Objectifs par `_smallRows` ; `HoursRankTile`, `widgets/hours_rank_sheet.dart`,
+`rank-tile`) : « RANG 18 SUR 25 » en doré (❄ quand figé), le nom, la barre jusqu'au rang suivant, « encore 3 h 49 » · « rang 19 », puis
+ce qu'il faut pour le garder (« 41 min pour le garder » en ambre, « rang gardé demain » en vert, « figé pendant Le minimum ») ; tap =
+l'échelle de tous les rangs (`showHoursRankSheet`), directement. Mêmes heures que la tuile de la jauge (`_hoursNow`,
+`today_view.dart`), même condition (module Analyse, pas sur Demain). Quand la tuile Actions existe, elle n'a plus de place à droite :
+elle passe en pleine largeur dessous. Sans Badges, le rang se met à côté d'Objectifs.
 **Mes projets | Mon travail** (2026-12-09, même maquette, lot 2 ; retour user : les projets perso passaient toujours derrière la prépa
 **Séances : cette semaine et la suivante** (2026-12-09, demande user : 30 séances à préparer d'un coup, ça décourage) : « Mon
 travail » ne liste plus que les séances pas encore faites du LUNDI de cette semaine au DIMANCHE de la semaine prochaine

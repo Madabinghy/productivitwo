@@ -12,6 +12,7 @@ import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
 import 'package:productivitwo_v1/utils/badge_today.dart' show TodayFacts, RoutineToday;
 import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
+import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 
 ScheduleBlock _b(String id, String start, int dur, {String status = 'pending', String? title}) =>
     ScheduleBlock(id: id, startTime: start, durationMin: dur, title: title ?? id, category: 'project', status: status);
@@ -139,6 +140,68 @@ void main() {
     expect(find.text('RECUL'), findsNothing);
     await t.tap(find.text('JOURNÉE PARFAITE'));
     expect(opened, 'perfect');
+  });
+
+  testWidgets('tuile du rang : sous Objectifs, à droite de Collection ; Actions passe dessous ; tap = tous les rangs', (t) async {
+    t.view.physicalSize = const Size(800, 3200);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
+    logic.metaLoaded = true;
+    logic.hoursRankTop = 18;
+    // 72 h 11 actives, 52 min sortent d'ici demain : rang 18, 41 min à refaire pour le garder.
+    const h = WeekHours(activeMin: 72 * 60 + 11, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 52, dayActive: [], days: []);
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: DashboardTiles(
+      perfect: const DashTile(label: 'JOURNÉE PARFAITE', value: 'Il manque 3', sub: 'routines'),
+      perfectWide: true,
+      badges: const DashTile(label: 'BADGES', value: 'v', sub: 's'),
+      objectives: const DashTile(label: 'OBJECTIFS', value: 'v', sub: 's'),
+      actions: const DashTile(label: 'ACTIONS', value: 'v', sub: 's'),
+      rankTile: HoursRankTile(logic: logic, h: h),
+    )))));
+    Rect box(String l) => t.getRect(find.ancestor(of: find.text(l), matching: find.byType(Material)).first);
+    final rank = t.getRect(find.byKey(const ValueKey('rank-tile')));
+    expect(box('OBJECTIFS').left, greaterThan(box('BADGES').right));
+    expect(rank.left, closeTo(box('OBJECTIFS').left, 1));
+    expect(rank.top, greaterThan(box('OBJECTIFS').bottom));
+    expect(rank.bottom, closeTo(box('BADGES').bottom, 1));
+    // Actions n'a plus de place à droite : pleine largeur, dessous.
+    expect(box('ACTIONS').top, greaterThan(box('BADGES').bottom));
+    expect(box('ACTIONS').width, greaterThan(rank.width * 1.8));
+    String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
+    expect(text('rank-tile-level'), 'RANG 18 SUR 25');
+    expect(text('rank-tile-name'), 'Machine de guerre');
+    expect(text('rank-tile-next'), 'encore 3 h 49');
+    expect(text('rank-tile-next-level'), 'rang 19');
+    expect(text('rank-tile-keep'), '41 min pour le garder');
+    await t.tap(find.byKey(const ValueKey('rank-tile')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rank-row-25')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-row-18')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('tuile du rang : sans Collection ni Actions, à côté d\'Objectifs ; rang qui tient tout seul', (t) async {
+    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
+    logic.metaLoaded = true;
+    const h = WeekHours(activeMin: 62 * 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: DashboardTiles(
+      perfectWide: true,
+      objectives: const DashTile(label: 'OBJECTIFS', value: 'v', sub: 's'),
+      rankTile: HoursRankTile(logic: logic, h: h),
+    )))));
+    final rank = t.getRect(find.byKey(const ValueKey('rank-tile')));
+    final obj = t.getRect(find.ancestor(of: find.text('OBJECTIFS'), matching: find.byType(Material)).first);
+    expect(rank.left, greaterThan(obj.right));
+    expect(rank.top, closeTo(obj.top, 1));
+    expect(t.widget<Text>(find.byKey(const ValueKey('rank-tile-keep'))).data, 'rang gardé demain');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('tuile de la jauge : carrée, à droite de Programme, la jauge et les heures actives ; tap = la feuille des 7 jours', (t) async {
