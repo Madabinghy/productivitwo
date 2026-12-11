@@ -85,7 +85,7 @@ import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/hours_rank_store.dart';
-import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
+import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard, HoursRankTile;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursTile, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/module_proposal_card.dart';
@@ -1141,7 +1141,8 @@ class TodayViewState extends State<TodayView> {
   String? _hoursKey;
   WeekHours? _hours;
 
-  Widget _hoursTile(DateTime now) {
+  /// Les 7 derniers jours, pour la tuile de la jauge et celle du rang.
+  WeekHours _hoursNow(DateTime now) {
     final st = widget.logic.state;
     final open = [for (final s in st.sessions) if (s.endAt == null && !s.deleted) s.activityId].join(',');
     final key = '${now.day}-${now.hour}-${now.minute}|${st.sessions.length}|$open|${leisureActivityIds.length}';
@@ -1150,7 +1151,7 @@ class TodayViewState extends State<TodayView> {
       _hours = weekHours(sessions: st.sessions, activities: st.activities, leisureIds: leisureActivityIds, now: now);
     }
     _noteRank(_hours!);
-    return WeekHoursTile(logic: widget.logic, hours: _hours!);
+    return _hours!;
   }
 
   /// Le rang de la jauge (2026-12-09) : retient le plus haut atteint (les noms au-dessus restent cachés) et annonce
@@ -1319,6 +1320,7 @@ class TodayViewState extends State<TodayView> {
     final board = stakes ?? StakeBoard.empty;
     final today = focusToday(now);
     final projectTile = projectsTile(widget.logic.currentProjects, today, sessions: st.sessions, skipped: _projectSkipped);
+    final hours = _showTomorrow || !_on(AppModule.analysis) ? null : _hoursNow(now);
     return [
       DashboardTiles(
         program: programTile(_liveBlocks, widget.logic.livedNowMinNow) ??
@@ -1336,7 +1338,9 @@ class TodayViewState extends State<TodayView> {
         // Le mode du moment : une tuile carrée, l'icône seule (2026-11-03, « Modes en tuile »).
         modeTile: _showTomorrow || !_on(AppModule.modes) ? null : _modeTile(cs),
         // La jauge des 7 jours, seule, à droite de Programme (2026-11-19) ; tap = la feuille.
-        hoursTile: _showTomorrow || !_on(AppModule.analysis) ? null : _hoursTile(now),
+        hoursTile: hours == null ? null : WeekHoursTile(logic: widget.logic, hours: hours),
+        // Le rang, en tuile sous Objectifs (2026-12-11) ; tap = l'échelle de tous les rangs.
+        rankTile: hours == null ? null : HoursRankTile(logic: widget.logic, h: hours),
         onObjectives: widget.sync == null ? null : _openObjectivesFiche,
         // La tuile Collection ouvre l'album (ce qui se joue ce soir y est en tête, 2026-11-01).
         onBadges: bc == null ? null : () => showBadgeGallerySheet(context, logic: widget.logic, sync: bc.sync, center: bc),

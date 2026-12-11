@@ -23,6 +23,8 @@ class DashboardTiles extends StatelessWidget {
   final Widget? modeTile;
   /// La jauge des 7 jours, seule, en tuile carrée à droite de Programme (mobile).
   final Widget? hoursTile;
+  /// Le rang de la jauge, en tuile : sous Objectifs, à droite de Collection (mobile, demande user 2026-12-11).
+  final Widget? rankTile;
   final DashTile? actions;
   final DashTile? projects;
   final VoidCallback? onProgram;
@@ -56,6 +58,7 @@ class DashboardTiles extends StatelessWidget {
     this.perfectWide = false,
     this.modeTile,
     this.hoursTile,
+    this.rankTile,
     this.onActions,
     this.onProjects,
   });
@@ -126,49 +129,60 @@ class DashboardTiles extends StatelessWidget {
 
 extension on DashboardTiles {
   /// Les petites tuiles deux par deux. Sur mobile (`perfectWide`), Collection
-  /// prend la gauche et les deux suivantes (Objectifs, Actions…) s'empilent à
-  /// droite, à sa hauteur (retour user 2026-11-03) ; une tuile seule restante
-  /// prend toute la largeur.
+  /// prend la gauche et les deux suivantes (Objectifs, puis le rang ou
+  /// Actions…) s'empilent à droite, à sa hauteur (retour user 2026-11-03) ;
+  /// une tuile seule restante prend toute la largeur. Le rang se place juste
+  /// sous Objectifs (demande user 2026-12-11).
   List<Widget> _smallRows(List<(DashTile, VoidCallback?)> small) {
     final rows = <Widget>[];
-    var rest = small;
-    final i = badges == null ? -1 : small.indexWhere((t) => identical(t.$1, badges));
-    if (perfectWide && i >= 0 && small.length >= 3) {
-      final others = [for (var k = 0; k < small.length; k++) if (k != i) small[k]];
-      final right = [
-        if (objectives != null && others.any((t) => identical(t.$1, objectives))) others.firstWhere((t) => identical(t.$1, objectives)),
-      ];
-      for (final t in others) {
+    final cells = <Widget>[];
+    Widget? left, objCell;
+    final rank = perfectWide ? rankTile : null;
+    for (final t in small) {
+      final w = _tile(t);
+      cells.add(w);
+      if (identical(t.$1, badges)) left = w;
+      if (identical(t.$1, objectives)) {
+        objCell = w;
+        if (rank != null) cells.add(rank);
+      }
+    }
+    if (rank != null && objCell == null) cells.add(rank);
+    var rest = cells;
+    if (perfectWide && left != null && cells.length >= 3) {
+      final others = [for (final c in cells) if (!identical(c, left)) c];
+      final right = <Widget>[if (objCell != null) objCell];
+      for (final c in others) {
         if (right.length >= 2) break;
-        if (!right.contains(t)) right.add(t);
+        if (!right.any((r) => identical(r, c))) right.add(c);
       }
       rows.add(IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: _tile(small[i])),
+          Expanded(child: left),
           const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _tile(right[0])),
+              Expanded(child: right[0]),
               const SizedBox(height: 8),
-              Expanded(child: _tile(right[1])),
+              Expanded(child: right[1]),
             ]),
           ),
         ]),
       ));
-      rest = [for (final t in others) if (!right.contains(t)) t];
+      rest = [for (final c in others) if (!right.any((r) => identical(r, c))) c];
     }
     for (var k = 0; k < rest.length; k += 2) {
       rows.add(k + 1 < rest.length
           ? IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: _tile(rest[k])),
+                Expanded(child: rest[k]),
                 const SizedBox(width: 8),
-                Expanded(child: _tile(rest[k + 1])),
+                Expanded(child: rest[k + 1]),
               ]),
             )
-          : (perfectWide ? _tile(rest[k]) : IntrinsicHeight(
+          : (perfectWide ? rest[k] : IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: _tile(rest[k])),
+                Expanded(child: rest[k]),
                 const SizedBox(width: 8),
                 const Expanded(child: SizedBox()),
               ]),
