@@ -378,7 +378,11 @@ BadgesInPlay badgesInPlay(StakeBoard board, BadgeDeck? deck) {
   return BadgesInPlay(losing, tiers, hunts, near, tierCards: tierCards);
 }
 
-/// JOURNÉE PARFAITE (2026-10-30) : ce qui manque pour la journée parfaite
+/// Le titre de la tuile de la journée parfaite (demande user 2026-12-12 : elle parle de discipline). Seul le
+/// titre change : le contenu, la feuille et le badge s'appellent toujours « Journée parfaite ».
+const kPerfectTileLabel = 'DISCIPLINE';
+
+/// DISCIPLINE, ex-JOURNÉE PARFAITE (2026-10-30) : ce qui manque pour la journée parfaite
 /// (routines non atteintes + blocs à faire). La
 /// mini-jauge = une case par chose à tenir, pleine si tenue (16 au plus).
 DashTile? perfectDayTile(TodayFacts? facts) {
@@ -389,7 +393,7 @@ DashTile? perfectDayTile(TodayFacts? facts) {
   final total = facts.routines.length + blocks.length;
   final done = facts.routinesReached + facts.blocksDone;
   if (total == 0) {
-    return DashTile(label: 'JOURNÉE PARFAITE', value: 'Rien à tenir', sub: 'aucune routine ni bloc aujourd\'hui');
+    return DashTile(label: kPerfectTileLabel, value: 'Rien à tenir', sub: 'aucune routine ni bloc aujourd\'hui');
   }
   const cap = 16;
   final cells = total <= cap ? total : cap;
@@ -400,7 +404,7 @@ DashTile? perfectDayTile(TodayFacts? facts) {
   final letGo = blocks.where(isLetGoBlock).toList();
   if (letGo.isNotEmpty) {
     return DashTile(
-      label: 'JOURNÉE PARFAITE',
+      label: kPerfectTileLabel,
       value: 'Pas aujourd\'hui',
       sub: '${letGo.first.title} lâché · le reste compte toujours',
       mini: mini,
@@ -408,7 +412,7 @@ DashTile? perfectDayTile(TodayFacts? facts) {
   }
   if (missing == 0) {
     return DashTile(
-      label: 'JOURNÉE PARFAITE',
+      label: kPerfectTileLabel,
       value: 'Parfaite ✓',
       sub: 'tout est tenu',
       mini: mini,
@@ -420,7 +424,7 @@ DashTile? perfectDayTile(TodayFacts? facts) {
     if (pending > 0) '$pending bloc${pending > 1 ? 's' : ''}',
   ];
   return DashTile(
-    label: 'JOURNÉE PARFAITE',
+    label: kPerfectTileLabel,
     value: 'Il manque $missing',
     sub: parts.join(' · '),
     mini: mini,
