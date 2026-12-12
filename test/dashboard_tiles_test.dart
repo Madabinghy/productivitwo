@@ -33,6 +33,29 @@ void main() {
     expect(programTile(const [], 600), isNull);
   });
 
+  test('PROGRAMME : le bloc de la nuit n’est ni compté, ni dessiné, ni annoncé', () {
+    final sleep = Activity(id: 'dodo', name: 'Sommeil', domainId: 'd');
+    final blocks = [
+      _b('Café', '07:00', 30, status: 'done'),
+      _b('Contenu', '14:00', 120, status: 'done'),
+      _b('Sommeil', '22:00', 420),
+    ];
+    final t = programTile(blocks, 19 * 60 + 37)!;
+    expect(t.value, '2 blocs · 2 faits');
+    expect(t.strip.map((p) => p.mark), [TileMark.on, TileMark.on]);
+    expect(t.sub, 'plus rien de prévu aujourd’hui');
+    // Reconnu aussi par son activité, quel que soit le titre du bloc ; une sieste reste un bloc comme un autre.
+    final byActivity = programTile([
+      _b('Café', '07:00', 30, status: 'done'),
+      ScheduleBlock(id: 'n', startTime: '22:00', durationMin: 420, title: 'Au lit', category: 'personal', status: 'pending', activityId: 'dodo'),
+      _b('Sieste', '13:00', 20),
+    ], 12 * 60, activities: {'dodo': sleep})!;
+    expect(byActivity.value, '2 blocs · 1 fait');
+    expect(byActivity.sub, 'prochain : Sieste 13:00');
+    // Rien d'autre que la nuit : pas de tuile calculée.
+    expect(programTile([_b('Sommeil', '22:00', 420)], 600), isNull);
+  });
+
   test('ROUTINES et OBJECTIFS', () {
     final r = routinesTile(done: 9, total: 18, toDoNow: ['Lire la Bible', 'Lecture', 'Pompes'], momentLabel: 'cet après-midi', seriesRunning: 3)!;
     expect(r.value, '9 / 18');

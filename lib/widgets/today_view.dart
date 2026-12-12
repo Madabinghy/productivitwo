@@ -65,7 +65,7 @@ import 'package:productivitwo_v1/widgets/plan_screen.dart' show showPlanScreen, 
 import 'package:productivitwo_v1/widgets/mode_sheet.dart' show ModePill;
 import 'package:productivitwo_v1/widgets/pending_run_card.dart';
 import 'package:productivitwo_v1/widgets/recharge_card.dart';
-import 'package:productivitwo_v1/utils/recharge.dart' show isSleepName, bedtimePrompt;
+import 'package:productivitwo_v1/utils/recharge.dart' show isSleepName, isSleepBlock, bedtimePrompt;
 import 'package:productivitwo_v1/widgets/watch_minimums_sheet.dart';
 import 'package:productivitwo_v1/widgets/minimum_view.dart' show ClimbCard, MinimumCard, minimumTile, showMinimumSheet;
 import 'package:productivitwo_v1/widgets/embers_view.dart' show LostYesterdaySection;
@@ -974,7 +974,9 @@ class TodayViewState extends State<TodayView> {
     final title = _showTomorrow
         ? 'Demain · ${name[0].toUpperCase()}${name.substring(1)} ${day.day}'
         : '${name[0].toUpperCase()}${name.substring(1)} ${day.day}';
-    final live = _liveBlocks;
+    // Sans le bloc de la nuit, qui ne se règle que le lendemain (2026-12-12) : même compte que la tuile Programme.
+    final acts = {for (final a in widget.logic.state.activities) a.id: a};
+    final live = [for (final b in _liveBlocks) if (!isSleepBlock(b, acts)) b];
     final done = live.where((b) => b.status == 'done').length;
     final nowMin = widget.logic.livedNowMinNow;
     final remaining = remainingPlannedMin(live, nowMin);
@@ -982,7 +984,7 @@ class TodayViewState extends State<TodayView> {
         ? 'Prépare la journée de demain'
         : live.isEmpty
             ? 'Pas de programme aujourd\'hui'
-            : '$done / ${live.length} blocs · ${fmtMin(remaining)} restantes';
+            : '$done / ${live.length} blocs${remaining > 0 ? ' · ${fmtMin(remaining)} restantes' : (done == live.length ? ' · tout est fait' : '')}';
     return Row(children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1323,7 +1325,7 @@ class TodayViewState extends State<TodayView> {
     final hours = _showTomorrow || !_on(AppModule.analysis) ? null : _hoursNow(now);
     return [
       DashboardTiles(
-        program: programTile(_liveBlocks, widget.logic.livedNowMinNow) ??
+        program: programTile(_liveBlocks, widget.logic.livedNowMinNow, activities: {for (final a in st.activities) a.id: a}) ??
             const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme et ajouter un bloc', strip: []),
         objectives: widget.sync == null ? null : objectivesTile([for (final r in ranked) (r.objective.title, r.weekPercent)],
             readingsDue: _objectives.where((o) => o.status == 'active' && isReadingDue(o, now)).length),
