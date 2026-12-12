@@ -342,7 +342,7 @@ void main() {
     expect(none.sub, 'tous passés pour aujourd’hui');
   });
 
-  test('JOURNÉE PARFAITE : ce qui manque (plus de braises depuis 2026-11-07)', () {
+  test('tuile DISCIPLINE (la journée parfaite) : ce qui manque (plus de braises depuis 2026-11-07)', () {
     Activity r(String id) => Activity(id: id, domainId: 'd', name: id, role: ActivityRole.generic, type: 'habit', goalMin: 1, habitFreq: HabitFreq.daily, habitTarget: 1, createdAt: DateTime(2026, 1, 1));
     final facts = TodayFacts(
       ymd: '2026-10-29',
@@ -351,7 +351,7 @@ void main() {
       blocks: [_b('Café', '07:00', 30, status: 'done'), _b('Contenu', '15:00', 60)],
     );
     final t = perfectDayTile(facts)!;
-    expect(t.label, 'JOURNÉE PARFAITE');
+    expect(t.label, 'DISCIPLINE'); // seul le titre a changé, pas le contenu
     expect(t.value, 'Il manque 2');
     expect(t.sub, 'Cuisiner · 1 bloc');
     expect(t.badge, isNull);

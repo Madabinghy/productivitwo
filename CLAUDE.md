@@ -2885,6 +2885,12 @@ qui empile détente et actif débordait des 130 px. Elle est sur une ligne, réd
 domaine Chill » posait ses chronos à partir de l'heure courante et ne tombait sur ce cas qu'une heure par jour ; un test à dates fixes
 le couvre (`test/life_view_test.dart`, « ne déborde pas »).
 
+**La tuile Journée parfaite s'appelle DISCIPLINE** (2026-12-12, demande user : « que ça parle de discipline », le titre seul) :
+`kPerfectTileLabel` (`utils/dashboard_tiles.dart`), posé par `perfectDayTile` sur mobile et web. Rien d'autre ne change : valeur
+(« Il manque n », « Parfaite ✓ »), cases, feuille « Journée parfaite », badge et widget iOS gardent leur nom. Pas « Taux de
+discipline » : la tuile ne montre pas un taux, et ce nom désigne déjà une mesure de l'élan (fenêtres de flemme gagnées). Les tuiles
+AU MINIMUM et REMONTÉE, qui prennent sa place, gardent leur titre.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
