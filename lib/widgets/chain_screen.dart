@@ -30,6 +30,7 @@ import 'package:productivitwo_v1/widgets/routines_day_view.dart'
 import 'package:productivitwo_v1/widgets/routine_chrono_pill.dart';
 import 'package:productivitwo_v1/widgets/running_chrono_bar.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Monde d'Enchaîner (maquette validée 2026-11-03 « Enchaîner, refait ») : fond sarcelle profond, accent menthe,
 /// même grammaire que Sniper et Guérilla. Les routines gardent leur orange.
@@ -416,10 +417,12 @@ class _ChainScreenState extends State<_ChainScreen> {
         HapticFeedback.lightImpact();
         switch (i.kind) {
           case ChainKind.step:
+            UiSounds.play(UiSound.check);
             setState(() => setChecklistItem(i.action!, i.step!.id, true));
             await _saveAction(i);
             break;
           case ChainKind.action:
+            UiSounds.play(UiSound.check);
             setState(() => setActionDone(i.action!, true));
             await _saveAction(i);
             break;

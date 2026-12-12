@@ -2879,6 +2879,22 @@ navigation accessible iOS) — bug user : « faite · Annuler » ne partait pas.
 `ScaffoldMessengerState.showClosingSnackBar` (extension `ClosingSnackBar`, `widgets/undo_snack.dart`) qui la ferme après sa durée.
 Ne pas utiliser `persist:` (absent de la version de Flutter de la CI). Toute nouvelle SnackBar : `showClosingSnackBar`.
 
+## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
+
+On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
+**coche** (action ou étape faite : le « Oui, c'est fait » de `confirmDone` — `sound: false` quand un autre son suit —, une étape cochée
+dans `StepsSection`, la page focus, le projet déplié, l'écran bloc, Enchaîner, la séance, l'Offensive, « Action faite » d'un contenant
+du Sniper, le glisser vers la droite de Projets et d'Actions ; jamais en décochant), **+1** (dans `AppLogic.incHabit` quand `delta > 0`
+posé à la main : pas les coches du chrono `hitIds`, ni `sound: false` = +1 automatique d'une séance de sport, fin d'un minuteur où
+l'alarme sonne déjà, tir entier du Sniper), **Touché** (l'impact d'un tir entier du Sniper). Sur iPhone seulement : canal natif
+`productivitwo/sounds` (`AppDelegate.playUiSound`) = sons SYSTÈME d'iOS (`AudioServicesPlaySystemSound` sur l'asset Flutter, chargé une
+fois) — muets en mode silencieux, au volume de la sonnerie, par-dessus la musique, sans toucher à la session audio (le package `alarm`
+la règle en `.playback` : ne PAS ajouter de lecteur audio qui la reconfigure). Android et web : rien pour l'instant. Réglage PAR APPAREIL :
+Paramètres › « Sons de l'app » (`settings-ui-sounds`, SharedPreferences `ui_sounds_on`, allumé par défaut, `UiSounds.load` au lancement).
+Fichiers `assets/audio/ui_check.wav` · `ui_plus.wav` · `ui_hit.wav` = sons de SYNTHÈSE fabriqués par `tool/make_ui_sounds.py` (aucun
+droit tiers ; retoucher le script puis le relancer pour changer un son). Tests : `test/ui_sounds_test.dart` (`UiSounds.debugOnPlay`).
+Nouveau son = une valeur de `UiSound` + son fichier + l'appel à l'endroit du geste ; ne pas sonoriser onglets, feuilles ni défilement.
+
 ## Confirmation avant de cocher (2026-10-30)
 
 Toute coche d'un SIMPLE TAP d'une action ou d'une tâche (rond d'une ligne d'Actions, feuille d'action, bouton « Fait », projet

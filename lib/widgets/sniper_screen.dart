@@ -33,6 +33,7 @@ import 'package:productivitwo_v1/utils/checklist_logic.dart' show setActionDone;
 import 'package:productivitwo_v1/utils/offensive.dart' show buildActivityQueue, kOffensiveKind;
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/offensive_screen.dart' show kOffensiveAccent, showOffensiveScreen;
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 export 'package:productivitwo_v1/widgets/sniper_scope.dart' show kSniperAccent, kSniperInk;
 
@@ -808,6 +809,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
 
   /// « Action faite » dans un contenant : l'action se coche, le tir continue sur la suivante.
   void _markStep(SniperTarget t, SniperStep step) {
+    UiSounds.play(UiSound.check);
     _writeAction(step.gesture, true);
     (_stepDone[t.key] ??= {}).add(step.key);
     _retargetChrono(t);
@@ -900,11 +902,12 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     final t = _aimed[_index];
     final g = t.stake.gesture;
     if (t.kind == SniperKind.action && g.action != null) {
-      if (!await confirmDone(context, title: g.action!.title)) return;
+      // Le « Touché » suit : pas de son de coche en plus.
+      if (!await confirmDone(context, title: g.action!.title, sound: false)) return;
       _markActionDone(t);
     }
     if (t.kind == SniperKind.routine && g.activity != null) {
-      logic.incHabit(g.activity!.id, t.delta, livedDate(DateTime.now(), logic.dayStartMin));
+      logic.incHabit(g.activity!.id, t.delta, livedDate(DateTime.now(), logic.dayStartMin), sound: t.isMini);
     }
     _fired[t.key] = _firedNowMin;
     _finishShot(t);
@@ -944,6 +947,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     // directement au suivant, avec le message d'avant.
     if (!t.isMini) {
       HapticFeedback.mediumImpact();
+      UiSounds.play(UiSound.hit);
       setState(() => _phase = _Phase.hit);
       _impact.forward(from: 0);
       return;

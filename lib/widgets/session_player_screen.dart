@@ -8,6 +8,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/checklist_logic.dart';
 import 'package:productivitwo_v1/utils/intervention_builder.dart';
 import 'package:productivitwo_v1/widgets/now_card.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Écran « séance en cours » (lot 3 des interventions, 2026-10) : le téléphone
 /// en classe ou en formation. L'étape en cours en grand, l'heure prévue lue
@@ -137,6 +138,7 @@ class _SessionPlayerScreenState extends State<_SessionPlayerScreen> {
     final a = action, c = _current;
     if (a == null || c == null) return;
     HapticFeedback.lightImpact();
+    UiSounds.play(UiSound.check);
     setState(() => setChecklistItem(a, c.id, true));
     await _save();
   }

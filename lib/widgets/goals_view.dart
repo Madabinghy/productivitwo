@@ -33,6 +33,7 @@ import 'package:productivitwo_v1/utils/work_split.dart';
 import 'package:productivitwo_v1/widgets/work_sessions_section.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/offensive_screen.dart' show kOffensiveAccent, showOffensiveScreen;
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Onglet Projets « une carte, une fiche » (2026-10, handoff
 /// `docs/specs/une-carte-une-fiche-2026-10/README.md`, lot 1) : en haut la
@@ -599,6 +600,7 @@ class _GoalsViewState extends State<GoalsView> {
 
   Future<void> _done(TaskAction a, {Project? project, Activity? owner, bool confirm = true}) async {
     if (confirm && !await confirmDone(context, title: a.title)) return;
+    if (!confirm) UiSounds.play(UiSound.check);
     setActionDone(a, true);
     if (project != null) {
       unawaited(_sync.patchActionOf(project, a));

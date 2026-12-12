@@ -22,6 +22,7 @@ import 'package:productivitwo_v1/utils/palier_colors.dart';
 import 'package:productivitwo_v1/utils/time_spent.dart' show spentByAction;
 import 'package:productivitwo_v1/widgets/progress_bricks.dart' show kBrickRunning;
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Page focus (maquette « Page focus », 2026-10) : ▶ sur une action ouvre un
 /// écran plein, pas un onglet. Une seule chose devant soi, le chrono qui
@@ -722,7 +723,12 @@ class _FocusScreenState extends State<_FocusScreen> {
           child: SizedBox(
             height: 52,
             child: FilledButton.icon(
-              onPressed: a.done ? null : () => _mutate(() => next != null ? setChecklistItem(a, next.id, true) : setActionDone(a, true)),
+              onPressed: a.done
+                  ? null
+                  : () {
+                      UiSounds.play(UiSound.check);
+                      _mutate(() => next != null ? setChecklistItem(a, next.id, true) : setActionDone(a, true));
+                    },
               icon: Icon(next != null && openCount > 1 ? Icons.skip_next_rounded : Icons.check_rounded),
               label: Text(next != null && openCount > 1 ? 'Étape suivante' : 'Action faite', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
@@ -756,7 +762,10 @@ class _FocusScreenState extends State<_FocusScreen> {
             icon: Icon(Icons.more_horiz, size: 20, color: cs.onSurface.withValues(alpha: .5)),
             onPressed: () => _editStep(steps[k]),
           ),
-          onTap: () => _mutate(() => setChecklistItem(a, steps[k].id, !steps[k].done)),
+          onTap: () {
+            if (!steps[k].done) UiSounds.play(UiSound.check);
+            _mutate(() => setChecklistItem(a, steps[k].id, !steps[k].done));
+          },
           onLongPress: () => _editStep(steps[k]),
         ),
       ListTile(
@@ -834,6 +843,7 @@ class _FocusScreenState extends State<_FocusScreen> {
         final v = await _askText('Renommer l’étape', initial: c.title);
         if (v != null) await _mutate(() => renameChecklistItem(a, c.id, v));
       case 'toggle':
+        if (!c.done) UiSounds.play(UiSound.check);
         await _mutate(() => setChecklistItem(a, c.id, !c.done));
       case 'up':
         await _mutate(() => moveChecklistItem(a, i, i - 1));

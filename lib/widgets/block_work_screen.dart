@@ -11,6 +11,7 @@ import 'package:productivitwo_v1/utils/today_logic.dart' show blockStartMin, blo
 import 'package:productivitwo_v1/widgets/fiche.dart';
 import 'package:productivitwo_v1/widgets/steps_section.dart';
 import 'package:productivitwo_v1/widgets/confirm_done.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Fiche « bloc » (2026-10 ; feuille depuis « une carte, une fiche », lot 4) :
 /// toucher un bloc de tâche dans Aujourd'hui ouvre ce qu'il y a à FAIRE, pas
@@ -290,7 +291,10 @@ class _BlockWorkScreenState extends State<_BlockWorkScreen> {
                         width: double.infinity,
                         height: 50,
                         child: FilledButton.icon(
-                          onPressed: () => _mutate(() => setChecklistItem(focus, next.id, true)),
+                          onPressed: () {
+                            UiSounds.play(UiSound.check);
+                            _mutate(() => setChecklistItem(focus, next.id, true));
+                          },
                           icon: const Icon(Icons.skip_next_rounded),
                           label: const Text('Étape suivante',
                               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
