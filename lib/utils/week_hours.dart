@@ -9,8 +9,12 @@ import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedName, isSl
 /// domaines de nature Détente), puis actif ; ce qui n'est couvert par aucun chrono est « dans le flou ».
 const kWeekHoursMin = 168 * 60;
 
-/// « À fond » : 24 h actives d'ici demain à la même heure.
+/// « À fond » : tout le temps d'ici demain à la même heure, sauf la nuit ([WeekHours.sleepAheadMin]).
 const kFullDayMin = 24 * 60;
+
+/// La nuit retirée de « Demain à fond » (demande user 2026-12-12 : personne n'est actif 24 h) : la durée de
+/// sommeil prévue, à l'heure SUPÉRIEURE (6 h 30 → 7 h), pour un chiffre rond. Les repas ne sont pas retirés.
+int sleepAheadOf(int nightMin) => nightMin <= 0 ? 0 : (((nightMin + 59) ~/ 60) * 60).clamp(0, kFullDayMin);
 
 class WeekHours {
   final int activeMin, basicMin, sleepMin;
@@ -30,6 +34,9 @@ class WeekHours {
   /// la minute qui sort de la fenêtre, et celle qui la remplace.
   final HoursKind nowKind, pastKind;
   final String? nowName, pastName;
+  /// La nuit d'ici demain à la même heure, en heures pleines ([sleepAheadOf]) : « à fond » ne la compte pas.
+  /// 0 = pas de nuit connue (24 h pleines, comme avant).
+  final int sleepAheadMin;
   const WeekHours({
     required this.activeMin,
     required this.basicMin,
@@ -45,6 +52,7 @@ class WeekHours {
     this.pastKind = HoursKind.free,
     this.nowName,
     this.pastName,
+    this.sleepAheadMin = 0,
   });
   int get trackedMin => activeMin + leisureMin + basicMin + sleepMin;
   int get untrackedMin => (kWeekHoursMin - trackedMin).clamp(0, kWeekHoursMin);
@@ -54,10 +62,13 @@ class WeekHours {
   int get tomorrowActiveMin => (activeMin - leavingMin).clamp(0, activeMin);
   /// La part du vert qui reste demain (0 = tout sort, 1 = rien ne sort) : la position de l'aiguille dans le vert.
   double get tomorrowShare => activeMin <= 0 ? 1 : tomorrowActiveMin / activeMin;
-  /// Les heures actives demain à la même heure en y allant à fond (maquette validée 2026-11-20, choix user : 24 h
-  /// sans arrêt, un plafond) : les 24 premières heures de la fenêtre sont sorties, 24 h actives sont entrées.
-  int get fullTomorrowActiveMin => math.min(kWeekHoursMin, tomorrowActiveMin + kFullDayMin);
-  /// Ce que le vert gagne d'ici demain à fond (jamais négatif : il sort au plus 24 h).
+  /// Ce qu'on peut faire d'actif d'ici demain à la même heure en y allant à fond : 24 h moins la nuit.
+  int get fullDayMin => (kFullDayMin - sleepAheadMin).clamp(0, kFullDayMin);
+  /// Les heures actives demain à la même heure en y allant à fond (maquette validée 2026-11-20 ; depuis le
+  /// 2026-12-12 sans la nuit) : les 24 premières heures de la fenêtre sont sorties, [fullDayMin] sont entrées.
+  /// Un plafond.
+  int get fullTomorrowActiveMin => math.min(kWeekHoursMin, tomorrowActiveMin + fullDayMin);
+  /// Ce que le vert gagne d'ici demain à fond (jamais négatif : s'il sort plus qu'il ne peut entrer, rien).
   int get fullGainMin => math.max(0, fullTomorrowActiveMin - activeMin);
   /// Moyenne d'heures actives par jour sur la fenêtre.
   double get perDayMin => activeMin / 7;
@@ -262,6 +273,7 @@ WeekHours weekHours({
   required List<Activity> activities,
   required DateTime now,
   Set<String> leisureIds = const {},
+  int sleepAheadMin = 0,
 }) {
   final byId = {for (final a in activities) a.id: a};
   final nowMin = DateTime(now.year, now.month, now.day, now.hour, now.minute);
@@ -316,6 +328,7 @@ WeekHours weekHours({
     leisureMin: leisure,
     prevLeisureMin: prevLeisure,
     dayLeisure: dayLeisure,
+    sleepAheadMin: sleepAheadMin.clamp(0, kFullDayMin),
   );
 }
 
