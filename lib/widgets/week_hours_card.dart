@@ -856,7 +856,13 @@ class _WeekHoursSheet extends StatelessWidget {
           for (var i = 0; i < 7; i++)
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                Text(values[i] == 0 ? '' : spanLabel(values[i]), style: TextStyle(fontSize: 11, color: i == 6 ? kHoursActive : mute, fontWeight: FontWeight.w700)),
+                // Toujours sur une ligne, réduite si la colonne est étroite : sur deux lignes (« 57 min »), un jour
+                // qui empile détente et actif débordait de la hauteur.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(values[i] == 0 ? '' : spanLabel(values[i]),
+                      maxLines: 1, softWrap: false, style: TextStyle(fontSize: 11, color: i == 6 ? kHoursActive : mute, fontWeight: FontWeight.w700)),
+                ),
                 const SizedBox(height: 4),
                 if (leisure[i] > 0)
                   Container(
