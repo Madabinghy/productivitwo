@@ -2903,6 +2903,11 @@ pour l'instant. Réglage PAR APPAREIL : Paramètres › « Sons de l'app » (`Ui
 `settings-ui-sounds`, SharedPreferences `ui_sounds_on`, allumé par défaut, `UiSounds.load` au lancement) ; allumé, la ligne « Écouter :
 Coche · +1 · Touché » (`settings-ui-sound-<nom>`) joue chaque son et affiche ce que l'appareil répond (`UiSounds.test` →
 `uiSoundStatusLabel` : « Joué · volume du téléphone à 62 % », « Pas joué : … »).
+**Palette choisie le 2026-12-12** (retour user : plus discret, moins aigu, surtout le +1 ; il a écouté 17 sons sur une page et pris
+les trois suggérés) : coche = une note ronde, mi 659 Hz ; +1 = deux notes douces qui montent, sol → do (392 → 523 Hz), sans attaque ;
+Touché = le coup sourd puis deux notes, sol → do. Tout est environ une octave sous le premier lot (do · si · mi aigus) et moins fort
+(pic 0,28 à 0,36 au lieu de 0,45 à 0,5). Le haut-parleur d'un iPhone rend mal les sons très graves : ne pas descendre sous ≈ 350 Hz
+pour une note qu'on doit entendre.
 Fichiers `assets/audio/ui_check.wav` · `ui_plus.wav` · `ui_hit.wav` = sons de SYNTHÈSE fabriqués par `tool/make_ui_sounds.py` (aucun
 droit tiers ; retoucher le script puis le relancer pour changer un son). Tests : `test/ui_sounds_test.dart` (`UiSounds.debugOnPlay`).
 Nouveau son = une valeur de `UiSound` + son fichier + l'appel à l'endroit du geste ; ne pas sonoriser onglets, feuilles ni défilement.
