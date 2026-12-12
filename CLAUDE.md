@@ -2879,6 +2879,12 @@ navigation accessible iOS) — bug user : « faite · Annuler » ne partait pas.
 `ScaffoldMessengerState.showClosingSnackBar` (extension `ClosingSnackBar`, `widgets/undo_snack.dart`) qui la ferme après sa durée.
 Ne pas utiliser `persist:` (absent de la version de Flutter de la CI). Toute nouvelle SnackBar : `showClosingSnackBar`.
 
+**Feuille des 7 jours : l'étiquette d'un jour tient sur une ligne** (2026-12-12, CI rouge entre 1 h et 2 h du matin) : dans JOUR PAR
+JOUR (`week_hours_card.dart`), la durée au-dessus d'une barre (« 57 min ») passait sur deux lignes dans une colonne étroite et un jour
+qui empile détente et actif débordait des 130 px. Elle est sur une ligne, réduite si besoin (`FittedBox(scaleDown)`). Le test « un
+domaine Chill » posait ses chronos à partir de l'heure courante et ne tombait sur ce cas qu'une heure par jour ; un test à dates fixes
+le couvre (`test/life_view_test.dart`, « ne déborde pas »).
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

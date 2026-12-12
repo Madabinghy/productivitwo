@@ -142,6 +142,44 @@ void main() {
     });
   }
 
+  testWidgets('feuille des 7 jours : un jour avec détente et moins d\'une heure active ne déborde pas', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(720, 4000);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(() => leisureActivityIds = const {});
+    final now = DateTime.now();
+    final d2 = DateTime(now.year, now.month, now.day - 2);
+    final d3 = DateTime(now.year, now.month, now.day - 3);
+    final st = AppState(
+      domains: [Domain(id: 'c', name: 'Chill'), Domain(id: 'b', name: 'Business')],
+      activities: [
+        Activity(id: 'jeu', domainId: 'c', name: 'Jeux vidéo', role: ActivityRole.generic, type: 'time', createdAt: DateTime(2026)),
+        Activity(id: 'code', domainId: 'b', name: 'Coder', role: ActivityRole.generic, type: 'time', createdAt: DateTime(2026)),
+      ],
+      sessions: [
+        // Le même jour : 3 h de détente et 57 min actives (« 57 min », l'étiquette la plus large).
+        Session(activityId: 'jeu', startAt: d3.add(const Duration(hours: 12)), endAt: d3.add(const Duration(hours: 15))),
+        Session(activityId: 'code', startAt: d3.add(const Duration(hours: 16)), endAt: d3.add(const Duration(hours: 16, minutes: 57))),
+        // Le lendemain : 4 h 03 actives, le plus grand jour.
+        Session(activityId: 'code', startAt: d2.add(const Duration(hours: 10)), endAt: d2.add(const Duration(hours: 14, minutes: 3))),
+      ],
+      habitProgress: [],
+    );
+    final logic = AppLogic(st, () {})..dayStartMin = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: LifeView(logic: logic, sync: FirestoreSync(), projects: const [], onOpenDomain: (d) async => null, onOpenSleep: () {}, onManageDomains: () {})),
+    ));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('week-hours-card')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('JOUR PAR JOUR · ACTIF ET DÉTENTE'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.text('TA ZONE D\'ACCÉLÉRATION'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('57 min'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('un domaine Chill : son temps est de la détente, à part dans la jauge des 7 jours', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(720, 4000);
