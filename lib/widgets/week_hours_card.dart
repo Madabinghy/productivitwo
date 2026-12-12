@@ -7,7 +7,7 @@ import 'package:productivitwo_v1/hours_rank_now.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
-import 'package:productivitwo_v1/web/theme_tokens.dart' show kBSurface;
+import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, kBText, kBText2, kBText3;
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 
@@ -537,105 +537,165 @@ class WeekHoursCard extends StatelessWidget {
   Widget _part(String key, String text, Color color) => Text(text, key: ValueKey(key), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color));
 }
 
-/// La jauge seule, en tuile carrée d'Aujourd'hui (à droite de Programme, demande user 2026-11-19) : l'aiguille dit ce
-/// qui tourne (sans chrono : où sera le vert demain si rien), le triangle ce qui tournait il y a 7 jours ; tap = la
-/// feuille en grand.
-class WeekHoursTile extends StatelessWidget {
+/// La jauge des 7 jours et le rang en UNE carte, en tête d'Aujourd'hui (proposition B validée le 2026-12-12,
+/// « la jauge en tête ») : elle remplace la tuile carrée de la jauge et la tuile du rang. À gauche le rang, son nom,
+/// la barre jusqu'au suivant, demain si rien et demain à fond (tap = l'échelle de tous les rangs) ; à droite la
+/// jauge, ▼ ce qui tournait il y a 7 jours et les heures actives (tap = la feuille des 7 jours).
+class WeekHoursHero extends StatelessWidget {
   final AppLogic logic;
   final WeekHours hours;
-  const WeekHoursTile({super.key, required this.logic, required this.hours});
+  const WeekHoursHero({super.key, required this.logic, required this.hours});
+
+  static const _label = TextStyle(fontSize: 12, color: kBText2, height: 1.25);
+
+  Widget _line(String label, String value, Color color, String key) => Row(children: [
+        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _label)),
+        const SizedBox(width: 6),
+        // La valeur n'est jamais coupée : réduite si elle est longue, le libellé lui laisse la place.
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 112),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(value,
+                key: ValueKey(key),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color, height: 1.25, fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+        ),
+      ]);
 
   @override
   Widget build(BuildContext context) {
     final h = hours;
     final tomorrow = hoursShowsTomorrow(h);
-    final rank = hoursRankNow(logic, h);
-    final label = 'Tes 7 derniers jours · ${spanLabel(h.activeMin)} actives · rang ${rank.rank.level}, ${rank.rank.name}${rank.frozen ? ' (figé)' : ''} · maintenant : ${hoursMomentLabel(h.nowKind, h.nowName, now: true)}'
-        '${hoursShowsTomorrow(h) ? ' · demain si rien : ${hoursTomorrowLabel(h)} · demain à fond : ${hoursFullLabel(h)}' : ''}'
+    final now = hoursRankNow(logic, h);
+    final r = now.rank;
+    final keep = rankKeepNeedMin(h);
+    final next = r.isMax ? 'au sommet' : 'encore ${spanExact(r.toNextMin)} pour le rang ${r.level + 1}';
+    final hold = now.frozen ? 'figé pendant Le minimum' : (keep > 0 ? '${spanExact(keep)} pour le garder' : null);
+    final rankLabel = 'Rang ${r.level} sur $kRankMax, ${r.name} · $next${hold == null ? ' · rang gardé demain' : ' · $hold'} · touche pour voir tous les rangs';
+    final gaugeLabel = 'Tes 7 derniers jours · ${spanLabel(h.activeMin)} actives · rang ${r.level}, ${r.name}${now.frozen ? ' (figé)' : ''} · maintenant : ${hoursMomentLabel(h.nowKind, h.nowName, now: true)}'
+        '${tomorrow ? ' · demain si rien : ${hoursTomorrowLabel(h)} · demain à fond : ${hoursFullLabel(h)}' : ''}'
         ' · il y a 7 jours : ${hoursMomentLabel(h.pastKind, h.pastName)}';
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        label: label,
-        child: Material(
-          key: const Key('hours-tile'),
-          color: kBSurface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: kHoursActive.withValues(alpha: .45), width: 1.5)),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => showWeekHoursSheet(context, logic),
-            // Le chiffre des heures actives dans l'ouverture du cadran, sous l'aiguille, comme dans la feuille
-            // (demande user 2026-11-21) : l'arc s'arrête à 30° sous l'horizontale, l'aiguille n'y descend jamais.
-            // Dessous, en petit, demain si rien et demain à fond (demande user 2026-11-23 : « en un coup d'œil, à peu
-            // près où j'en suis ») — seulement quand l'aiguille parle de demain, comme les lignes de la feuille.
-            child: ExcludeSemantics(
-              child: Stack(alignment: Alignment.center, children: [
-                // En haut, ▼ ce qui tournait il y a 7 jours (le triangle du cadran), pour comparer sans ouvrir la
-                // feuille (demande user 2026-11-23) ; la jauge descend un peu pour lui faire la place.
-                Padding(padding: const EdgeInsets.only(top: 12), child: WeekHoursGauge(h: h, size: 88)),
-                Positioned(
-                  top: 5,
-                  left: 6,
-                  right: 6,
-                  child: Row(key: const Key('hours-tile-past'), mainAxisAlignment: MainAxisAlignment.center, children: [
-                    CustomPaint(size: const Size(7, 6), painter: _TrianglePainter(Colors.white)),
-                    const SizedBox(width: 3),
-                    Flexible(
-                      child: Text(hoursPastShort(h),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textScaler: TextScaler.noScaling,
-                          style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              height: 1,
-                              color: h.pastKind == HoursKind.free ? Colors.white.withValues(alpha: .45) : hoursKindColor(h.pastKind))),
-                    ),
-                  ]),
-                ),
-                Positioned(
-                  bottom: tomorrow ? 17 : 11,
-                  child: Text(spanLabel(h.activeMin),
-                      key: const Key('hours-tile-active'),
-                      maxLines: 1,
-                      textScaler: TextScaler.noScaling,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kHoursActive, height: 1)),
-                ),
-                // Le rang, en pastille dorée dans le coin (2026-12-09) : un toutes les 4 h actives, bleu quand il est figé.
-                Positioned(
-                  right: 5,
-                  bottom: 5,
-                  child: Container(
-                    width: 19,
-                    height: 19,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: rank.frozen ? kHoursSleep : kRankGold, width: 1.5)),
-                    child: Text('${rank.rank.level}',
-                        key: const Key('hours-tile-rank'),
-                        maxLines: 1,
-                        textScaler: TextScaler.noScaling,
-                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: rank.frozen ? kHoursSleep : kRankGold, height: 1)),
-                  ),
-                ),
-                if (tomorrow)
-                  Positioned(
-                    bottom: 4,
-                    child: Text.rich(
-                      key: const Key('hours-tile-tomorrow'),
-                      TextSpan(children: [
-                        TextSpan(text: '↘${hoursRound(h.tomorrowActiveMin)}', style: TextStyle(color: (h.leavingMin > 0 ? kHoursLoss : kHoursActive).withValues(alpha: .85))),
-                        TextSpan(text: '  ·  ', style: TextStyle(color: Colors.white.withValues(alpha: .3))),
-                        TextSpan(text: '↗${hoursRound(h.fullTomorrowActiveMin)}', style: TextStyle(color: kHoursActive.withValues(alpha: .85))),
+    return Material(
+      key: const Key('hours-hero'),
+      color: kBSurface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: kBLine)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 150),
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: rankLabel,
+                child: InkWell(
+                  key: const ValueKey('rank-tile'),
+                  onTap: () => showHoursRankSheet(context, logic, h),
+                  child: ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text('7 JOURS · RANG ${r.level} SUR $kRankMax${now.frozen ? ' ❄' : ''}',
+                            key: const ValueKey('rank-tile-level'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
+                        const SizedBox(height: 5),
+                        // Le nom du rang en entier : réduit s'il est long, jamais coupé.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(r.name, key: const ValueKey('rank-tile-name'), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kBText, height: 1.18)),
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(value: r.progress, minHeight: 6, color: kRankGold, backgroundColor: kBText.withValues(alpha: .1)),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(next, key: const ValueKey('rank-tile-next'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kBText3, height: 1.25)),
+                        if (hold != null)
+                          Text(hold,
+                              key: const ValueKey('rank-tile-keep'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: now.frozen ? kBText3 : kHoursLoss, height: 1.25)),
+                        const SizedBox(height: 6),
+                        // Demain, comme les lignes de la feuille : seulement quand l'aiguille parle de demain
+                        // (sans chrono, ou chrono actif) ; sinon ce qui tourne là.
+                        if (tomorrow) ...[
+                          _line('Demain si rien', h.leavingMin > 0 ? '${spanLabel(h.tomorrowActiveMin)} · −${spanLabel(h.leavingMin)}' : 'rien ne sort',
+                              h.leavingMin > 0 ? kHoursLoss : kHoursActive, 'hours-hero-tomorrow'),
+                          const SizedBox(height: 2),
+                          _line('Demain à fond', spanLabel(h.fullTomorrowActiveMin), kHoursActive, 'hours-hero-full'),
+                        ] else
+                          _line('Maintenant', hoursMomentLabel(h.nowKind, null, now: true), hoursKindColor(h.nowKind), 'hours-hero-now'),
                       ]),
-                      maxLines: 1,
-                      textScaler: TextScaler.noScaling,
-                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, height: 1),
                     ),
                   ),
-              ]),
+                ),
+              ),
             ),
-          ),
+            Tooltip(
+              message: gaugeLabel,
+              child: Semantics(
+                button: true,
+                label: gaugeLabel,
+                child: InkWell(
+                  key: const Key('hours-tile'),
+                  onTap: () => showWeekHoursSheet(context, logic),
+                  child: ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 10, 8, 10),
+                      child: Center(
+                        child: SizedBox(
+                          width: 124,
+                          height: 122,
+                          child: Stack(alignment: Alignment.center, children: [
+                            // En haut, ▼ ce qui tournait il y a 7 jours (le triangle du cadran) ; la jauge descend
+                            // un peu pour lui faire la place. Sous l'aiguille, les heures actives des 7 jours.
+                            Padding(padding: const EdgeInsets.only(top: 14), child: WeekHoursGauge(h: h, size: 106)),
+                            Positioned(
+                              top: 0,
+                              left: 4,
+                              right: 4,
+                              child: Row(key: const Key('hours-tile-past'), mainAxisAlignment: MainAxisAlignment.center, children: [
+                                CustomPaint(size: const Size(7, 6), painter: _TrianglePainter(Colors.white)),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(hoursPastShort(h),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textScaler: TextScaler.noScaling,
+                                      style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1,
+                                          color: h.pastKind == HoursKind.free ? Colors.white.withValues(alpha: .45) : hoursKindColor(h.pastKind))),
+                                ),
+                              ]),
+                            ),
+                            Positioned(
+                              bottom: 8,
+                              child: Text(spanLabel(h.activeMin),
+                                  key: const Key('hours-tile-active'),
+                                  maxLines: 1,
+                                  textScaler: TextScaler.noScaling,
+                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kHoursActive, height: 1)),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
         ),
       ),
     );

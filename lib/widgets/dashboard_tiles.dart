@@ -8,36 +8,31 @@ import 'package:productivitwo_v1/web/theme_tokens.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show FicheHeader;
 import 'package:productivitwo_v1/widgets/stakes_section.dart' show kStakeLose, kStakeTier, kStakeHunt, StakeGauge;
 
-/// « TON TABLEAU DE BORD » (lot 3) : une tuile par vue, son état en une ligne,
-/// tap = la vue complète.
+/// Le tableau de bord d'Aujourd'hui. Sur mobile (proposition B validée le 2026-12-12, « la jauge en tête ») : la
+/// carte des 7 jours et du rang en tête ([hero]), puis une grille de tuiles ÉGALES, deux par rangée — Programme,
+/// Discipline, Parole ou Actions, Objectifs, Badges, le mode du moment — pour que tout tienne sur un écran.
+/// Une tuile donne son état en une ligne ; tap = la vue complète.
 class DashboardTiles extends StatelessWidget {
   final ProgramTile? program;
   final DashTile? routines;
   final DashTile? objectives;
   final DashTile? badges;
   final DashTile? perfect;
-  /// Journée parfaite sur toute la largeur, sous Programme (mobile, 2026-11-03 :
-  /// la tuile Routines a disparu, doublon de Journée parfaite et du lanceur).
-  final bool perfectWide;
-  /// Le mode du moment en tuile carrée, à droite de Journée parfaite (mobile, 2026-11-03).
+  /// La jauge des 7 jours et le rang, en une carte, au-dessus de la grille (mobile).
+  final Widget? hero;
+  /// Le mode du moment : la dernière tuile de la grille (mobile).
   final Widget? modeTile;
-  /// La jauge des 7 jours, seule, en tuile carrée à droite de Programme (mobile).
-  final Widget? hoursTile;
-  /// Le rang de la jauge, en tuile : sous Objectifs, à droite de Collection (mobile, demande user 2026-12-11).
-  final Widget? rankTile;
   final DashTile? actions;
   final DashTile? projects;
   final VoidCallback? onProgram;
   final VoidCallback? onRoutines;
   final VoidCallback? onObjectives;
   final VoidCallback? onBadges;
-  /// Le compteur « 9 / 72 » de la tuile Badges : la galerie complète (2026-10-30).
-  final VoidCallback? onBadgesGallery;
   final VoidCallback? onPerfect;
   final VoidCallback? onActions;
   final VoidCallback? onProjects;
   /// Web large : toutes les tuiles sur une rangée (Programme et Projets
-  /// deux fois plus larges), sans titre de section.
+  /// deux fois plus larges).
   final bool row;
   const DashboardTiles({
     super.key,
@@ -53,31 +48,29 @@ class DashboardTiles extends StatelessWidget {
     this.onRoutines,
     this.onObjectives,
     this.onBadges,
-    this.onBadgesGallery,
     this.onPerfect,
-    this.perfectWide = false,
+    this.hero,
     this.modeTile,
-    this.hoursTile,
-    this.rankTile,
     this.onActions,
     this.onProjects,
   });
 
+  /// Hauteur d'une rangée de la grille (elle grandit si un texte agrandi le demande).
+  static const kRowHeight = 100.0;
+
   @override
   Widget build(BuildContext context) {
-    final small = <(DashTile, VoidCallback?)>[
-      // Journée parfaite à côté de Routines, Objectifs en dessous près de
-      // Badges (retour user 2026-10-30).
+    final tiles = <(DashTile, VoidCallback?)>[
+      if (program != null) (program!, onProgram),
       if (routines != null) (routines!, onRoutines),
-      if (perfect != null && !(perfectWide && !row)) (perfect!, onPerfect),
-      if (badges != null) (badges!, onBadges),
-      if (objectives != null) (objectives!, onObjectives),
+      if (perfect != null) (perfect!, onPerfect),
       if (actions != null) (actions!, onActions),
+      if (objectives != null) (objectives!, onObjectives),
+      if (badges != null) (badges!, onBadges),
     ];
     if (row) {
       final all = <(DashTile, VoidCallback?, int)>[
-        if (program != null) (program!, onProgram, 2),
-        for (final t in small) (t.$1, t.$2, 1),
+        for (final t in tiles) (t.$1, t.$2, identical(t.$1, program) ? 2 : 1),
         if (projects != null) (projects!, onProjects, 2),
       ];
       if (all.isEmpty) return const SizedBox.shrink();
@@ -85,113 +78,38 @@ class DashboardTiles extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (final (i, t) in all.indexed) ...[
             if (i > 0) const SizedBox(width: 10),
-            Expanded(flex: t.$3, child: _Tile(tile: t.$1, onTap: t.$2, onBadgeTap: identical(t.$1, badges) ? onBadgesGallery : null)),
+            Expanded(flex: t.$3, child: _Tile(tile: t.$1, onTap: t.$2)),
           ],
         ]),
       );
     }
+    final cells = <Widget>[
+      for (final t in tiles) _Tile(tile: t.$1, onTap: t.$2),
+      if (modeTile != null) modeTile!,
+    ];
     final rows = <Widget>[
-      if (program != null)
-        hoursTile == null
-            ? _Tile(tile: program!, onTap: onProgram)
-            // La bande de Programme mesure sa largeur : pas de hauteur intrinsèque possible, la tuile carrée
-            // s'étire donc sur la hauteur de Programme (104 au moins).
-            : Stack(children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 112),
-                  child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 104), child: _Tile(tile: program!, onTap: onProgram)),
+      if (hero != null) hero!,
+      for (var k = 0; k < cells.length; k += 2)
+        // Une tuile seule en fin de grille prend toute la largeur.
+        k + 1 < cells.length
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kRowHeight),
+                child: IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: cells[k]),
+                    const SizedBox(width: 8),
+                    Expanded(child: cells[k + 1]),
+                  ]),
                 ),
-                Positioned(right: 0, top: 0, bottom: 0, width: 104, child: hoursTile!),
-              ]),
-      if (perfectWide && perfect != null)
-        modeTile == null
-            ? _Tile(tile: perfect!, onTap: onPerfect)
-            : IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: _Tile(tile: perfect!, onTap: onPerfect)),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(constraints: const BoxConstraints(minHeight: 104), child: SizedBox(width: 104, child: modeTile)),
-                ]),
-              ),
-      ..._smallRows(small),
-      if (projects != null) _Tile(tile: projects!, onTap: onProjects),
+              )
+            : cells[k],
+      if (projects != null) _Tile(tile: projects!, onTap: onProjects, wide: true),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(2, 14, 2, 8),
-        child: Text('TON TABLEAU DE BORD', style: TextStyle(fontSize: 11, letterSpacing: 1, fontWeight: FontWeight.w800, color: kBText3)),
-      ),
-      for (final r in rows) Padding(padding: const EdgeInsets.only(bottom: 8), child: r),
+      for (final (i, r) in rows.indexed) Padding(padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 8), child: r),
     ]);
   }
-}
-
-extension on DashboardTiles {
-  /// Les petites tuiles deux par deux. Sur mobile (`perfectWide`), Collection
-  /// prend la gauche et les deux suivantes (Objectifs, puis le rang ou
-  /// Actions…) s'empilent à droite, à sa hauteur (retour user 2026-11-03) ;
-  /// une tuile seule restante prend toute la largeur. Le rang se place juste
-  /// sous Objectifs (demande user 2026-12-11).
-  List<Widget> _smallRows(List<(DashTile, VoidCallback?)> small) {
-    final rows = <Widget>[];
-    final cells = <Widget>[];
-    Widget? left, objCell;
-    final rank = perfectWide ? rankTile : null;
-    for (final t in small) {
-      final w = _tile(t);
-      cells.add(w);
-      if (identical(t.$1, badges)) left = w;
-      if (identical(t.$1, objectives)) {
-        objCell = w;
-        if (rank != null) cells.add(rank);
-      }
-    }
-    if (rank != null && objCell == null) cells.add(rank);
-    var rest = cells;
-    if (perfectWide && left != null && cells.length >= 3) {
-      final others = [for (final c in cells) if (!identical(c, left)) c];
-      final right = <Widget>[if (objCell != null) objCell];
-      for (final c in others) {
-        if (right.length >= 2) break;
-        if (!right.any((r) => identical(r, c))) right.add(c);
-      }
-      rows.add(IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: left),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: right[0]),
-              const SizedBox(height: 8),
-              Expanded(child: right[1]),
-            ]),
-          ),
-        ]),
-      ));
-      rest = [for (final c in others) if (!right.any((r) => identical(r, c))) c];
-    }
-    for (var k = 0; k < rest.length; k += 2) {
-      rows.add(k + 1 < rest.length
-          ? IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: rest[k]),
-                const SizedBox(width: 8),
-                Expanded(child: rest[k + 1]),
-              ]),
-            )
-          : (perfectWide ? rest[k] : IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: rest[k]),
-                const SizedBox(width: 8),
-                const Expanded(child: SizedBox()),
-              ]),
-            )));
-    }
-    return rows;
-  }
-
-  Widget _tile((DashTile, VoidCallback?) t) => _Tile(tile: t.$1, onTap: t.$2, onBadgeTap: identical(t.$1, badges) ? onBadgesGallery : null);
 }
 
 Color _markColor(TileMark m) => switch (m) {
@@ -204,13 +122,14 @@ Color _markColor(TileMark m) => switch (m) {
 class _Tile extends StatelessWidget {
   final DashTile tile;
   final VoidCallback? onTap;
-  /// Le coin de la tuile (« 9 / 72 ») devient un lien à part (galerie des badges).
-  final VoidCallback? onBadgeTap;
-  const _Tile({required this.tile, this.onTap, this.onBadgeTap});
+  /// Tuile sur toute la largeur (Projets) : le titre et la sous-ligne ont deux lignes.
+  final bool wide;
+  const _Tile({required this.tile, this.onTap, this.wide = false});
 
   @override
   Widget build(BuildContext context) {
     final t = tile;
+    final bars = t is ProgramTile ? t.strip.isNotEmpty : t.mini.isNotEmpty;
     return Material(
       color: kBSurface,
       borderRadius: BorderRadius.circular(14),
@@ -218,79 +137,70 @@ class _Tile extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kBLine)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text(t.label, style: const TextStyle(fontSize: 10.5, letterSpacing: .9, fontWeight: FontWeight.w800, color: kBText3)),
-              const Spacer(),
-              if (t.badge != null && onBadgeTap != null)
-                Flexible(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: onBadgeTap,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 30),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(color: kBRaised, borderRadius: BorderRadius.circular(999)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Flexible(child: Text(t.badge!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kBText2, fontWeight: FontWeight.w700))),
-                        const Icon(Icons.chevron_right_rounded, size: 15, color: kBText3),
-                      ]),
-                    ),
-                  ),
-                )
-              else if (t.badge != null)
-                Flexible(child: Text(t.badge!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kBText4, fontWeight: FontWeight.w600))),
+              Expanded(child: Text(t.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kBText3))),
+              if (t.badge != null)
+                Text(t.badge!, maxLines: 1, style: const TextStyle(fontSize: 11, height: 1.15, color: kBText4, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
             ]),
             const SizedBox(height: 6),
-            if (t is! ProgramTile && t.fan.isNotEmpty) ...[
-              // Collection : l'éventail en grand, qui donne envie d'ouvrir l'album.
-              Center(child: CardFan(cards: t.fan, width: 44)),
-              const SizedBox(height: 8),
-              Text(t.value, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kBText, height: 1.15)),
-            ]
-            else if (t is! ProgramTile)
-              Text(t.value, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kBText, height: 1.15)),
-            if (t is ProgramTile) ...[
-              Text(t.value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kBText)),
+            if (t is ProgramTile)
+              // Le bloc en cours : son titre peut être long, il est coupé plutôt que réduit.
+              Text(t.value, maxLines: wide ? 2 : 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kBText, height: 1.5))
+            else if (wide)
+              Text(t.value, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kBText, height: 1.15))
+            else
+              // Une valeur courte (« Il manque 6 », « 2 / 3 au rythme ») : jamais coupée, réduite si la tuile est étroite.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(t.value, maxLines: 1, softWrap: false, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: t.warn ? kBAttention : kBText, height: 1.15)),
+              ),
+            if (t is ProgramTile && t.strip.isNotEmpty) ...[
               const SizedBox(height: 6),
-              LayoutBuilder(builder: (context, box) => Stack(clipBehavior: Clip.none, children: [
-              Row(children: [
-                for (final (i, p) in t.strip.indexed)
-                  Expanded(
-                    flex: stripWeight(p.durationMin),
-                    child: Container(
-                      height: 10,
-                      margin: EdgeInsets.only(right: i == t.strip.length - 1 ? 0 : 2),
-                      decoration: BoxDecoration(
-                        color: p.mark == TileMark.current ? kStakeTier.withValues(alpha: .25) : _markColor(p.mark),
-                        borderRadius: BorderRadius.circular(3),
-                        border: p.mark == TileMark.current ? Border.all(color: kStakeTier, width: 1.5) : null,
+              Stack(clipBehavior: Clip.none, children: [
+                Row(children: [
+                  for (final (i, p) in t.strip.indexed)
+                    Expanded(
+                      flex: stripWeight(p.durationMin),
+                      child: Container(
+                        height: 8,
+                        margin: EdgeInsets.only(right: i == t.strip.length - 1 ? 0 : 2),
+                        decoration: BoxDecoration(
+                          color: p.mark == TileMark.current ? kStakeTier.withValues(alpha: .25) : _markColor(p.mark),
+                          borderRadius: BorderRadius.circular(3),
+                          border: p.mark == TileMark.current ? Border.all(color: kStakeTier, width: 1.5) : null,
+                        ),
                       ),
+                    ),
+                ]),
+                // Trait rouge « maintenant » (2026-11-02, retour user). Placé par alignement, sans mesurer la
+                // largeur : la tuile vit dans une rangée à hauteur commune.
+                if (t.nowAt case final at?)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: -3,
+                    bottom: -3,
+                    child: Align(
+                      alignment: Alignment(at.clamp(0.0, 1.0) * 2 - 1, 0),
+                      child: Container(key: const Key('program-now'), width: 2, decoration: BoxDecoration(color: const Color(0xFFE5484D), borderRadius: BorderRadius.circular(1))),
                     ),
                   ),
               ]),
-              // Trait rouge « maintenant » (2026-11-02, retour user).
-              if (t.nowAt case final at?)
-                Positioned(
-                  left: (box.maxWidth * at - 1).clamp(0.0, box.maxWidth - 2),
-                  top: -3,
-                  bottom: -3,
-                  child: Container(width: 2, decoration: BoxDecoration(color: const Color(0xFFE5484D), borderRadius: BorderRadius.circular(1))),
-                ),
-            ])),
-            ] else if (t.stairs && t.mini.isNotEmpty) ...[
+            ] else if (t is! ProgramTile && t.stairs && t.mini.isNotEmpty) ...[
               // L'escalier de la remontée : une marche par série, ravivées en braise, la prochaine cerclée.
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               SizedBox(
-                height: 40,
+                height: 24,
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   for (final (i, m) in t.mini.indexed)
                     Expanded(
                       child: Container(
                         key: ValueKey('tile-step-$i'),
-                        height: 6 + 34 * (i + 1) / t.mini.length,
+                        height: 5 + 19 * (i + 1) / t.mini.length,
                         margin: const EdgeInsets.symmetric(horizontal: 1.5),
                         decoration: BoxDecoration(
                           color: m == TileMark.on ? const Color(0xFFFF8A3D) : const Color(0xFF1F2A24),
@@ -301,7 +211,7 @@ class _Tile extends StatelessWidget {
                     ),
                 ]),
               ),
-            ] else if (t.mini.isNotEmpty) ...[
+            ] else if (t is! ProgramTile && t.mini.isNotEmpty) ...[
               const SizedBox(height: 6),
               Row(children: [
                 for (final (i, m) in t.mini.indexed)
@@ -315,7 +225,8 @@ class _Tile extends StatelessWidget {
               ]),
             ],
             const SizedBox(height: 6),
-            Text(t.sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kBText3, height: 1.3)),
+            // Avec une bande ou des cases, une ligne ; sinon deux (les noms des séries à sauver).
+            Text(t.sub, maxLines: bars && !wide ? 1 : 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kBText3, height: 1.3)),
           ]),
         ),
       ),
@@ -472,32 +383,6 @@ class _BadgeLine extends StatelessWidget {
             child: Text(actionLabel ?? 'Faire', style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
-      ]),
-    );
-  }
-}
-
-
-/// Trois cartes en éventail (tuile Badges).
-class CardFan extends StatelessWidget {
-  final List<BadgeState> cards;
-  final double width;
-  const CardFan({super.key, required this.cards, this.width = 30});
-
-  @override
-  Widget build(BuildContext context) {
-    final n = cards.length.clamp(0, 3);
-    final step = width * .55;
-    return SizedBox(
-      width: width + (n - 1) * step,
-      height: width * 7 / 5 + 6,
-      child: Stack(clipBehavior: Clip.none, children: [
-        for (var i = n - 1; i >= 0; i--)
-          Positioned(
-            left: (n - 1 - i) * step,
-            top: 3,
-            child: Transform.rotate(angle: (i - (n - 1) / 2) * -.14, child: BadgeCardView(state: cards[i], width: width)),
-          ),
       ]),
     );
   }

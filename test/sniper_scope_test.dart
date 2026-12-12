@@ -94,6 +94,37 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('tuile large (grille d’Aujourd’hui) : la lunette à gauche, « SNIPER », les minutes et les cibles à droite', (t) async {
+      var ran = 0;
+      final plan = planSniper(stakes: [timed(lecture, 12), timed(Activity(id: 'k', domainId: 'd', name: 'Kingdom', goalMin: 20), 8, loses: true)], budgetMin: 52);
+      Future<void> wide(SniperPlan p, {List<MagRound>? session}) => t.pumpWidget(MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                    width: 168,
+                    height: 100,
+                    child: SniperModeTile(plan: p, freeMin: 52, label: 'Sniper · détail', wide: true, session: session, pending: session != null, onTap: () => ran++)),
+              ),
+            ),
+          ));
+      await wide(plan);
+      expect(find.text('SNIPER'), findsOneWidget);
+      expect(t.widget<Text>(find.byKey(const Key('mode-tile-minutes'))).data, '${plan.totalMin} min');
+      expect(find.text('2 cibles'), findsOneWidget);
+      expect(t.getRect(find.byKey(const Key('mode-tile-scope'))).right, lessThan(t.getRect(find.text('SNIPER')).left));
+      await t.tap(find.byKey(const Key('mode-tile')));
+      expect(ran, 1);
+      // Rien à viser, puis une session en cours : jamais de débordement.
+      await wide(planSniper(stakes: const [], budgetMin: 52));
+      await t.pumpAndSettle();
+      expect(find.text('Rien à viser'), findsOneWidget);
+      await wide(plan, session: const [MagRound.done, MagRound.current, MagRound.todo]);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(find.byKey(const Key('mode-tile-session'))).data, '1/3');
+      expect(find.text('touchées'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('les cibles changent : la lunette se recharge, les minutes glissent vers le nouveau total', (t) async {
       final kingdom = Activity(id: 'k', domainId: 'd', name: 'Kingdom', goalMin: 20);
       final before = planSniper(stakes: [timed(lecture, 12), timed(kingdom, 30)], budgetMin: 60);

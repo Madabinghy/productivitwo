@@ -2891,6 +2891,48 @@ le couvre (`test/life_view_test.dart`, « ne déborde pas »).
 discipline » : la tuile ne montre pas un taux, et ce nom désigne déjà une mesure de l'élan (fenêtres de flemme gagnées). Les tuiles
 AU MINIMUM et REMONTÉE, qui prennent sa place, gardent leur titre.
 
+## Aujourd'hui sur un écran (2026-12-12, maquette validée « Aujourd'hui sur un écran », proposition B « la jauge en tête »)
+
+Demande user : tous les widgets d'Aujourd'hui sur UN écran, sans défiler, rangés de façon cohérente. Mobile seulement ;
+ce qui suit REMPLACE, pour la page Aujourd'hui, ce que les sections plus haut disent du tableau de bord (titre « TON
+TABLEAU DE BORD », Programme + tuile carrée de la jauge, Journée parfaite + tuile carrée du mode, Badges à gauche avec
+Objectifs et le rang empilés, lanceurs dans l'en-tête). De haut en bas :
+- **En-tête** (`_header`, `today_view.dart`) : la date et la `ModePill` sur UNE ligne. Plus de « n / m blocs · restantes »
+  (le compte est sur la tuile Programme) ni de lanceurs ici. Sur Demain, l'en-tête d'avant.
+- **La carte des 7 jours** (`WeekHoursHero`, `week_hours_card.dart`, `hours-hero`, `DashboardTiles.hero`, module Analyse) =
+  la jauge ET le rang, à la place de `WeekHoursTile` et `HoursRankTile` (supprimées). À gauche (`rank-tile`, tap =
+  l'échelle de tous les rangs) : « 7 JOURS · RANG 17 SUR 25 » (❄ figé), le nom en entier (réduit s'il est long), la barre,
+  « encore 1 h 50 pour le rang 18 », « 2 h 02 pour le garder » en ambre SEULEMENT quand le rang est en jeu (ou « figé
+  pendant Le minimum »), puis « Demain si rien · 66 h · −4 h » (`hours-hero-tomorrow`, « rien ne sort » en vert) et
+  « Demain à fond · 90 h » (`hours-hero-full`) quand l'aiguille parle de demain (`hoursShowsTomorrow`), sinon
+  « Maintenant · Détente » (`hours-hero-now`). À droite (`hours-tile`, tap = la feuille des 7 jours) : ▼ ce qui tournait il
+  y a 7 jours (`hours-tile-past`), la jauge de 106 px, les heures actives dessous (`hours-tile-active`). 150 px au moins,
+  elle grandit avec un texte agrandi.
+- **La grille** (`DashboardTiles`, `widgets/dashboard_tiles.dart`) : des tuiles ÉGALES, deux par rangée, dans l'ordre
+  Programme · Discipline · Parole (ou Actions) · Objectifs · Badges · le mode du moment ; une tuile seule en fin de grille
+  prend la largeur. Rangée de `kRowHeight` (100 px) au moins, à hauteur commune (`IntrinsicHeight` : jamais de
+  `LayoutBuilder` dans une tuile — le trait rouge « maintenant » de la bande est placé par `Align`, `program-now`).
+  Tuile (`_Tile`) : libellé + coin (`badge`), valeur sur une ligne (réduite si besoin, jamais coupée ; le titre du bloc de
+  Programme, lui, est coupé), cases ou bande, sous-ligne (une ligne avec des cases, deux sans). Textes raccourcis pour la
+  demi-largeur (`utils/dashboard_tiles.dart`) : Programme = le bloc en cours (sinon le prochain) en titre, « 2 / 5 » dans
+  le coin, « fin 11:30 · puis 14:00 » / « prochain bloc à 14:00 » ; Objectifs « 2 / 3 au rythme » ; Badges « 3 séries » en
+  ambre (`DashTile.warn`) + « à sauver ce soir : Lecture 12 j, Pompes 7 j +1 », ou « 4 cartes » + « ce soir : … », sans
+  éventail de cartes (`CardFan` supprimé). L'escalier de la remontée fait 24 px.
+- **Le mode du moment** = la sixième tuile, LARGE : Sniper = `SniperModeTile(wide: true)` (la lunette à gauche, « SNIPER »,
+  les minutes visées `mode-tile-minutes`, « 4 cibles » ; session : « 2/4 touchées », préparé : « n prêtes ») ; Guérilla et
+  Offensive = l'icône, le nom, sa phrase (`_modeTile`). En recharge la tuile porte le Sniper (`_tileKind`), pour que la
+  grille garde six tuiles.
+- **Les deux autres modes et Planifier** : ronds en bas à gauche, à la hauteur des boutons flottants
+  (`_floatingLaunchers`, `today-launchers`, `launcher-<kind>`, `launcher-plan` ; posés dans le `Stack` de la page, fond
+  plein). Ils se réduisent (`FittedBox`) pour s'arrêter avant la rangée des boutons flottants (`_fabRowWidth`) : environ
+  36 px sur un écran de 390.
+- Les cartes passagères (Recharge, session à reprendre, envie, bilan de saison, revue…) restent SOUS la grille. Marge basse
+  de la page : 96 px (140 avant), juste de quoi dégager les boutons flottants.
+Hauteur : 12 + 40 + 10 + 150 + 8 + 316 = 536 px de contenu, pour ≈ 650 px visibles sur un iPhone de 390 × 844 ; sur un
+écran plus petit ou avec un texte agrandi, la page défile. `DashboardTiles(row: true)` (ancienne rangée web) n'a plus
+d'appelant. Pas de test de la page entière (elle écoute Firestore) : tuiles, carte et tuile Sniper sont testées
+(`test/dashboard_tiles_test.dart`, `test/sniper_scope_test.dart`).
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
