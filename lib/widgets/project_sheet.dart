@@ -22,6 +22,7 @@ import 'package:productivitwo_v1/widgets/task_fiche_sheet.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/widgets/confirm_done.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 // ── Entrée publique ───────────────────────────────────────────────────────────
 
@@ -958,6 +959,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   }
 
   Future<void> _setStep(TaskAction a, ChecklistItem c, bool done) async {
+    if (done) UiSounds.play(UiSound.check);
     setState(() => setChecklistItem(a, c.id, done));
     await _sync.patchActionOf(_project, a);
   }

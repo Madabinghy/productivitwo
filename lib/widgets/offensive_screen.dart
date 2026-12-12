@@ -25,6 +25,7 @@ import 'package:productivitwo_v1/run_session_store.dart' show RunSessionStore, d
 import 'package:productivitwo_v1/widgets/coup_activity_sheet.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart';
 import 'package:productivitwo_v1/widgets/progress_bricks.dart' show ProgressBricks;
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Écran Offensive (maquette validée 2026-10-30) : durée d'un coup (10 / 15
 /// min) et front (un projet ou « tout mélanger »), puis les actions l'une
@@ -743,6 +744,7 @@ class _OffensiveScreenState extends State<OffensiveScreen> {
     final step = nextChecklistItem(t.action);
     if (step == null) return _actionDone();
     final snap = _snapshot(t);
+    UiSounds.play(UiSound.check);
     setChecklistItem(t.action, step.id, true);
     _stepsDone[t.action.id] = (_stepsDone[t.action.id] ?? 0) + 1;
     _persist(t);
@@ -759,6 +761,7 @@ class _OffensiveScreenState extends State<OffensiveScreen> {
     final t = _cur;
     if (t == null) return;
     final snap = _snapshot(t);
+    UiSounds.play(UiSound.check);
     setActionDone(t.action, true);
     _persist(t);
     _actionsDone.putIfAbsent(t.groupKey, () => []).add(t.action.title);

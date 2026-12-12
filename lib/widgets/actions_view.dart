@@ -35,6 +35,7 @@ import 'package:productivitwo_v1/widgets/confirm_done.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart';
 import 'package:productivitwo_v1/widgets/task_picker_sheet.dart' show showTaskPicker, kPickFlowTask;
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 /// Onglet « Actions » (refonte 2026-10, handoff `docs/specs/actions-mobile-2026-10`) :
 /// le canal « pull » GTD du mobile. Jamais vide : toutes les actions ouvertes,
@@ -337,6 +338,7 @@ class _ActionsViewState extends State<ActionsView> {
 
   Future<void> _toggleDone(_Entry e, bool done, {bool confirm = true}) async {
     if (done && confirm && !await confirmDone(context, title: e.action.title)) return;
+    if (done && !confirm) UiSounds.play(UiSound.check);
     e.action.done = done;
     e.action.doneAt = done ? DateTime.now() : null;
     // Décocher depuis « Terminées » : une tâche close (toutes actions faites)

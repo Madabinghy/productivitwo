@@ -3,6 +3,7 @@ import Flutter
 import WidgetKit
 import UserNotifications
 import AppIntents
+import AudioToolbox
 import alarm
 
 // Cycle de vie « UIScene » (obligatoire à partir d'iOS 27 : sans lui l'app se
@@ -13,6 +14,8 @@ import alarm
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let appGroup = "group.com.madabinghy.productivitwo"
   private let channelName = "com.madabinghy.productivitwo/widget"
+  // Petits sons de l'interface, déjà chargés (clé = chemin de l'asset Flutter).
+  private var uiSounds: [String: SystemSoundID] = [:]
 
   override func application(
     _ application: UIApplication,
@@ -76,6 +79,22 @@ import alarm
       }
     }
 
+    // Petits sons de l'interface (coche, +1, « Touché ») : sons système d'iOS,
+    // muets en mode silencieux, sans toucher à la session audio (musique, alarme).
+    let soundChannel = FlutterMethodChannel(
+      name: "productivitwo/sounds", binaryMessenger: messenger)
+    soundChannel.setMethodCallHandler { [weak self] (call, result) in
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "play":
+        if let asset = args["asset"] as? String {
+          result(self?.playUiSound(asset: asset) ?? false)
+        } else { result(false) }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
     // Method channel Live Activity (minuteur ActivityKit) — délégué au manager.
     let laChannel = FlutterMethodChannel(
       name: "productivitwo/live_activity", binaryMessenger: messenger)
@@ -103,5 +122,22 @@ import alarm
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// Joue un asset Flutter comme son système (fichier court, wav) ; le son est
+  /// chargé une fois puis gardé.
+  private func playUiSound(asset: String) -> Bool {
+    if let id = uiSounds[asset] {
+      AudioServicesPlaySystemSound(id)
+      return true
+    }
+    let key = FlutterDartProject.lookupKey(forAsset: asset)
+    guard let path = Bundle.main.path(forResource: key, ofType: nil) else { return false }
+    var id: SystemSoundID = 0
+    let status = AudioServicesCreateSystemSoundID(URL(fileURLWithPath: path) as CFURL, &id)
+    guard status == kAudioServicesNoError else { return false }
+    uiSounds[asset] = id
+    AudioServicesPlaySystemSound(id)
+    return true
   }
 }

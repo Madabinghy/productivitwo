@@ -56,6 +56,7 @@ import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/utils/meal_plan.dart' show MealWeek, PlannedMeal;
 import 'package:productivitwo_v1/utils/sport_stats.dart' show SportOverrides, kSportSessionMin, resolveSportPick;
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 // ---------- Constantes ----------
 const int kMinDailyGoalMin = 1; // plancher dur pour activités "time"
@@ -1230,7 +1231,7 @@ class AppLogic implements HuntStore {
         if (r.linkedActivityId != s.activityId) continue;
         if (hasTimeHits(r, state.activities)) continue; // « 1 coche = n min » : c'est le chrono qui compte ses coches
         if (state.habitHits.any((h) => h.habitId == r.id && !h.ts.isBefore(start))) continue;
-        incHabit(r.id, 1, livedDate(now, dayStartMin));
+        incHabit(r.id, 1, livedDate(now, dayStartMin), sound: false);
         onSportRoutineCounted?.call(r);
       }
     }
@@ -2940,8 +2941,10 @@ class AppLogic implements HuntStore {
     onChange();
   }
 
-  void incHabit(String activityId, int delta, DateTime day, {List<String>? hitIds}) {
+  void incHabit(String activityId, int delta, DateTime day, {List<String>? hitIds, bool sound = true}) {
     final key = yyyymmdd(day);
+    // Un +1 posé à la main s'entend ; ceux que le chrono pose seul (`hitIds`) non.
+    if (delta > 0 && hitIds == null && sound) UiSounds.play(UiSound.plus);
 
     // --- valeur AVANT modif (pour détecter création / seuils)
     final prevIdx = state.habitProgress.indexWhere(

@@ -147,6 +147,7 @@ import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/modules_sheet.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 enum _Tab { dashboard, projets, aujourdhui, actions, stats }
 
@@ -2240,6 +2241,7 @@ class _AppRootState extends State<AppRoot>
     LifeNatureStore.load().then((_) {
       if (mounted) logic.refreshLeisure();
     });
+    UiSounds.load();
 
     final now = DateTime.now();
     final nextMinute =
@@ -2985,7 +2987,8 @@ class _AppRootState extends State<AppRoot>
       if (timed != null && hasTimeHits(timed, logic.state.activities)) {
         logic.checkTimeHits();
       } else {
-        logic.incHabit(routineId, 1, DateTime(now.year, now.month, now.day));
+        // L'alarme de fin sonne déjà : pas de son de +1 par-dessus.
+        logic.incHabit(routineId, 1, DateTime(now.year, now.month, now.day), sound: false);
       }
       // Mode 5 min du donjon : la routine est allée à son terme → on franchit le
       // nœud. (Sur annulation on ne passe jamais ici → pas d'avancement.)
@@ -5474,6 +5477,24 @@ class _AppRootState extends State<AppRoot>
                     await showAlarmRingtoneSheet(context, logic);
                     setLocal(() {});
                     setState(() {});
+                  },
+                ),
+              ),
+              // Petits sons de l'interface (coche, +1, « Touché ») : réglage de l'appareil.
+              StatefulBuilder(
+                builder: (ctx, setLocal) => SwitchListTile(
+                  key: const ValueKey('settings-ui-sounds'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.music_note_outlined),
+                  title: const Text('Sons de l\'app'),
+                  subtitle: Text(UiSounds.enabled
+                      ? 'Coche, +1, tir du Sniper · muets en mode silencieux'
+                      : 'Coupés · les vibrations restent'),
+                  value: UiSounds.enabled,
+                  onChanged: (v) async {
+                    await UiSounds.setEnabled(v);
+                    setLocal(() {});
+                    if (v) UiSounds.play(UiSound.check);
                   },
                 ),
               ),

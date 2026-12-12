@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/checklist_logic.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
 
 // ── Étapes d'une action (mobile : fiche de tâche, onglet Actions) ───────────────────────────────
 
@@ -105,7 +106,10 @@ class _StepsSectionState extends State<StepsSection> {
           ),
         for (final c in a.checklist)
           InkWell(
-            onTap: () => widget.onToggle(c, !c.done),
+            onTap: () {
+              if (!c.done) UiSounds.play(UiSound.check);
+              widget.onToggle(c, !c.done);
+            },
             onLongPress: () => _editItem(c),
             borderRadius: BorderRadius.circular(8),
             child: ConstrainedBox(
