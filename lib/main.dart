@@ -148,6 +148,7 @@ import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/modules_sheet.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
+import 'package:productivitwo_v1/widgets/ui_sounds_setting.dart';
 
 enum _Tab { dashboard, projets, aujourdhui, actions, stats }
 
@@ -5481,23 +5482,7 @@ class _AppRootState extends State<AppRoot>
                 ),
               ),
               // Petits sons de l'interface (coche, +1, « Touché ») : réglage de l'appareil.
-              StatefulBuilder(
-                builder: (ctx, setLocal) => SwitchListTile(
-                  key: const ValueKey('settings-ui-sounds'),
-                  contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(Icons.music_note_outlined),
-                  title: const Text('Sons de l\'app'),
-                  subtitle: Text(UiSounds.enabled
-                      ? 'Coche, +1, tir du Sniper · muets en mode silencieux'
-                      : 'Coupés · les vibrations restent'),
-                  value: UiSounds.enabled,
-                  onChanged: (v) async {
-                    await UiSounds.setEnabled(v);
-                    setLocal(() {});
-                    if (v) UiSounds.play(UiSound.check);
-                  },
-                ),
-              ),
+              const UiSoundsSetting(),
               // Notifications — déplacé ici depuis le bas de l'onglet Stats.
               // Programmation automatique : la routine Claude du matin lit ce
               // réglage (data/meta.autoPlan) avant d'écrire le programme.

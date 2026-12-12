@@ -3,7 +3,7 @@ import Flutter
 import WidgetKit
 import UserNotifications
 import AppIntents
-import AudioToolbox
+import AVFoundation
 import alarm
 
 // Cycle de vie « UIScene » (obligatoire à partir d'iOS 27 : sans lui l'app se
@@ -15,7 +15,7 @@ import alarm
   private let appGroup = "group.com.madabinghy.productivitwo"
   private let channelName = "com.madabinghy.productivitwo/widget"
   // Petits sons de l'interface, déjà chargés (clé = chemin de l'asset Flutter).
-  private var uiSounds: [String: SystemSoundID] = [:]
+  private var uiPlayers: [String: AVAudioPlayer] = [:]
 
   override func application(
     _ application: UIApplication,
@@ -79,8 +79,8 @@ import alarm
       }
     }
 
-    // Petits sons de l'interface (coche, +1, « Touché ») : sons système d'iOS,
-    // muets en mode silencieux, sans toucher à la session audio (musique, alarme).
+    // Petits sons de l'interface (coche, +1, « Touché »), au volume du téléphone.
+    // La réponse dit ce qui s'est passé (« ok … », « no_file », « refused »…).
     let soundChannel = FlutterMethodChannel(
       name: "productivitwo/sounds", binaryMessenger: messenger)
     soundChannel.setMethodCallHandler { [weak self] (call, result) in
@@ -88,8 +88,9 @@ import alarm
       switch call.method {
       case "play":
         if let asset = args["asset"] as? String {
-          result(self?.playUiSound(asset: asset) ?? false)
-        } else { result(false) }
+          let keep = args["keepSession"] as? Bool ?? true
+          result(self?.playUiSound(asset: asset, keepSession: keep) ?? "no_app")
+        } else { result("no_asset") }
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -124,20 +125,36 @@ import alarm
     }
   }
 
-  /// Joue un asset Flutter comme son système (fichier court, wav) ; le son est
-  /// chargé une fois puis gardé.
-  private func playUiSound(asset: String) -> Bool {
-    if let id = uiSounds[asset] {
-      AudioServicesPlaySystemSound(id)
-      return true
+  /// Joue un asset Flutter (fichier court, wav) ; le lecteur est créé une fois puis gardé.
+  /// Session audio : sans minuteur en attente (`keepSession` faux), catégorie « ambient » —
+  /// le son se tait en mode silencieux et se mêle à la musique. Avec un minuteur en attente,
+  /// on ne touche pas à la session que le package `alarm` a réglée (son réveil en dépend).
+  private func playUiSound(asset: String, keepSession: Bool) -> String {
+    let session = AVAudioSession.sharedInstance()
+    if session.category == .soloAmbient || (!keepSession && session.category != .ambient) {
+      do {
+        try session.setCategory(.ambient, mode: .default, options: [])
+      } catch {
+        return "session: \(error.localizedDescription)"
+      }
     }
-    let key = FlutterDartProject.lookupKey(forAsset: asset)
-    guard let path = Bundle.main.path(forResource: key, ofType: nil) else { return false }
-    var id: SystemSoundID = 0
-    let status = AudioServicesCreateSystemSoundID(URL(fileURLWithPath: path) as CFURL, &id)
-    guard status == kAudioServicesNoError else { return false }
-    uiSounds[asset] = id
-    AudioServicesPlaySystemSound(id)
-    return true
+    var player = uiPlayers[asset]
+    if player == nil {
+      let key = FlutterDartProject.lookupKey(forAsset: asset)
+      guard let path = Bundle.main.path(forResource: key, ofType: nil) else { return "no_file" }
+      do {
+        let created = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+        created.prepareToPlay()
+        uiPlayers[asset] = created
+        player = created
+      } catch {
+        return "error: \(error.localizedDescription)"
+      }
+    }
+    guard let ready = player else { return "no_player" }
+    ready.currentTime = 0
+    guard ready.play() else { return "refused" }
+    let volume = Int((session.outputVolume * 100).rounded())
+    return "ok cat=\(session.category.rawValue) vol=\(volume)"
   }
 }

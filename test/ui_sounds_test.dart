@@ -4,6 +4,7 @@ import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/widgets/confirm_done.dart';
+import 'package:productivitwo_v1/widgets/ui_sounds_setting.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -64,5 +65,36 @@ void main() {
     expect(played, [UiSound.check]);
     expect(await ask("Oui, c'est fait", sound: false), isTrue);
     expect(played, [UiSound.check]);
+  });
+
+  test('la réponse de l\'appareil se lit en clair', () {
+    expect(uiSoundStatusLabel('ok cat=AVAudioSessionCategoryAmbient vol=62'), 'Joué · volume du téléphone à 62 %');
+    expect(uiSoundStatusLabel('ok cat=AVAudioSessionCategoryPlayback vol=0'), 'Joué, mais le volume du téléphone est à zéro');
+    expect(uiSoundStatusLabel('ok'), 'Joué');
+    expect(uiSoundStatusLabel('no_file'), contains('introuvable'));
+    expect(uiSoundStatusLabel('refused'), contains('refusé'));
+    expect(uiSoundStatusLabel('error: boom'), 'Pas joué : error: boom');
+  });
+
+  testWidgets('Paramètres : l\'interrupteur coupe tout, « Écouter » joue chaque son et dit le résultat', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: UiSoundsSetting())));
+    expect(find.text('Coche, +1, tir du Sniper · au volume du téléphone'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-ui-sound-status')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('settings-ui-sound-hit')));
+    await tester.pumpAndSettle();
+    expect(played, [UiSound.hit]);
+    expect(find.text('Joué'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-ui-sounds')));
+    await tester.pumpAndSettle();
+    expect(UiSounds.enabled, isFalse);
+    expect(find.text('Coupés · les vibrations restent'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-ui-sound-plus')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('settings-ui-sounds')));
+    await tester.pumpAndSettle();
+    expect(played, [UiSound.hit, UiSound.check], reason: 'rallumer joue la coche');
   });
 }

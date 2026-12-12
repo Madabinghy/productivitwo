@@ -1,3 +1,4 @@
+import 'package:alarm/alarm.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,10 +18,29 @@ enum UiSound {
   final String file;
 }
 
-/// Joue un son court sans toucher à la session audio de l'app : sur iPhone,
-/// les sons système d'iOS (canal `productivitwo/sounds`, `AppDelegate`), qui
-/// se taisent en mode silencieux et ne coupent ni la musique ni l'alarme du
-/// minuteur. Ailleurs (Android, web) : rien pour l'instant.
+/// Ce que l'iPhone a répondu, en clair (ligne de test des Paramètres).
+String uiSoundStatusLabel(String status) {
+  if (status.startsWith('ok')) {
+    final vol = int.tryParse(RegExp(r'vol=(\d+)').firstMatch(status)?.group(1) ?? '');
+    if (vol == null) return 'Joué';
+    if (vol == 0) return 'Joué, mais le volume du téléphone est à zéro';
+    return 'Joué · volume du téléphone à $vol %';
+  }
+  return switch (status) {
+    'no_file' => 'Pas joué : le fichier du son est introuvable dans l\'app',
+    'refused' => 'Pas joué : l\'iPhone a refusé de lancer le son',
+    'unsupported' => 'Les sons ne marchent que sur iPhone pour l\'instant',
+    'off' => 'Sons coupés',
+    _ => 'Pas joué : $status',
+  };
+}
+
+/// Joue un son court au volume du téléphone. Sur iPhone : canal
+/// `productivitwo/sounds` (`AppDelegate.playUiSound`, un lecteur par son).
+/// Sans minuteur en attente, le son se tait en mode silencieux et se mêle à la
+/// musique ; avec un minuteur en attente (`Alarm.hasAlarm`), la session audio
+/// reste celle du package `alarm` : le son passe aussi en mode silencieux.
+/// Ailleurs (Android, web) : rien pour l'instant.
 /// Réglage par appareil (Paramètres › « Sons de l'app »), allumé par défaut.
 class UiSounds {
   static const _ch = MethodChannel('productivitwo/sounds');
@@ -48,15 +68,29 @@ class UiSounds {
   }
 
   static void play(UiSound sound) {
-    if (!enabled) return;
+    test(sound);
+  }
+
+  /// Joue le son et rend la réponse de l'appareil (« ok … », « no_file »,
+  /// « refused », « unsupported », « off »…) : voir [uiSoundStatusLabel].
+  static Future<String> test(UiSound sound) async {
+    if (!enabled) return 'off';
     final hook = debugOnPlay;
     if (hook != null) {
       hook(sound);
-      return;
+      return 'ok';
     }
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return 'unsupported';
     try {
-      _ch.invokeMethod<void>('play', {'asset': 'assets/audio/${sound.file}'}).catchError((_) {});
-    } catch (_) {}
+      // Dans le doute (réponse lente, erreur), on fait comme si un minuteur attendait.
+      var pending = true;
+      try {
+        pending = await Alarm.hasAlarm().timeout(const Duration(milliseconds: 150), onTimeout: () => true);
+      } catch (_) {}
+      final r = await _ch.invokeMethod<String>('play', {'asset': 'assets/audio/${sound.file}', 'keepSession': pending});
+      return r ?? 'no_answer';
+    } catch (e) {
+      return 'error: $e';
+    }
   }
 }
