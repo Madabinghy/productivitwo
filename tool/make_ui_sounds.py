@@ -59,21 +59,24 @@ def write(name, samples, peak):
         w.writeframes(bytes(frames))
 
 
-SOFT = ((1, 1.0), (2, 0.25), (4, 0.08))
+# Timbre rond, peu brillant : la fondamentale et un soupçon d'octave.
+ROUND = ((1, 1.0), (2, 0.12))
 
-# Coche : une note courte et ronde.
-write('ui_check.wav', tone(1046.5, 0.16, 0.045, harmonics=SOFT), 0.45)
+# Palette choisie le 2026-12-12 (demande user : plus discret, moins aigu) : tout est descendu d'environ une octave
+# et joué moins fort que le premier lot (qui était en do / si / mi aigus, pic 0,45 à 0,5).
 
-# +1 : deux notes qui montent (si puis mi), façon pièce ramassée.
+# Coche : une note ronde (mi, 659 Hz).
+write('ui_check.wav', tone(659.3, 0.16, 0.05, harmonics=ROUND, attack=0.006), 0.32)
+
+# +1 : deux notes douces qui montent (sol puis do, 392 → 523 Hz), sans attaque.
 write('ui_plus.wav', mix(
-    tone(987.8, 0.09, 0.05, harmonics=SOFT, gain=0.8),
-    tone(1318.5, 0.26, 0.085, start=0.07, harmonics=SOFT),
-), 0.45)
+    tone(392.0, 0.1, 0.055, attack=0.012, gain=0.8),
+    tone(523.3, 0.22, 0.075, start=0.08, attack=0.012),
+), 0.28)
 
-# Touché : un coup sourd puis un accord clair égrené (do, mi, sol).
+# Touché : un coup sourd puis deux notes qui montent (sol puis do).
 write('ui_hit.wav', mix(
-    sweep(190, 55, 0.18, 0.06, gain=1.1),
-    tone(1046.5, 0.5, 0.16, start=0.03, harmonics=SOFT, gain=0.55),
-    tone(1318.5, 0.5, 0.16, start=0.075, harmonics=SOFT, gain=0.5),
-    tone(1568.0, 0.52, 0.2, start=0.12, harmonics=SOFT, gain=0.5),
-), 0.5)
+    sweep(190, 55, 0.18, 0.06, gain=1.0),
+    tone(392.0, 0.2, 0.08, start=0.04, harmonics=ROUND, gain=0.55),
+    tone(523.3, 0.34, 0.12, start=0.12, harmonics=ROUND, gain=0.6),
+), 0.36)
