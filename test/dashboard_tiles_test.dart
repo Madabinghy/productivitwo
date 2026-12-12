@@ -12,7 +12,6 @@ import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
 import 'package:productivitwo_v1/utils/badge_today.dart' show TodayFacts, RoutineToday;
 import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
-import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 
 ScheduleBlock _b(String id, String start, int dur, {String status = 'pending', String? title}) =>
     ScheduleBlock(id: id, startTime: start, durationMin: dur, title: title ?? id, category: 'project', status: status);
@@ -27,9 +26,11 @@ void main() {
       _b('Séance CM', '16:30', 60),
       _b('Sauté', '10:00', 30, status: 'skipped'),
     ], 14 * 60 + 20)!;
-    expect(t.value, '3 blocs · 1 fait');
+    // Le bloc en cours en titre, « faits / total » dans le coin, jusqu'à quand et la suite dessous.
+    expect(t.value, 'Contenu');
+    expect(t.badge, '1 / 3');
     expect(t.strip.map((p) => p.mark), [TileMark.on, TileMark.current, TileMark.off]);
-    expect(t.sub, 'en cours : Contenu jusqu’à 16:00 · ensuite : Séance CM 16:30');
+    expect(t.sub, 'fin 16:00 · puis 16:30');
     expect(programTile(const [], 600), isNull);
   });
 
@@ -41,7 +42,8 @@ void main() {
       _b('Sommeil', '22:00', 420),
     ];
     final t = programTile(blocks, 19 * 60 + 37)!;
-    expect(t.value, '2 blocs · 2 faits');
+    expect(t.value, 'Tout est fait');
+    expect(t.badge, '2 / 2');
     expect(t.strip.map((p) => p.mark), [TileMark.on, TileMark.on]);
     expect(t.sub, 'plus rien de prévu aujourd’hui');
     // Reconnu aussi par son activité, quel que soit le titre du bloc ; une sieste reste un bloc comme un autre.
@@ -50,8 +52,9 @@ void main() {
       ScheduleBlock(id: 'n', startTime: '22:00', durationMin: 420, title: 'Au lit', category: 'personal', status: 'pending', activityId: 'dodo'),
       _b('Sieste', '13:00', 20),
     ], 12 * 60, activities: {'dodo': sleep})!;
-    expect(byActivity.value, '2 blocs · 1 fait');
-    expect(byActivity.sub, 'prochain : Sieste 13:00');
+    expect(byActivity.value, 'Sieste');
+    expect(byActivity.badge, '1 / 2');
+    expect(byActivity.sub, 'prochain bloc à 13:00');
     // Rien d'autre que la nuit : pas de tuile calculée.
     expect(programTile([_b('Sommeil', '22:00', 420)], 600), isNull);
   });
@@ -62,7 +65,8 @@ void main() {
     expect(r.badge, '🔥 3');
     expect(r.sub, '3 à faire cet après-midi · Lire la Bible, Lecture…');
     final o = objectivesTile([('90 kg', .57), ('Bible', 1.0), ('Budget', 0.0), ('Lecture', null)], readingsDue: 1)!;
-    expect(o.value, '2 / 4');
+    expect(o.value, '2 / 4 au rythme');
+    expect(o.badge, isNull);
     expect(o.sub, '1 relevé à noter · Budget à 0 %, 90 kg à 57 %');
   });
 
@@ -91,8 +95,9 @@ void main() {
     ]);
     final t = badgesTile(deck, board)!;
     expect(t.label, 'BADGES');
-    expect(t.value, '1 carte ce soir');
-    expect(t.sub, 'Lecture 3 j · 1 série à sauver');
+    expect(t.value, '1 carte');
+    expect(t.sub, 'ce soir : Lecture 3 j · 1 série à sauver');
+    expect(t.warn, isFalse);
     expect(t.badge, isNull);
     expect(t.fan, isEmpty);
     final d = badgesInPlay(board, deck);
@@ -109,8 +114,9 @@ void main() {
     Stake lose(String k, String id) => Stake(StakeGesture(key: k, kind: StakeGestureKind.routine, title: k, costMin: 5),
         [StakeGain(kind: StakeGainKind.seriesTonight, label: 'se perd ce soir', losesTonight: true, weight: 32, sourceId: id)]);
     final t = badgesTile(deck, StakeBoard(top: [lose('routine:L', 'serie-L'), lose('routine:R', 'serie-R')]))!;
-    expect(t.value, '2 séries à sauver');
-    expect(t.sub, 'Lecture 12 j, Ranger 4 j');
+    expect(t.value, '2 séries');
+    expect(t.sub, 'à sauver ce soir : Lecture 12 j, Ranger 4 j');
+    expect(t.warn, isTrue);
   });
 
   test('COLLECTION : rien en jeu ce soir → les cartes de l’éventail sont nommées', () {
@@ -123,49 +129,77 @@ void main() {
     expect(t.sub, contains('Métronome '));
   });
 
-  testWidgets('les tuiles s’affichent et ouvrent leur vue', (t) async {
+  Widget host(Widget child, {double width = 344}) => MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: Center(child: SizedBox(width: width, child: child)))));
+
+  Rect box(WidgetTester t, String l) => t.getRect(find.ancestor(of: find.text(l), matching: find.byType(Material)).first);
+
+  testWidgets('les tuiles s’affichent et ouvrent leur vue ; plus de titre de section', (t) async {
     var opened = '';
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
+    await t.pumpWidget(host(DashboardTiles(
       program: programTile([_b('Contenu', '14:00', 120)], 14 * 60 + 20),
       routines: routinesTile(done: 1, total: 2, toDoNow: const ['Lecture'], momentLabel: 'ce soir'),
       onRoutines: () => opened = 'routines',
-    )))));
-    expect(find.text('TON TABLEAU DE BORD'), findsOneWidget);
+    )));
+    expect(find.text('TON TABLEAU DE BORD'), findsNothing);
     expect(find.text('PROGRAMME'), findsOneWidget);
+    // Le trait « maintenant » de la bande, dans le bloc en cours.
+    expect(find.byKey(const Key('program-now')), findsOneWidget);
     await t.tap(find.text('ROUTINES'));
     expect(opened, 'routines');
+    expect(t.takeException(), isNull);
   });
 
-  testWidgets('mobile : Journée parfaite en pleine largeur, Collection à gauche, Objectifs et Actions empilés', (t) async {
+  testWidgets('grille : six tuiles égales, deux par rangée, dans l’ordre Programme · Discipline · Parole · Objectifs · Badges · mode', (t) async {
     var opened = '';
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
-      perfect: const DashTile(label: 'JOURNÉE PARFAITE', value: 'Il manque 3', sub: 'routines'),
-      perfectWide: true,
-      badges: const DashTile(label: 'COLLECTION', value: 'v', sub: 's\ns\ns\ns'),
-      objectives: const DashTile(label: 'OBJECTIFS', value: 'v', sub: 's'),
-      actions: const DashTile(label: 'ACTIONS', value: 'v', sub: 's'),
+    await t.pumpWidget(host(DashboardTiles(
+      program: programTile([_b('Deep work Maths 6e, la suite du chapitre', '09:00', 150), _b('Cours', '14:00', 60)], 10 * 60),
+      perfect: const DashTile(label: 'DISCIPLINE', value: 'Il manque 6', sub: '4 routines · 2 blocs', mini: [TileMark.on, TileMark.off]),
+      actions: const DashTile(label: 'PAROLE', value: '1 / 3 tenue', sub: 'encore 2 · Envoyer le devis à la mairie', mini: [TileMark.on, TileMark.off, TileMark.off]),
+      objectives: const DashTile(label: 'OBJECTIFS', value: '2 / 3 au rythme', sub: 'Budget à 40 %', mini: [TileMark.on, TileMark.on, TileMark.warn]),
+      badges: const DashTile(label: 'BADGES', value: '3 séries', sub: 'à sauver ce soir : Lecture 12 j, Pompes 7 j +1', warn: true),
+      modeTile: Material(key: const Key('mode-tile'), child: InkWell(onTap: () => opened = 'mode', child: const Center(child: ModeGlyph(kind: kGuerillaKind, size: 50, color: Colors.green)))),
       onPerfect: () => opened = 'perfect',
-    )))));
-    final perfectBox = t.getSize(find.ancestor(of: find.text('JOURNÉE PARFAITE'), matching: find.byType(Material)).first);
-    final smallBox = t.getSize(find.ancestor(of: find.text('OBJECTIFS'), matching: find.byType(Material)).first);
-    expect(perfectBox.width, greaterThan(smallBox.width * 1.8));
-    Rect box(String l) => t.getRect(find.ancestor(of: find.text(l), matching: find.byType(Material)).first);
-    expect(box('OBJECTIFS').left, greaterThan(box('COLLECTION').right));
-    expect(box('ACTIONS').top, greaterThan(box('OBJECTIFS').bottom));
-    expect(box('ACTIONS').bottom, closeTo(box('COLLECTION').bottom, 1));
-    expect(box('OBJECTIFS').top, closeTo(box('COLLECTION').top, 1));
-    expect(find.text('RECUL'), findsNothing);
-    await t.tap(find.text('JOURNÉE PARFAITE'));
+    )));
+    await t.pump();
+    final labels = ['PROGRAMME', 'DISCIPLINE', 'PAROLE', 'OBJECTIFS', 'BADGES'];
+    final boxes = [for (final l in labels) box(t, l), t.getRect(find.byKey(const Key('mode-tile')))];
+    for (final b in boxes) {
+      expect(b.width, closeTo(168, .5));
+      expect(b.height, closeTo(boxes.first.height, .5));
+      expect(b.height, greaterThanOrEqualTo(100));
+    }
+    // Deux par rangée, de gauche à droite puis de haut en bas.
+    for (var i = 0; i < 6; i += 2) {
+      expect(boxes[i].top, closeTo(boxes[i + 1].top, .5));
+      expect(boxes[i + 1].left, greaterThan(boxes[i].right));
+      if (i > 0) expect(boxes[i].top, greaterThan(boxes[i - 1].bottom));
+    }
+    // Tout tient en trois rangées de 100 et deux écarts de 8.
+    expect(boxes.last.bottom - boxes.first.top, closeTo(316, 1));
+    // La valeur en ambre quand des séries se perdent ce soir.
+    expect(t.widget<Text>(find.text('3 séries')).style!.color, const Color(0xFFF2A93B));
+    await t.tap(find.text('DISCIPLINE'));
     expect(opened, 'perfect');
+    await t.tap(find.byKey(const Key('mode-tile')));
+    expect(opened, 'mode');
+    expect(t.takeException(), isNull);
   });
 
-  testWidgets('tuile du rang : sous Objectifs, à droite de Collection ; Actions passe dessous ; tap = tous les rangs', (t) async {
+  testWidgets('grille : une tuile seule en fin de grille prend toute la largeur ; l’escalier de la remontée tient', (t) async {
+    await t.pumpWidget(host(DashboardTiles(
+      program: const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme et ajouter un bloc', strip: []),
+      perfect: const DashTile(label: 'REMONTÉE', badge: 'jour 2', value: '1 / 4 ravivées', sub: 'ravive une série aujourd’hui', mini: [TileMark.on, TileMark.current, TileMark.off, TileMark.off], stairs: true),
+      objectives: const DashTile(label: 'OBJECTIFS', value: '1 / 1 au rythme', sub: 'tous au rythme'),
+    )));
+    expect(box(t, 'OBJECTIFS').width, closeTo(344, .5));
+    expect(box(t, 'OBJECTIFS').top, greaterThan(box(t, 'PROGRAMME').bottom));
+    expect(box(t, 'REMONTÉE').height, closeTo(box(t, 'PROGRAMME').height, .5));
+    expect(find.byKey(const ValueKey('tile-step-3')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('carte de la jauge en tête : le rang à gauche (tap = tous les rangs), la jauge à droite (tap = les 7 jours)', (t) async {
     t.view.physicalSize = const Size(800, 3200);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -173,134 +207,65 @@ void main() {
     logic.metaLoaded = true;
     logic.hoursRankTop = 18;
     // 72 h 11 actives, 52 min sortent d'ici demain : rang 18, 41 min à refaire pour le garder.
-    const h = WeekHours(activeMin: 72 * 60 + 11, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 52, dayActive: [], days: []);
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
-      perfect: const DashTile(label: 'JOURNÉE PARFAITE', value: 'Il manque 3', sub: 'routines'),
-      perfectWide: true,
-      badges: const DashTile(label: 'BADGES', value: 'v', sub: 's'),
-      objectives: const DashTile(label: 'OBJECTIFS', value: 'v', sub: 's'),
-      actions: const DashTile(label: 'ACTIONS', value: 'v', sub: 's'),
-      rankTile: HoursRankTile(logic: logic, h: h),
-    )))));
-    Rect box(String l) => t.getRect(find.ancestor(of: find.text(l), matching: find.byType(Material)).first);
-    final rank = t.getRect(find.byKey(const ValueKey('rank-tile')));
-    expect(box('OBJECTIFS').left, greaterThan(box('BADGES').right));
-    expect(rank.left, closeTo(box('OBJECTIFS').left, 1));
-    expect(rank.top, greaterThan(box('OBJECTIFS').bottom));
-    expect(rank.bottom, closeTo(box('BADGES').bottom, 1));
-    // Actions n'a plus de place à droite : pleine largeur, dessous.
-    expect(box('ACTIONS').top, greaterThan(box('BADGES').bottom));
-    expect(box('ACTIONS').width, greaterThan(rank.width * 1.8));
+    const h = WeekHours(
+        activeMin: 72 * 60 + 11, basicMin: 120, sleepMin: 52 * 60, prevActiveMin: 0, leavingMin: 52, dayActive: [], days: [], pastKind: HoursKind.active, pastName: 'Coder');
+    await t.pumpWidget(host(DashboardTiles(
+      hero: WeekHoursHero(logic: logic, hours: h),
+      program: const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme', strip: []),
+      perfect: const DashTile(label: 'DISCIPLINE', value: 'Il manque 3', sub: 'routines'),
+    )));
+    await t.pump();
+    final hero = t.getRect(find.byKey(const Key('hours-hero')));
+    expect(hero.width, closeTo(344, .5));
+    expect(hero.height, closeTo(150, 1));
+    expect(hero.bottom, lessThan(box(t, 'PROGRAMME').top));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
-    expect(text('rank-tile-level'), 'RANG 18 SUR 25');
+    expect(text('rank-tile-level'), '7 JOURS · RANG 18 SUR 25');
     expect(text('rank-tile-name'), 'Machine de guerre');
-    expect(text('rank-tile-next'), 'encore 3 h 49');
-    expect(text('rank-tile-next-level'), 'rang 19');
+    expect(text('rank-tile-next'), 'encore 3 h 49 pour le rang 19');
     expect(text('rank-tile-keep'), '41 min pour le garder');
+    expect(text('hours-hero-tomorrow'), '71 h · −52 min');
+    expect(text('hours-hero-full'), '95 h');
+    // La jauge à droite du rang, ses heures actives et ce qui tournait il y a 7 jours.
+    final gauge = find.byKey(const Key('hours-tile'));
+    expect(t.getRect(gauge).left, greaterThan(t.getRect(find.byKey(const ValueKey('rank-tile-name'))).right));
+    expect(find.descendant(of: gauge, matching: find.byType(WeekHoursGauge)), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('hours-tile-active'))).data, '72 h');
+    expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('Coder')), findsOneWidget);
+    expect(
+        find.byTooltip('Tes 7 derniers jours · 72 h actives · rang 18, Machine de guerre · maintenant : aucun chrono'
+            ' · demain si rien : 71 h · −52 min · demain à fond : 95 h · +23 h 08 · il y a 7 jours : Actif · Coder'),
+        findsOneWidget);
     await t.tap(find.byKey(const ValueKey('rank-tile')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('rank-row-25')), findsOneWidget);
     expect(find.byKey(const ValueKey('rank-row-18')), findsOneWidget);
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('tuile du rang : sans Collection ni Actions, à côté d\'Objectifs ; rang qui tient tout seul', (t) async {
-    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
-    logic.metaLoaded = true;
-    const h = WeekHours(activeMin: 62 * 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
-      perfectWide: true,
-      objectives: const DashTile(label: 'OBJECTIFS', value: 'v', sub: 's'),
-      rankTile: HoursRankTile(logic: logic, h: h),
-    )))));
-    final rank = t.getRect(find.byKey(const ValueKey('rank-tile')));
-    final obj = t.getRect(find.ancestor(of: find.text('OBJECTIFS'), matching: find.byType(Material)).first);
-    expect(rank.left, greaterThan(obj.right));
-    expect(rank.top, closeTo(obj.top, 1));
-    expect(t.widget<Text>(find.byKey(const ValueKey('rank-tile-keep'))).data, 'rang gardé demain');
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('tuile de la jauge : carrée, à droite de Programme, la jauge et les heures actives ; tap = la feuille des 7 jours', (t) async {
-    t.view.physicalSize = const Size(800, 3200);
-    t.view.devicePixelRatio = 2;
-    addTearDown(t.view.reset);
-    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
-    const h = WeekHours(
-        activeMin: 62 * 60, basicMin: 120, sleepMin: 52 * 60, leisureMin: 5 * 60, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: [],
-        nowKind: HoursKind.leisure, nowName: 'Jeux vidéo', pastKind: HoursKind.active, pastName: 'Coder');
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
-      program: const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme', strip: []),
-      perfect: const DashTile(label: 'JOURNÉE PARFAITE', value: 'Il manque 3', sub: 'routines'),
-      perfectWide: true,
-      hoursTile: WeekHoursTile(logic: logic, hours: h),
-    )))));
-    await t.pump();
-    final tile = find.byKey(const Key('hours-tile'));
-    expect(t.getSize(tile).width, 104);
-    expect(t.getSize(tile).height, greaterThanOrEqualTo(104));
-    expect(t.getTopLeft(tile).dx, greaterThan(t.getTopLeft(find.text('PROGRAMME')).dx));
-    expect(t.getTopLeft(tile).dy, lessThan(t.getTopLeft(find.text('JOURNÉE PARFAITE')).dy));
-    // La jauge, en haut ce qui tournait il y a 7 jours et, sous l'aiguille, les heures actives des 7 jours ; le
-    // détail est en infobulle.
-    expect(find.descendant(of: tile, matching: find.byType(Text)), findsNWidgets(3));
-    expect(find.descendant(of: tile, matching: find.text('62 h')), findsOneWidget);
-    // Le rang, en pastille dorée dans le coin : un toutes les 4 h actives.
-    expect(t.widget<Text>(find.byKey(const Key('hours-tile-rank'))).data, '15');
-    expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('Coder')), findsOneWidget);
-    expect(find.descendant(of: tile, matching: find.byType(WeekHoursGauge)), findsOneWidget);
-    expect(find.byTooltip('Tes 7 derniers jours · 62 h actives · rang 15, Pilier indispensable · maintenant : Détente · Jeux vidéo · il y a 7 jours : Actif · Coder'), findsOneWidget);
-    await t.tap(tile);
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    await t.tap(gauge);
     await t.pumpAndSettle();
     expect(find.text('Tes 7 derniers jours'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('tuile des 168 h : sans chrono, demain si rien et demain à fond en petit', (t) async {
+  testWidgets('carte de la jauge : rang qui tient tout seul = pas de ligne « pour le garder » ; pendant une détente, ce qui tourne', (t) async {
     final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
-    final h = WeekHours(
-        activeMin: 79 * 60, basicMin: 120, sleepMin: 52 * 60, prevActiveMin: 0, leavingMin: 9 * 60 + 6, dayActive: const [], days: const []);
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
-      program: const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme', strip: []),
-      hoursTile: WeekHoursTile(logic: logic, hours: h),
-    )))));
+    logic.metaLoaded = true;
+    const calm = WeekHours(activeMin: 62 * 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    await t.pumpWidget(host(WeekHoursHero(logic: logic, hours: calm)));
     await t.pump();
-    final tile = find.byKey(const Key('hours-tile'));
-    expect(find.descendant(of: tile, matching: find.text('79 h')), findsOneWidget);
-    expect(find.descendant(of: tile, matching: find.text('↘70  ·  ↗94', findRichText: true)), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-tile-keep')), findsNothing);
+    expect(t.widget<Text>(find.byKey(const ValueKey('hours-hero-tomorrow'))).data, 'rien ne sort');
     expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('rien')), findsOneWidget);
-    expect(t.takeException(), isNull);
-  });
-
-  testWidgets('tuile du mode : carrée, à droite de Journée parfaite, icône seule', (t) async {
-    var ran = false;
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: DashboardTiles(
-      perfect: const DashTile(label: 'JOURNÉE PARFAITE', value: 'Il manque 3', sub: 'routines'),
-      perfectWide: true,
-      modeTile: InkWell(key: const Key('mode-tile'), onTap: () => ran = true, child: const Center(child: ModeGlyph(kind: kGuerillaKind, size: 56, color: Colors.green))),
-    )))));
+    const chill = WeekHours(
+        activeMin: 62 * 60, basicMin: 0, sleepMin: 0, leisureMin: 300, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: [], nowKind: HoursKind.leisure, nowName: 'Jeux vidéo');
+    await t.pumpWidget(host(WeekHoursHero(logic: logic, hours: chill)));
     await t.pump();
-    final tile = t.getSize(find.byKey(const Key('mode-tile')));
-    expect(tile.width, 104);
-    expect(tile.height, greaterThanOrEqualTo(104));
-    expect(t.getTopLeft(find.byKey(const Key('mode-tile'))).dx, greaterThan(t.getTopLeft(find.text('JOURNÉE PARFAITE')).dx));
-    await t.tap(find.byKey(const Key('mode-tile')));
-    expect(ran, isTrue);
+    expect(find.byKey(const ValueKey('hours-hero-tomorrow')), findsNothing);
+    expect(t.widget<Text>(find.byKey(const ValueKey('hours-hero-now'))).data, 'Détente');
+    // Texte agrandi : la carte grandit, rien ne déborde.
+    await t.pumpWidget(MediaQuery(data: const MediaQueryData(textScaler: TextScaler.linear(1.4)), child: host(WeekHoursHero(logic: logic, hours: calm))));
+    await t.pump();
     expect(t.takeException(), isNull);
   });
 

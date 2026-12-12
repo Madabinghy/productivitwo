@@ -6,7 +6,6 @@ import 'package:productivitwo_v1/utils/game_rules.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
-import 'package:productivitwo_v1/web/theme_tokens.dart' show kBSurface, kBText, kBText3;
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/info_dot.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kRankGold;
@@ -88,84 +87,6 @@ class HoursRankBlock extends StatelessWidget {
               line('Pour garder ton rang', keep > 0 ? '${spanExact(keep)} d\'ici demain' : 'rien à refaire', keep > 0 ? cs.onSurface : kHoursActive, 'hours-rank-keep'),
             ],
           ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Le rang en tuile, sous Objectifs dans le tableau de bord d'Aujourd'hui (demande user 2026-12-11 : voir son rang
-/// sans ouvrir la jauge) : rang, nom, barre jusqu'au suivant, ce qu'il manque et ce qu'il faut pour le garder ;
-/// tap = l'échelle de tous les rangs.
-class HoursRankTile extends StatelessWidget {
-  final AppLogic logic;
-  final WeekHours h;
-  const HoursRankTile({super.key, required this.logic, required this.h});
-
-  @override
-  Widget build(BuildContext context) {
-    final now = hoursRankNow(logic, h);
-    final r = now.rank;
-    final keep = rankKeepNeedMin(h);
-    final next = r.isMax ? 'au sommet' : 'encore ${spanExact(r.toNextMin)}';
-    final hold = now.frozen
-        ? 'figé pendant Le minimum'
-        : (keep > 0 ? '${spanExact(keep)} pour le garder' : 'rang gardé demain');
-    final holdColor = now.frozen ? kBText3 : (keep > 0 ? kHoursLoss : kHoursActive);
-    final label = 'Rang ${r.level} sur $kRankMax, ${r.name} · $next${r.isMax ? '' : ' pour le rang ${r.level + 1}'} · $hold · touche pour voir tous les rangs';
-    return Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        color: kBSurface,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          key: const ValueKey('rank-tile'),
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => showHoursRankSheet(context, logic, h),
-          child: ExcludeSemantics(
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kRankGold.withValues(alpha: .45))),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Row(children: [
-                  Expanded(
-                    child: Text('RANG ${r.level} SUR $kRankMax${now.frozen ? ' ❄' : ''}',
-                        key: const ValueKey('rank-tile-level'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10.5, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 15, color: kBText3),
-                ]),
-                const SizedBox(height: 5),
-                Text(r.name,
-                    key: const ValueKey('rank-tile-name'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: kBText, height: 1.15)),
-                const SizedBox(height: 7),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(value: r.progress, minHeight: 6, color: kRankGold, backgroundColor: kBText.withValues(alpha: .1)),
-                ),
-                const SizedBox(height: 6),
-                // Sous la barre, ses deux bouts : ce qu'il manque, et le rang qu'on atteint au bout.
-                Row(children: [
-                  Expanded(
-                    child: Text(next, key: const ValueKey('rank-tile-next'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kBText3, height: 1.3)),
-                  ),
-                  if (!r.isMax)
-                    Text('rang ${r.level + 1}', key: const ValueKey('rank-tile-next-level'), maxLines: 1, style: const TextStyle(fontSize: 12, color: kBText3, height: 1.3)),
-                ]),
-                Text(hold,
-                    key: const ValueKey('rank-tile-keep'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: holdColor, height: 1.3)),
-              ]),
-            ),
-          ),
         ),
       ),
     );

@@ -29,7 +29,9 @@ class DashTile {
   final List<BadgeState> fan;
   /// Tuile REMONTÉE (2026-11-07, retour user) : [mini] dessinée en escalier, une marche par série.
   final bool stairs;
-  const DashTile({required this.label, this.badge, required this.value, required this.sub, this.mini = const [], this.targetId, this.fan = const [], this.stairs = false});
+  /// La valeur en ambre : quelque chose se perd si rien n'est fait (séries à sauver ce soir).
+  final bool warn;
+  const DashTile({required this.label, this.badge, required this.value, required this.sub, this.mini = const [], this.targetId, this.fan = const [], this.stairs = false, this.warn = false});
 }
 
 /// Un morceau de la bande du programme : largeur = durée.
@@ -44,7 +46,7 @@ class ProgramTile extends DashTile {
   /// Trait rouge « maintenant » sur la bande (2026-11-02) : position 0..1, null
   /// avant le premier bloc ou après le dernier. Même pondération que la bande.
   final double? nowAt;
-  const ProgramTile({required super.value, required super.sub, required this.strip, this.nowAt}) : super(label: 'PROGRAMME');
+  const ProgramTile({required super.value, required super.sub, required this.strip, this.nowAt, super.badge}) : super(label: 'PROGRAMME');
 }
 
 /// Poids d'un bloc sur la bande (le widget utilise le même).
@@ -71,8 +73,9 @@ String _hm(int min) {
   return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
 }
 
-/// PROGRAMME : n blocs · k faits, bande de la journée, en cours / ensuite. Le bloc de la nuit n'y est pas
-/// (ni compté, ni dessiné, ni annoncé) : il ne se règle que le lendemain, il laissait toujours « un bloc à faire ».
+/// PROGRAMME : le bloc en cours (sinon le prochain) en titre, « k / n » faits dans le coin, la bande de la journée,
+/// puis jusqu'à quand et ce qui suit. Le bloc de la nuit n'y est pas (ni compté, ni dessiné, ni annoncé) : il ne se
+/// règle que le lendemain, il laissait toujours « un bloc à faire ».
 ProgramTile? programTile(List<ScheduleBlock> blocks, int nowMin, {Map<String, Activity> activities = const {}}) {
   final live = blocks.where((b) => b.status != 'deleted' && b.status != 'skipped' && !isSleepBlock(b, activities)).toList()
     ..sort((a, b) => blockStartMin(a).compareTo(blockStartMin(b)));
@@ -88,13 +91,22 @@ ProgramTile? programTile(List<ScheduleBlock> blocks, int nowMin, {Map<String, Ac
     for (final b in live)
       StripPiece(b.durationMin, b.status == 'done' ? TileMark.on : (identical(b, current) ? TileMark.current : TileMark.off)),
   ];
-  final parts = <String>[
-    if (current != null) 'en cours : ${current.title} jusqu’à ${_hm(blockStartMin(current) + current.durationMin)}',
-    if (next != null) '${current == null ? 'prochain' : 'ensuite'} : ${next.title} ${next.startTime}',
-  ];
+  final String value, sub;
+  if (current != null) {
+    value = current.title;
+    // Court : la tuile fait une demi-largeur (« fin 11:30 · puis 14:00 »).
+    sub = 'fin ${_hm(blockStartMin(current) + current.durationMin)}${next == null ? '' : ' · puis ${next.startTime}'}';
+  } else if (next != null) {
+    value = next.title;
+    sub = 'prochain bloc à ${next.startTime}';
+  } else {
+    value = done == live.length ? 'Tout est fait' : 'Plus rien de prévu';
+    sub = 'plus rien de prévu aujourd’hui';
+  }
   return ProgramTile(
-    value: '${live.length} bloc${live.length > 1 ? 's' : ''} · $done fait${done > 1 ? 's' : ''}',
-    sub: parts.isEmpty ? 'plus rien de prévu aujourd’hui' : parts.join(' · '),
+    badge: '$done / ${live.length}',
+    value: value,
+    sub: sub,
     strip: strip,
     nowAt: stripNowAt(live, nowMin),
   );
@@ -124,8 +136,7 @@ DashTile? objectivesTile(List<(String title, double? weekPercent)> objectives, {
   final behind = objectives.where((o) => !ok(o)).toList()..sort((a, b) => a.$2!.compareTo(b.$2!));
   return DashTile(
     label: 'OBJECTIFS',
-    badge: 'sem.',
-    value: '$atPace / ${objectives.length}',
+    value: '$atPace / ${objectives.length} au rythme',
     mini: [for (final o in objectives.take(12)) ok(o) ? TileMark.on : TileMark.warn],
     sub: [
       if (readingsDue > 0) '$readingsDue relevé${readingsDue > 1 ? 's' : ''} à noter',
@@ -161,17 +172,18 @@ DashTile? badgesTile(BadgeDeck? deck, StakeBoard board) {
   final String value;
   final parts = <String>[];
   if (tonight.isNotEmpty) {
-    value = '${tonight.length} carte${tonight.length > 1 ? 's' : ''} ce soir';
+    // Tuile étroite (grille d'Aujourd'hui, 2026-12-12) : le chiffre en titre, « ce soir » et les noms dessous.
+    value = '${tonight.length} carte${tonight.length > 1 ? 's' : ''}';
     // Lesquelles (retour user 2026-11-03 : « 4 cartes ce soir », mais lesquelles ?).
     final names = tonightCardNames(deck, tonight);
-    if (names.isNotEmpty) parts.add(names.length <= 2 ? names.join(', ') : '${names.take(2).join(', ')} +${names.length - 2}');
+    parts.add(names.isEmpty ? 'ce soir' : 'ce soir : ${names.length <= 2 ? names.join(', ') : '${names.take(2).join(', ')} +${names.length - 2}'}');
     if (best != null && kCollectionMetaEnabled) parts.add('jusqu’à ${rarityLabel(best).toLowerCase()}');
     if (losing.isNotEmpty) parts.add('${losing.length} série${losing.length > 1 ? 's' : ''} à sauver');
   } else if (losing.isNotEmpty) {
-    value = '${losing.length} série${losing.length > 1 ? 's' : ''} à sauver';
+    value = '${losing.length} série${losing.length > 1 ? 's' : ''}';
     // Lesquelles (retour user 2026-11-03) : « Lecture 12 j, Ranger 4 j ».
     final names = losingSeriesNames(deck, losing);
-    if (names.isNotEmpty) parts.add(names.length <= 2 ? names.join(', ') : '${names.take(2).join(', ')} +${names.length - 2}');
+    parts.add(names.isEmpty ? 'à sauver ce soir' : 'à sauver ce soir : ${names.length <= 2 ? names.join(', ') : '${names.take(2).join(', ')} +${names.length - 2}'}');
   } else {
     value = '${album.won} carte${album.won > 1 ? 's' : ''}';
     // Lesquelles (retour user 2026-11-03 : « 7 cartes », mais on ne voit qu'un bout de carte) :
@@ -189,8 +201,8 @@ DashTile? badgesTile(BadgeDeck? deck, StakeBoard board) {
     label: kCollectionMetaEnabled ? 'COLLECTION' : 'BADGES',
     value: value,
     fan: bestCards(deck),
-    mini: [for (var i = 0; i < (tonight.length + losing.length).clamp(0, 8); i++) i < tonight.length ? TileMark.on : TileMark.warn],
     sub: parts.join(' · '),
+    warn: tonight.isEmpty && losing.isNotEmpty,
   );
 }
 

@@ -65,7 +65,7 @@ import 'package:productivitwo_v1/widgets/plan_screen.dart' show showPlanScreen, 
 import 'package:productivitwo_v1/widgets/mode_sheet.dart' show ModePill;
 import 'package:productivitwo_v1/widgets/pending_run_card.dart';
 import 'package:productivitwo_v1/widgets/recharge_card.dart';
-import 'package:productivitwo_v1/utils/recharge.dart' show isSleepName, isSleepBlock, bedtimePrompt;
+import 'package:productivitwo_v1/utils/recharge.dart' show isSleepName, bedtimePrompt;
 import 'package:productivitwo_v1/widgets/watch_minimums_sheet.dart';
 import 'package:productivitwo_v1/widgets/minimum_view.dart' show ClimbCard, MinimumCard, minimumTile, showMinimumSheet;
 import 'package:productivitwo_v1/widgets/embers_view.dart' show LostYesterdaySection;
@@ -85,8 +85,8 @@ import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/hours_rank_store.dart';
-import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard, HoursRankTile;
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursTile, showWeekHoursSheet;
+import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/module_proposal_card.dart';
 
@@ -784,8 +784,9 @@ class TodayViewState extends State<TodayView> {
             // Padding bas généreux : dégage la rangée du FAB pour que les
             // derniers items du programme restent cochables.
             // Gauche 30 px aujourd'hui : la jauge du jour (23 px, collée au
-            // bord) ne doit pas mordre sur le contenu.
-            padding: EdgeInsets.fromLTRB(_showTomorrow ? 16 : 30, 12, 16, 140),
+            // bord) ne doit pas mordre sur le contenu. Bas : juste de quoi dégager les boutons flottants
+            // (72 px), pour que le tableau de bord tienne sur l'écran sans défiler (2026-12-12).
+            padding: EdgeInsets.fromLTRB(_showTomorrow ? 16 : 30, 12, 16, _showTomorrow ? 140 : 96),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -794,7 +795,7 @@ class TodayViewState extends State<TodayView> {
                 if (!_showTomorrow) ...[
                   // Le tableau de bord tout en haut (essai, retour user 2026-11-19) : en arrivant sur la page,
                   // on voit d'abord où on en est (jauge des 7 jours, programme, journée parfaite).
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   ..._parallelSection(cs, stakes),
                   // Recharge : la nuit hors des modes (matin avant le premier geste, soir au sommeil).
                   if (_on(AppModule.sleep)) ...[
@@ -961,30 +962,36 @@ class TodayViewState extends State<TodayView> {
           // Jauge 00:00 → 23:59 (façon Waze) : le loggué du jour aux couleurs
           // des domaines, minimap tappable — uniquement sur Aujourd'hui.
           if (!_showTomorrow) _dayGauge(cs, now),
+          // Les lanceurs en bas à gauche, face aux boutons flottants (proposition B, 2026-12-12).
+          if (!_showTomorrow && (_on(AppModule.modes) || _on(AppModule.planning))) _floatingLaunchers(cs),
         ],
       ),
     );
   }
 
-  /// En-tête (§ 3.1) : « Lundi 28 » + « 3 / 9 blocs · 6 h 15 restantes », à
-  /// droite Chrono libre et ORION (44 px).
+  /// En-tête : « Lundi 28 » et le mode du jour sur une ligne (le compte des blocs est sur la tuile Programme).
+  /// Sur Demain : le titre, une phrase, et les lanceurs à droite.
   Widget _header(ColorScheme cs, DateTime now, Color text3) {
     final day = _showTomorrow ? widget.logic.livedToday.add(const Duration(days: 1)) : widget.logic.livedToday;
     final name = _kDays[day.weekday - 1];
     final title = _showTomorrow
         ? 'Demain · ${name[0].toUpperCase()}${name.substring(1)} ${day.day}'
         : '${name[0].toUpperCase()}${name.substring(1)} ${day.day}';
-    // Sans le bloc de la nuit, qui ne se règle que le lendemain (2026-12-12) : même compte que la tuile Programme.
-    final acts = {for (final a in widget.logic.state.activities) a.id: a};
-    final live = [for (final b in _liveBlocks) if (!isSleepBlock(b, acts)) b];
-    final done = live.where((b) => b.status == 'done').length;
-    final nowMin = widget.logic.livedNowMinNow;
-    final remaining = remainingPlannedMin(live, nowMin);
-    final sub = _showTomorrow
-        ? 'Prépare la journée de demain'
-        : live.isEmpty
-            ? 'Pas de programme aujourd\'hui'
-            : '$done / ${live.length} blocs${remaining > 0 ? ' · ${fmtMin(remaining)} restantes' : (done == live.length ? ' · tout est fait' : '')}';
+    // Aujourd'hui sur un écran (proposition B, 2026-12-12) : la date et le mode du jour sur une ligne. Le compte
+    // des blocs est sur la tuile Programme, les lanceurs en bas à gauche, face aux boutons flottants.
+    if (!_showTomorrow) {
+      return Row(children: [
+        Expanded(
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -.3, color: cs.onSurface)),
+        ),
+        const SizedBox(width: 8),
+        ModePill(logic: widget.logic, badges: widget.badges),
+      ]);
+    }
+    const sub = 'Prépare la journée de demain';
     return Row(children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1018,6 +1025,36 @@ class TodayViewState extends State<TodayView> {
     ]);
   }
 
+  /// Largeur que prend la rangée des boutons flottants (trois petits de 48, le ▶ de 56, trois écarts de 10, la
+  /// marge de 16) : les lanceurs s'arrêtent avant.
+  static const _fabRowWidth = 3 * 48 + 56 + 3 * 10 + 16.0;
+
+  /// Les deux autres modes et Planifier, en ronds, en bas à gauche, à la hauteur des boutons flottants. Ils se
+  /// réduisent sur un écran étroit pour ne jamais passer dessous.
+  Widget _floatingLaunchers(ColorScheme cs) {
+    final room = MediaQuery.sizeOf(context).width - 16 - _fabRowWidth - 4;
+    return Positioned(
+      left: 16,
+      bottom: 24,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: room < 60 ? 60 : room),
+        child: FittedBox(
+          key: const Key('today-launchers'),
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.bottomLeft,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final l in _launchers)
+              if (_on(AppModule.modes) && l.kind != _tileKind) ...[
+                _launcherBtn(cs, l.kind, l.tooltip, l.accent, l.light, floating: true),
+                const SizedBox(width: 8),
+              ],
+            if (_on(AppModule.planning)) _planBtn(cs, floating: true),
+          ]),
+        ),
+      ),
+    );
+  }
+
   static const _launchers = [
     (kind: kGuerillaKind, tooltip: 'Guérilla · la flemme ou moi', accent: kGuerillaAccent, light: Color(0xFF5E6B2A), name: 'Guérilla', line: 'la flemme ou moi'),
     (kind: kSniperKind, tooltip: 'Sniper · chaque minute, pile où elle compte', accent: kSniperAccent, light: Color(0xFFB4532A), name: 'Sniper', line: 'chaque minute, pile où elle compte'),
@@ -1040,13 +1077,15 @@ class TodayViewState extends State<TodayView> {
     };
   }
 
+  /// Le mode que porte la tuile de la grille : celui du moment, et le Sniper en recharge (la grille garde ses
+  /// six tuiles ; les deux autres modes sont en bas à gauche).
+  String get _tileKind => _modeKind ?? kSniperKind;
+
   /// La tuile du mode du moment (maquette validée 2026-11-03 « Modes en
-  /// tuile ») : carrée, l'icône seule à la couleur du mode, un point quand une
-  /// session de ce mode attend ; le nom reste en infobulle et pour la lecture
-  /// d'écran. Rien en recharge (Journée parfaite reprend la largeur).
+  /// tuile », large depuis la grille du 2026-12-12) : l'icône à la couleur du
+  /// mode, son nom, un point quand une session de ce mode attend.
   Widget? _modeTile(ColorScheme cs) {
-    final kind = _modeKind;
-    if (kind == null) return null;
+    final kind = _tileKind;
     final l = _launchers.firstWhere((x) => x.kind == kind);
     final dark = cs.brightness == Brightness.dark;
     final c = dark ? l.accent : l.light;
@@ -1068,7 +1107,26 @@ class TodayViewState extends State<TodayView> {
             borderRadius: BorderRadius.circular(14),
             onTap: () => openRun(kind),
             child: Stack(children: [
-              Center(child: ModeGlyph(kind: kind, size: 56, color: c)),
+              // Tuile large de la grille (2026-12-12) : l'icône à gauche, le nom et sa phrase à droite.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                child: Row(children: [
+                  ExcludeSemantics(child: ModeGlyph(kind: kind, size: 50, color: c)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(l.name.toUpperCase(), maxLines: 1, style: TextStyle(fontSize: 10.5, letterSpacing: .9, fontWeight: FontWeight.w800, color: c)),
+                        const SizedBox(height: 3),
+                        Text(pending != null ? 'Reprendre · ${pending.done} $unit${pending.done > 1 ? 's' : ''}' : l.line,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.w700, color: cs.onSurface)),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
               if (pending != null)
                 Positioned(
                   right: 9,
@@ -1130,6 +1188,7 @@ class TodayViewState extends State<TodayView> {
       pending: pending != null,
       session: rounds,
       ready: ready,
+      wide: true,
       // Sans bloc à venir en fin de journée, la borne glisse avec l'heure : rien à recharger.
       until: fixed ? aim.budget.untilMin : null,
       onTap: () => openRun(kSniperKind),
@@ -1196,7 +1255,8 @@ class TodayViewState extends State<TodayView> {
     if (mounted) setState(() {});
   }
 
-  Widget _launcherBtn(ColorScheme cs, String kind, String tooltip, Color accent, Color lightAccent) {
+  /// [floating] : posé sur la page (en bas à gauche), le rond a un fond plein pour rester lisible au-dessus du contenu.
+  Widget _launcherBtn(ColorScheme cs, String kind, String tooltip, Color accent, Color lightAccent, {bool floating = false}) {
     final p = RunSessionStore.current;
     final pending = p != null && p.kind == kind && p.isLive(DateTime.now(), widget.logic.livedTodayYmd) ? p : null;
     final c = cs.brightness == Brightness.dark ? accent : lightAccent;
@@ -1207,7 +1267,9 @@ class TodayViewState extends State<TodayView> {
         width: 44,
         height: 44,
         child: Material(
-          color: c.withValues(alpha: .12),
+          key: Key('launcher-$kind'),
+          color: floating ? Color.alphaBlend(c.withValues(alpha: .14), cs.surface) : c.withValues(alpha: .12),
+          elevation: floating ? 3 : 0,
           shape: CircleBorder(side: BorderSide(color: c.withValues(alpha: .55))),
           child: InkWell(
             onTap: open,
@@ -1275,13 +1337,15 @@ class TodayViewState extends State<TodayView> {
     if (mounted) setState(() {});
   }
 
-  Widget _planBtn(ColorScheme cs) {
+  Widget _planBtn(ColorScheme cs, {bool floating = false}) {
     final c = cs.brightness == Brightness.dark ? kPlanAccent : const Color(0xFF3B5BB5);
     return SizedBox(
       width: 44,
       height: 44,
       child: Material(
-        color: c.withValues(alpha: .12),
+        key: const Key('launcher-plan'),
+        color: floating ? Color.alphaBlend(c.withValues(alpha: .14), cs.surface) : c.withValues(alpha: .12),
+        elevation: floating ? 3 : 0,
         shape: CircleBorder(side: BorderSide(color: c.withValues(alpha: .55))),
         child: InkWell(
           onTap: openPlan,
@@ -1336,17 +1400,14 @@ class TodayViewState extends State<TodayView> {
         onProgram: _openProgramSheet,
         // La tuile Routines est retirée (2026-11-03) : Journée parfaite dit ce qui manque
         // aujourd'hui, le lanceur (FAB) montre toutes les routines.
-        perfectWide: true,
-        // Le mode du moment : une tuile carrée, l'icône seule (2026-11-03, « Modes en tuile »).
+        // Le mode du moment : la sixième tuile de la grille (2026-12-12).
         modeTile: _showTomorrow || !_on(AppModule.modes) ? null : _modeTile(cs),
-        // La jauge des 7 jours, seule, à droite de Programme (2026-11-19) ; tap = la feuille.
-        hoursTile: hours == null ? null : WeekHoursTile(logic: widget.logic, hours: hours),
-        // Le rang, en tuile sous Objectifs (2026-12-11) ; tap = l'échelle de tous les rangs.
-        rankTile: hours == null ? null : HoursRankTile(logic: widget.logic, h: hours),
+        // La jauge des 7 jours et le rang, en une carte en tête (2026-12-12) : le rang ouvre l'échelle de tous
+        // les rangs, la jauge la feuille des 7 jours.
+        hero: hours == null ? null : WeekHoursHero(logic: widget.logic, hours: hours),
         onObjectives: widget.sync == null ? null : _openObjectivesFiche,
-        // La tuile Collection ouvre l'album (ce qui se joue ce soir y est en tête, 2026-11-01).
+        // La tuile Badges ouvre l'album (ce qui se joue ce soir y est en tête, 2026-11-01).
         onBadges: bc == null ? null : () => showBadgeGallerySheet(context, logic: widget.logic, sync: bc.sync, center: bc),
-        onBadgesGallery: bc == null ? null : () => showBadgeGallerySheet(context, logic: widget.logic, sync: bc.sync, center: bc),
         onPerfect: bc == null ? null : _openPerfectDaySheet,
         onActions: _openFocusedActionsSheet,
         onProjects: () => _openProjectTile(projectTile?.targetId),

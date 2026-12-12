@@ -566,8 +566,12 @@ class SniperModeTile extends StatefulWidget {
   /// Sniper préparé, pas encore lancé : [session] porte ses cibles, la tuile dit « n prêtes ».
   final bool ready;
   final VoidCallback onTap;
+
+  /// Tuile large de la grille d'Aujourd'hui (2026-12-12) : la lunette à gauche, « SNIPER », les minutes visées et
+  /// le nombre de cibles à droite. Faux = la tuile carrée, les minutes au centre de la lunette.
+  final bool wide;
   const SniperModeTile(
-      {super.key, required this.plan, required this.freeMin, required this.label, required this.onTap, this.pending = false, this.session, this.until, this.ready = false});
+      {super.key, required this.plan, required this.freeMin, required this.label, required this.onTap, this.pending = false, this.session, this.until, this.ready = false, this.wide = false});
 
   @override
   State<SniperModeTile> createState() => _SniperModeTileState();
@@ -734,6 +738,50 @@ class _SniperModeTileState extends State<SniperModeTile> with SingleTickerProvid
                       final t = Curves.easeInOutCubic.transform(_reload.value);
                       // Les minutes glissent d'un total à l'autre (vers zéro quand tout est tombé).
                       final from = old?.total ?? 0, to = face.total ?? 0;
+                      if (widget.wide) {
+                        final sliding = loading && (old.total != null || face.total != null) && old.text == null;
+                        final total = face.text != null ? null : (sliding ? (from + (to - from) * t).round() : face.total);
+                        final n = widget.plan.aimed.length;
+                        final value = face.text ?? (total == null ? 'Rien à viser' : (total < 60 ? '$total min' : '${total ~/ 60} h ${(total % 60).toString().padLeft(2, '0')}'));
+                        final sub = face.text != null ? face.sub : (total == null ? 'pour l’instant' : '$n cible${n > 1 ? 's' : ''}');
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                          child: Row(children: [
+                            SniperAimScope(
+                              key: const Key('mode-tile-scope'),
+                              mini: true,
+                              size: 62,
+                              scope: face.scope,
+                              colors: face.colors,
+                              reveal: loading ? t : 1,
+                              oldScope: loading ? old.scope : null,
+                              oldColors: old?.colors ?? const [],
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('SNIPER', maxLines: 1, style: TextStyle(fontFamily: kAppFont, fontSize: 10.5, letterSpacing: .9, fontWeight: FontWeight.w800, color: kSniperAccent)),
+                                const SizedBox(height: 3),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(value,
+                                      key: Key(face.text != null ? 'mode-tile-session' : 'mode-tile-minutes'),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                          fontFamily: kAppFont, fontSize: 18, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: const [FontFeature.tabularFigures()])),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontFamily: kAppFont, fontSize: 12, height: 1.3, fontWeight: FontWeight.w600, color: face.text != null ? face.subColor : _text2)),
+                              ]),
+                            ),
+                          ]),
+                        );
+                      }
                       final Widget? center = face.text != null
                           ? _session(face.text!, sub: face.sub, subColor: face.subColor)
                           : loading && (old.total != null || face.total != null) && old.text == null
