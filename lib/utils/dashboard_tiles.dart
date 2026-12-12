@@ -7,6 +7,7 @@ import 'package:productivitwo_v1/utils/badges_logic.dart';
 import 'package:productivitwo_v1/utils/badge_cards.dart';
 import 'package:productivitwo_v1/utils/collection_badges.dart';
 import 'package:productivitwo_v1/utils/project_moment.dart' show rankProjectMoments;
+import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/stakes.dart';
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockStartMin, isLetGoBlock;
 
@@ -70,9 +71,10 @@ String _hm(int min) {
   return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
 }
 
-/// PROGRAMME : n blocs · k faits, bande de la journée, en cours / ensuite.
-ProgramTile? programTile(List<ScheduleBlock> blocks, int nowMin) {
-  final live = blocks.where((b) => b.status != 'deleted' && b.status != 'skipped').toList()
+/// PROGRAMME : n blocs · k faits, bande de la journée, en cours / ensuite. Le bloc de la nuit n'y est pas
+/// (ni compté, ni dessiné, ni annoncé) : il ne se règle que le lendemain, il laissait toujours « un bloc à faire ».
+ProgramTile? programTile(List<ScheduleBlock> blocks, int nowMin, {Map<String, Activity> activities = const {}}) {
+  final live = blocks.where((b) => b.status != 'deleted' && b.status != 'skipped' && !isSleepBlock(b, activities)).toList()
     ..sort((a, b) => blockStartMin(a).compareTo(blockStartMin(b)));
   if (live.isEmpty) return null;
   final done = live.where((b) => b.status == 'done').length;

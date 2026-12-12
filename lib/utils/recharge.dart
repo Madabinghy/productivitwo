@@ -42,6 +42,11 @@ bool isBasicNeedName(String? s) {
 bool isBasicNeedBlock(ScheduleBlock b, Map<String, Activity> activitiesById) =>
     isBasicNeedName(b.title) || isBasicNeedName(activitiesById[b.activityId]?.name);
 
+/// Le bloc de la nuit (titre ou activité). Il ne se règle que le lendemain au réveil : le compte des blocs du
+/// jour (tuile Programme, en-tête d'Aujourd'hui) ne le réclame pas (retour user 2026-12-12).
+bool isSleepBlock(ScheduleBlock b, Map<String, Activity> activitiesById) =>
+    isSleepName(b.title) || isSleepName(activitiesById[b.activityId]?.name);
+
 /// Un bloc de repos (titre ou activité) : ne compte jamais comme une chose
 /// faite malgré la flemme.
 bool isRestBlock(ScheduleBlock b, Map<String, Activity> activitiesById) =>

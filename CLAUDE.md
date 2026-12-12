@@ -2301,6 +2301,12 @@ ce qu'il faut pour le garder (« 41 min pour le garder » en ambre, « rang gard
 l'échelle de tous les rangs (`showHoursRankSheet`), directement. Mêmes heures que la tuile de la jauge (`_hoursNow`,
 `today_view.dart`), même condition (module Analyse, pas sur Demain). Quand la tuile Actions existe, elle n'a plus de place à droite :
 elle passe en pleine largeur dessous. Sans Badges, le rang se met à côté d'Objectifs.
+**Le bloc de la nuit hors du compte du jour** (2026-12-12, retour user : le Sommeil ne se règle que le lendemain au réveil, il
+laissait toujours « un bloc à faire ») : la tuile PROGRAMME (`programTile(…, activities:)`, `utils/dashboard_tiles.dart`) et
+l'en-tête d'Aujourd'hui (`_header`, « 2 / 2 blocs ») ne comptent plus le bloc Sommeil — ni dans « n blocs · k faits », ni dans la
+bande, ni dans « en cours / prochain », ni dans les heures restantes. Reconnu par son titre ou son activité (`isSleepBlock`,
+`utils/recharge.dart` ; une sieste reste un bloc comme un autre). En-tête sans rien de restant : « 2 / 2 blocs · tout est fait ».
+Le bloc reste dans la feuille Programme, où il se règle au chrono le lendemain. Mobile seulement.
 **Mes projets | Mon travail** (2026-12-09, même maquette, lot 2 ; retour user : les projets perso passaient toujours derrière la prépa
 **Séances : cette semaine et la suivante** (2026-12-09, demande user : 30 séances à préparer d'un coup, ça décourage) : « Mon
 travail » ne liste plus que les séances pas encore faites du LUNDI de cette semaine au DIMANCHE de la semaine prochaine
