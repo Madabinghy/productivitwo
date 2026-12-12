@@ -1706,6 +1706,8 @@ class AppLogic implements HuntStore {
 
     // --- LOG hit + PIN (uniquement sur incrément) ---
     if (delta > 0) {
+      // Toujours un +1 posé à la main (lanceur de routines, compteur) : il sonne comme incHabit.
+      UiSounds.play(UiSound.plus);
       final running = runningActivity(); // activité en cours (peut être null)
 
       // log du contexte (30j) : une trace par unité, comme incHabit.

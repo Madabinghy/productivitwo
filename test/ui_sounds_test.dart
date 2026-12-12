@@ -30,6 +30,15 @@ void main() {
     expect(played.length, 2);
   });
 
+  test('le +1 du lanceur de routines (bouton flottant) s\'entend aussi, pas le −1', () {
+    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
+    final day = DateTime(2026, 12, 12);
+    logic.incHabitWithAssocEvent('r1', 1, day);
+    expect(played, [UiSound.plus]);
+    logic.incHabitWithAssocEvent('r1', -1, day);
+    expect(played.length, 1);
+  });
+
   test('sons coupés : plus rien ne part, et le réglage est gardé sur l\'appareil', () async {
     SharedPreferences.setMockInitialValues({});
     await UiSounds.setEnabled(false);

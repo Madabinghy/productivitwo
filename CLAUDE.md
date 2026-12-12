@@ -2884,7 +2884,7 @@ Ne pas utiliser `persist:` (absent de la version de Flutter de la CI). Toute nou
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
 **coche** (action ou étape faite : le « Oui, c'est fait » de `confirmDone` — `sound: false` quand un autre son suit —, une étape cochée
 dans `StepsSection`, la page focus, le projet déplié, l'écran bloc, Enchaîner, la séance, l'Offensive, « Action faite » d'un contenant
-du Sniper, le glisser vers la droite de Projets et d'Actions ; jamais en décochant), **+1** (dans `AppLogic.incHabit` quand `delta > 0`
+du Sniper, le glisser vers la droite de Projets et d'Actions ; jamais en décochant), **+1** (dans `AppLogic.incHabit` et `incHabitWithAssocEvent` — le lanceur de routines du bouton flottant et son compteur passent par le second, oublié au premier lot — quand `delta > 0`
 posé à la main : pas les coches du chrono `hitIds`, ni `sound: false` = +1 automatique d'une séance de sport, fin d'un minuteur où
 l'alarme sonne déjà, tir entier du Sniper), **Touché** (l'impact d'un tir entier du Sniper). Sur iPhone seulement : canal natif
 `productivitwo/sounds` (`AppDelegate.playUiSound`) = un `AVAudioPlayer` par son, gardé, AU VOLUME DU TÉLÉPHONE. **Session audio** (le
