@@ -84,6 +84,7 @@ import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/hours_rank_now.dart' show sleepAheadNow, weekHoursNow;
 import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
@@ -1206,10 +1207,11 @@ class TodayViewState extends State<TodayView> {
   WeekHours _hoursNow(DateTime now) {
     final st = widget.logic.state;
     final open = [for (final s in st.sessions) if (s.endAt == null && !s.deleted) s.activityId].join(',');
-    final key = '${now.day}-${now.hour}-${now.minute}|${st.sessions.length}|$open|${leisureActivityIds.length}';
+    final night = sleepAheadNow(widget.logic);
+    final key = '${now.day}-${now.hour}-${now.minute}|${st.sessions.length}|$open|${leisureActivityIds.length}|$night';
     if (key != _hoursKey || _hours == null) {
       _hoursKey = key;
-      _hours = weekHours(sessions: st.sessions, activities: st.activities, leisureIds: leisureActivityIds, now: now);
+      _hours = weekHoursNow(widget.logic, now);
     }
     _noteRank(_hours!);
     return _hours!;

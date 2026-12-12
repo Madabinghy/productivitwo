@@ -2891,6 +2891,18 @@ le couvre (`test/life_view_test.dart`, « ne déborde pas »).
 discipline » : la tuile ne montre pas un taux, et ce nom désigne déjà une mesure de l'élan (fenêtres de flemme gagnées). Les tuiles
 AU MINIMUM et REMONTÉE, qui prennent sa place, gardent leur titre.
 
+**« Demain à fond » sans la nuit** (2026-12-12, demande user : personne n'est actif 24 heures) : le plafond de la jauge des 7 jours
+n'ajoute plus 24 h pleines mais 24 h MOINS LA NUIT — `WeekHours.sleepAheadMin` (0 = rien de connu, 24 h pleines comme avant),
+`fullDayMin` = 24 h − la nuit, `fullTomorrowActiveMin` = `tomorrowActiveMin` + `fullDayMin` (`utils/week_hours.dart`). La nuit = le
+sommeil prévu à l'heure SUPÉRIEURE (`sleepAheadOf` : 6 h 30 → 7 h, pour un chiffre rond ; les repas ne sont pas retirés, décision
+user). `sleepAheadNow(logic)` (`lib/hours_rank_now.dart`) : la durée du bloc Sommeil du programme de la journée vécue
+(`logic.todayBlocks`, `isSleepBlock`, hors retiré / sauté), sinon la cible d'une nuit (`sleepTargetMin` : minimum de l'activité
+Sommeil s'il fait ≥ 4 h, sinon 7 h 30 → 8 h). `weekHoursNow(logic, now)` = la jauge de l'app avec cette nuit, appelée par la carte
+d'Aujourd'hui, la carte d'Organisation et la feuille des 7 jours — tout nouvel affichage de la jauge passe par elle, pas par
+`weekHours` nu. Suivent le même chiffre : la ligne « Demain à fond », la bande vert clair du cadran et l'aiguille pendant un chrono
+actif. Quand il sort plus d'heures qu'il ne peut en entrer, « à fond » peut être sous les heures d'aujourd'hui (la bande claire
+disparaît). « Demain si rien » et les rangs ne changent pas. Tests : `test/week_hours_test.dart`, `test/sleep_ahead_test.dart`.
+
 ## Aujourd'hui sur un écran (2026-12-12, maquette validée « Aujourd'hui sur un écran », proposition B « la jauge en tête »)
 
 Demande user : tous les widgets d'Aujourd'hui sur UN écran, sans défiler, rangés de façon cohérente. Mobile seulement ;

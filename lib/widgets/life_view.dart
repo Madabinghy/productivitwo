@@ -42,8 +42,7 @@ import 'package:productivitwo_v1/utils/tile_charts.dart';
 import 'package:productivitwo_v1/utils/domain_widget.dart';
 import 'package:productivitwo_v1/widget_service.dart';
 import 'package:productivitwo_v1/utils/progress_bricks.dart' show projectBricks;
-import 'package:productivitwo_v1/utils/week_hours.dart' show weekHours;
-import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
 import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursCard;
 import 'package:productivitwo_v1/utils/project_moment.dart' show rankProjectMoments;
@@ -373,7 +372,7 @@ class LifeViewState extends State<LifeView> {
         const SizedBox(height: 6),
         // Les 168 dernières heures en compteur (maquette validée 2026-11-11) ; tap = la feuille en grand.
         if (logic.moduleOn(AppModule.analysis)) ...[
-          WeekHoursCard(logic: logic, hours: weekHours(sessions: st.sessions, activities: st.activities, leisureIds: leisureActivityIds, now: now)),
+          WeekHoursCard(logic: logic, hours: weekHoursNow(logic, now)),
           const SizedBox(height: 10),
         ],
         // Saison (refonte 2026-11-04) : la période des objectifs, sa cible sur chaque tuile.

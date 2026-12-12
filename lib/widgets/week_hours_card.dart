@@ -54,8 +54,8 @@ String _deltaLabel(int min) {
 /// L'aiguille suit ce que tu fais (maquette validée 2026-11-20, variante A) : sommeil, détente, besoins de base →
 /// au bout du morceau en cours, qui s'éclaire ; sans chrono → elle recule dans le vert, là où il s'arrêtera demain
 /// à la même heure si rien n'est fait ([GaugeLayout.idleAt]), le bout du vert qui la dépasse est hachuré ; chrono
-/// ACTIF → elle passe de l'autre côté, là où le vert arrivera demain à fond ([GaugeLayout.fullAt], 24 h sans
-/// arrêt). La bande vert clair après le vert, fermée par un trait, est ce plafond. Le triangle blanc se pose de la
+/// ACTIF → elle passe de l'autre côté, là où le vert arrivera demain à fond ([GaugeLayout.fullAt], 24 h moins
+/// la nuit). La bande vert clair après le vert, fermée par un trait, est ce plafond. Le triangle blanc se pose de la
 /// même façon sur ce qui tournait il y a 7 jours : alignés = tu fais pareil.
 ///
 /// Deux façons de changer de place (demande user 2026-11-21) :
@@ -791,7 +791,7 @@ class _WeekHoursSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final mute = cs.onSurface.withValues(alpha: .6);
-    final h = weekHours(sessions: logic.state.sessions, activities: logic.state.activities, leisureIds: leisureActivityIds, now: DateTime.now());
+    final h = weekHoursNow(logic, DateTime.now());
     final leisure = h.dayLeisure.sublist(h.dayLeisure.length - 7);
     // Les 7 derniers jours calendaires (le plus ancien, en partie dans la fenêtre, n'a pas de barre).
     final days = h.days.sublist(h.days.length - 7);
@@ -876,7 +876,7 @@ class _WeekHoursSheet extends StatelessWidget {
           const TextSpan(
               text: ' suit ce que tu fais. Un chrono actif qui démarre ou s\'arrête : elle monte ou redescend en une minute. Détente, sommeil, besoins : elle fait un tour et se pose dessus. Sans chrono, elle recule dans le vert, là où il s\'arrêtera demain à la même heure si tu ne '
                   'fais rien : la partie hachurée est ce qui sort de ta fenêtre d\'ici là. Dès qu\'un chrono actif tourne, elle passe de l\'autre côté, au bout de '
-                  'la bande claire : là où ton vert arrivera demain si tu y vas à fond, 24 h sans arrêt. C\'est un plafond. '),
+                  'la bande claire : là où ton vert arrivera demain si tu y vas à fond, c\'est-à-dire tout le temps d\'ici là sauf ta nuit. C\'est un plafond. '),
           TextSpan(text: 'Le triangle blanc', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(
               text: ' montre de la même façon ce que tu faisais il y a 7 jours à la même minute (rien de tracé : il se pose là où va l\'aiguille sans chrono ; actif : au bout de la bande claire) : '

@@ -153,6 +153,25 @@ void main() {
     expect((none.fullTomorrowActiveMin, none.fullGainMin), (1440, 1440));
   });
 
+  test('à fond sans la nuit : on retire le sommeil prévu, à l\'heure supérieure', () {
+    // 6 h 30 de sommeil → 7 h retirées ; une heure pleine reste telle quelle ; rien de connu = rien de retiré.
+    expect([sleepAheadOf(390), sleepAheadOf(420), sleepAheadOf(421), sleepAheadOf(450), sleepAheadOf(0), sleepAheadOf(3000)], [420, 420, 480, 480, 0, 1440]);
+    final sessions = [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300)];
+    // 3 h sortent, 5 h restent, nuit de 6 h 30 : à fond = 5 h + (24 h − 7 h) = 22 h.
+    final h = weekHours(now: now, activities: acts, sessions: sessions, sleepAheadMin: sleepAheadOf(390));
+    expect((h.sleepAheadMin, h.fullDayMin, h.fullTomorrowActiveMin, h.fullGainMin), (420, 1020, 300 + 1020, 1020 - 180));
+    expect(hoursFullLabel(h), '22 h · +14 h');
+    // « Si rien » ne change pas : la nuit ne touche que le plafond.
+    expect(h.tomorrowActiveMin, 300);
+    // La bande claire du cadran s'arrête plus tôt qu'avec 24 h pleines.
+    final plain = weekHours(now: now, activities: acts, sessions: sessions);
+    expect(gaugeLayout(h).fullAt, lessThan(gaugeLayout(plain).fullAt));
+    // Il sort plus qu'il ne peut entrer : le vert ne gagne rien, et à fond reste sous aujourd'hui.
+    final heavy = weekHours(now: now, activities: acts, sleepAheadMin: 480, sessions: [s('w', DateTime(2026, 11, 4, 15), 1200)]);
+    expect(heavy.leavingMin, greaterThan(heavy.fullDayMin));
+    expect(heavy.fullGainMin, 0);
+  });
+
   test('cadran : sans chrono le repère recule dans le vert, en actif il passe au bout de la bande claire', () {
     final h = weekHours(now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300)]);
     final g = gaugeLayout(h);

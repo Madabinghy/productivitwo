@@ -1,6 +1,8 @@
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
+import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 /// Le rang à afficher maintenant. Pendant « Le minimum », il est FIGÉ : c'est celui du début de la période, il ne
@@ -12,6 +14,29 @@ class HoursRankNow {
   final int? top;
   const HoursRankNow({required this.rank, required this.real, required this.frozen, required this.top});
 }
+
+/// La nuit que « Demain à fond » ne compte pas (2026-12-12) : la durée du bloc Sommeil du programme de la journée
+/// vécue (le dernier, s'il y en a deux), sinon la cible d'une nuit (minimum de l'activité Sommeil, 7 h 30 par
+/// défaut), ramenée à l'heure supérieure.
+int sleepAheadNow(AppLogic logic) {
+  final acts = logic.state.activities;
+  final byId = {for (final a in acts) a.id: a};
+  int? planned;
+  for (final b in logic.todayBlocks) {
+    if (b.status == 'deleted' || b.status == 'skipped' || b.durationMin <= 0) continue;
+    if (isSleepBlock(b, byId)) planned = b.durationMin;
+  }
+  return sleepAheadOf(planned ?? sleepTargetMin(sleepActivityOf(acts)));
+}
+
+/// Les 7 derniers jours de l'app, maintenant : chronos, détente, et la nuit retirée de « Demain à fond ».
+WeekHours weekHoursNow(AppLogic logic, DateTime now) => weekHours(
+      sessions: logic.state.sessions,
+      activities: logic.state.activities,
+      leisureIds: leisureActivityIds,
+      now: now,
+      sleepAheadMin: sleepAheadNow(logic),
+    );
 
 DateTime? _startOfLivedDay(String ymd, int dayStartMin) {
   final d = ymd.replaceAll('-', '');
