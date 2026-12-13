@@ -2,9 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_font.dart';
+import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/sniper.dart';
 import 'package:productivitwo_v1/utils/sniper_scope.dart';
-import 'package:productivitwo_v1/utils/stakes.dart';
 
 /// Les dessins du Sniper (maquette validée 2026-11-20 « Sniper en lunette ») :
 /// la lunette du viseur, celle du tir, l'impact, le carton du bilan, le chargeur.
@@ -19,26 +20,12 @@ const _line = Color(0xFF24384A);
 const _text2 = Color(0xFFB4C8D4);
 const _text3 = Color(0xFF8DA2AF);
 
-/// La couleur d'un enjeu : rose = se perd ce soir, or = palier ou série,
-/// vert = la journée, violet = un objectif.
-Color sniperGainColor(StakeGain g) {
-  if (g.losesTonight) return const Color(0xFFFFB3AB);
-  return switch (g.kind) {
-    StakeGainKind.tierTonight || StakeGainKind.series || StakeGainKind.reprise || StakeGainKind.reading => const Color(0xFFFFD98A),
-    StakeGainKind.halfDay || StakeGainKind.week => const Color(0xFF9FF0C1),
-    StakeGainKind.objective || StakeGainKind.session => const Color(0xFFD3C6FF),
-    _ => _text2,
-  };
-}
-
-/// La couleur d'une cible = celle de ce qu'elle sauve de plus lourd (ce qui se
-/// perd ce soir passe devant) ; bleu du mode sans enjeu coloré.
-Color sniperTargetColor(SniperTarget t) {
-  if (t.gains.isEmpty) return kSniperAccent;
-  final losing = t.gains.where((g) => g.losesTonight).firstOrNull;
-  final top = losing ?? t.gains.reduce((a, b) => b.weight > a.weight ? b : a);
-  final c = sniperGainColor(top);
-  return c == _text2 ? kSniperAccent : c;
+/// La couleur d'une cible = celle de son domaine (2026-12-13, Sniper allégé : les étiquettes de ce qui se gagne et
+/// se perd ont quitté l'écran, les couleurs ne pouvaient plus désigner les enjeux) ; bleu du mode sans domaine.
+Color sniperTargetColor(SniperTarget t, List<Domain> domains) {
+  final g = t.stake.gesture;
+  final id = g.activity?.domainId ?? g.project?.domainId ?? g.owner?.domainId ?? g.objective?.domainId;
+  return domainColor(id, domains) ?? kSniperAccent;
 }
 
 Offset _at(Offset c, double r, double deg) {
@@ -521,22 +508,6 @@ class SniperMagazine extends StatelessWidget {
   }
 }
 
-/// La petite cible devant un enjeu.
-class SniperTargetDot extends StatelessWidget {
-  final Color color;
-  final double size;
-  const SniperTargetDot({super.key, required this.color, this.size = 10});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color, width: 1.2)),
-        child: Container(width: size * .36, height: size * .36, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
-      );
-}
-
 // ── Tuile du mode ──────────────────────────────────────────────────────────
 
 /// La tuile Sniper d'Aujourd'hui (2026-11-20, demande user : la miniature du
@@ -570,8 +541,21 @@ class SniperModeTile extends StatefulWidget {
   /// Tuile large de la grille d'Aujourd'hui (2026-12-12) : la lunette à gauche, « SNIPER », les minutes visées et
   /// le nombre de cibles à droite. Faux = la tuile carrée, les minutes au centre de la lunette.
   final bool wide;
+
+  /// Les domaines, pour la couleur de chaque arc (une cible = la couleur de son domaine).
+  final List<Domain> domains;
   const SniperModeTile(
-      {super.key, required this.plan, required this.freeMin, required this.label, required this.onTap, this.pending = false, this.session, this.until, this.ready = false, this.wide = false});
+      {super.key,
+      required this.plan,
+      required this.freeMin,
+      required this.label,
+      required this.onTap,
+      this.pending = false,
+      this.session,
+      this.until,
+      this.ready = false,
+      this.wide = false,
+      this.domains = const []});
 
   @override
   State<SniperModeTile> createState() => _SniperModeTileState();
@@ -624,7 +608,7 @@ class _TileFace {
     final p = w.plan;
     return _TileFace(
       scope: aimScope(costs: [for (final t in p.aimed) t.cost], freeMin: w.freeMin, pauseMin: p.pauseMin),
-      colors: [for (final t in p.aimed) sniperTargetColor(t)],
+      colors: [for (final t in p.aimed) sniperTargetColor(t, w.domains)],
       sig: '${[for (final t in p.aimed) '${t.key}:${t.amount}'].join('|')}@${w.until ?? ''}',
       total: p.aimed.isEmpty ? null : p.totalMin,
     );

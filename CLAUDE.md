@@ -2972,6 +2972,31 @@ Fichiers `assets/audio/ui_check.wav` · `ui_plus.wav` · `ui_hit.wav` = sons de 
 droit tiers ; retoucher le script puis le relancer pour changer un son). Tests : `test/ui_sounds_test.dart` (`UiSounds.debugOnPlay`).
 Nouveau son = une valeur de `UiSound` + son fichier + l'appel à l'endroit du geste ; ne pas sonoriser onglets, feuilles ni défilement.
 
+## Sniper allégé (2026-12-13, maquette validée « Sniper, plus simple »)
+
+Retour user : trop de texte dans le Sniper, « tout ce qui se gagne, tout ce qui se perd ». Règle : **une cible = un nom, une
+durée, un bouton** ; les lunettes, le chargeur, l'impact et le carton ne changent pas, seul le texte diminue. Ce qui suit
+REMPLACE, pour l'affichage, ce que les sections Sniper plus haut disent des étiquettes de gains, des couleurs d'enjeu, des
+listes « hors de portée » / « plus tard » et du bilan. Le calcul ne change pas : enjeux, ordre (ce qui se perd ce soir
+d'abord), montants, badge.
+- **Couleurs = le domaine** : `sniperTargetColor(t, domains)` (`widgets/sniper_scope.dart`) = la couleur du domaine de la
+  cible (activité ou routine, sinon projet, porteuse, objectif ; bleu du mode sans domaine), sur son arc et son numéro,
+  dans le viseur, le tir et la tuile du mode (`SniperModeTile(domains:)`). `sniperGainColor` et `SniperTargetDot` sont
+  supprimés : plus aucune couleur ne désigne un enjeu.
+- **Viseur** : plus d'étiquettes de gains sous une cible (`_chips` supprimé) ; UNE ligne grise (« il manque 20 min »,
+  « estimé 15 min », « 0 / 20 aujourd'hui ») ; plus de titre « CE QUI TOMBE · … » (un titre seulement pour « CIBLES · DANS
+  TON ORDRE » et « DANS LE BLOC · DANS SON ORDRE » ; les titres par moment restent) ; plus de lignes d'aide (pause de 2 min,
+  appui long : elles sont dans le ⓘ). Hors de portée ET plus tard tiennent derrière UNE ligne fermée par défaut
+  (`sniper-more`, remplace `sniper-later` : « Plus tard · 3 cet après-midi » quand il n'y a que ça, sinon « n autres
+  possibles · plus tard ou hors de portée », « voir » / « replier ») ; les écartées restent visibles.
+- **Tir** : plus de « CE TIR FAIT TOMBER ». **Touché** : plus de « VIENT DE TOMBER ».
+- **Bilan** : sous le titre, « 39 min tirées pour 37 min visées · précision 95 % » (`sniper-precision`, « sur n tirs » quand
+  une cible a été faite ailleurs) à la place des trois cases ; FAIT (ex-TOMBÉ) = le nom et ce que le tir a donné
+  (`_resultOf` : « 20 min pile », « 17 min · +2 min », « +10 », « relevé noté », « faite ailleurs »), jamais les gains ; le
+  bloc du badge devient une ligne « Session comptée · 3 sessions Sniper sur 5 » (`sniper-count-line`).
+- ⓘ `kRuleSniper` : carte « Les couleurs », l'ordre et l'ajustement disent ce que les lignes d'aide disaient.
+Tests : `test/ui/sniper_screen_test.dart`, `test/sniper_scope_test.dart`.
+
 ## Confirmation avant de cocher (2026-10-30)
 
 Toute coche d'un SIMPLE TAP d'une action ou d'une tâche (rond d'une ligne d'Actions, feuille d'action, bouton « Fait », projet

@@ -115,10 +115,11 @@ const kRuleOffensive = GameRule('L’offensive', [
 
 const kRuleSniper = GameRule('Le Sniper', [
   RuleCard('◎', 'Le temps exact', 'L’app calcule ce qui fait tomber chaque enjeu du jour : 37 min de Lecture si c’est pile ce qui couvre la Montre suisse, +1 pour la dernière routine du Métronome.'),
-  RuleCard('🎯', 'L’ordre', 'Ce qui se perd ce soir d’abord, puis les paliers de ce soir, puis ce qui rapporte le plus par minute. Seulement ce qui tient avant ton prochain rendez-vous. Touche une cible pour l’écarter.'),
+  RuleCard('🎯', 'L’ordre', 'Ce qui se perd ce soir d’abord, puis les paliers de ce soir, puis ce qui rapporte le plus par minute. Seulement ce qui tient avant ton prochain rendez-vous, avec 2 min de pause entre deux tirs. Touche une cible pour l’écarter. Ce qui ne tient pas, ou qui attend un moment plus tard, est derrière la ligne « voir ».'),
+  RuleCard('🎨', 'Les couleurs', 'Chaque cible a la couleur de son domaine, sur son arc de la lunette et sur son numéro. Ce que chaque cible fait gagner ne s’affiche plus ici : tu le retrouves dans tes badges.'),
   RuleCard('🕰', 'Par moment', 'Le viseur suit le moment où tu es : d’abord les routines restées des moments d’avant, puis celles du moment, puis le reste de ce qui est en jeu. Celles de plus tard attendent derrière « Plus tard » : touche pour en avancer une. La lunette s’arrête à la fin du moment ou au prochain bloc ; ce qui ne tient pas revient au moment suivant.'),
   RuleCard('⏭', 'Toi qui passes', 'Un tir à la fois, minuteur pile et alarme. Au bout, rien n’enchaîne tout seul : le chrono continue et le temps en plus s’affiche, il est tracé. « Suivant » fait tomber la cible, puis le tir d’après attend que tu le lances.'),
-  RuleCard('🎚', 'Ajuster le tir', 'Avant de viser, − / + sur chaque cible : 10 pompes au lieu de 20, 20 min de Cuisiner au lieu de 15. En dessous de ce qui manque, c’est un mini-tir : il avance, mais l’enjeu ne tombe que quand tout est fait.'),
+  RuleCard('🎚', 'Ajuster le tir', 'Avant de viser, − / + sur chaque cible : 10 pompes au lieu de 20, 20 min de Cuisiner au lieu de 15. En dessous de ce qui manque, c’est un mini-tir : il avance, mais l’enjeu ne tombe que quand tout est fait. Appui long sur une cible pour changer l’ordre des tirs.'),
   RuleCard('🧷', 'Préparer sans tirer', 'Tu choisis tes cibles, puis tu refermes : le Sniper est prêt et t’attend toute la journée. Rouvre-le pour tirer. « Je m’arrête » l’abandonne et remet l’ordre conseillé.'),
   RuleCard('🏅', 'Le badge', 'Une session compte quand toutes les cibles visées sont touchées, dont au moins 3 en entier : les mini-tirs ne comptent pas parmi les 3. Écarte une cible au départ plutôt que de la passer en route.'),
 ]);

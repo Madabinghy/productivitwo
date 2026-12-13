@@ -110,13 +110,13 @@ void main() {
     expect(find.textContaining('3 cibles', findRichText: true), findsWidgets);
     // « Plus tard » : une ligne, qui s'ouvre ; toucher la routine l'ajoute au viseur.
     expect(find.text('Plus tard · 1 demain matin'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('sniper-later')));
+    await tester.tap(find.byKey(const Key('sniper-more')));
     await tester.pump();
     expect(find.text('plus tard · demain matin'), findsOneWidget);
     await tester.tap(find.text('Marche'));
     await tester.pump();
     expect(find.textContaining('4 cibles', findRichText: true), findsWidgets);
-    expect(find.byKey(const Key('sniper-later')), findsNothing);
+    expect(find.byKey(const Key('sniper-more')), findsNothing);
     await close(tester);
     await tester.pump(const Duration(seconds: 5));
   });
@@ -131,11 +131,41 @@ void main() {
     expect(tester.getTopLeft(find.text('Pompes')).dy, closeTo(one, 12));
     expect(tester.getTopLeft(find.text('Lecture')).dy, closeTo(two, 12));
     expect(find.textContaining('Tirer · 2 cibles'), findsOneWidget);
+    // Sniper allégé (2026-12-13) : aucune étiquette de ce qui se gagne ou se perd, ni titre de liste, ni ligne d'aide.
+    expect(find.textContaining('Montre suisse'), findsNothing);
+    expect(find.textContaining('CE QUI TOMBE'), findsNothing);
+    expect(find.textContaining('Pause de'), findsNothing);
     // Toucher une cible l'écarte : son numéro part, l'autre devient la première.
     await tester.tap(find.text('Pompes'));
     await tester.pump();
     expect(find.textContaining('Tirer · 1 cible ·'), findsOneWidget);
     expect(find.text('2'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('viseur allégé : ce qui n’est pas visé tient derrière une seule ligne, fermée par défaut', (tester) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final kingdom = Activity(id: 'king', domainId: 'd', name: 'Kingdom', goalMin: 120);
+    final st = AppState(domains: [Domain(id: 'd', name: 'Vie')], activities: [lecture, pompes, kingdom], sessions: [], habitProgress: []);
+    final logic = AppLogic(st, () {})..dayStartMin = 0;
+    // 90 min d'un coup : trop long pour un tir, la cible reste hors de portée.
+    final long = Stake(
+      StakeGesture(key: 'activity:king', kind: StakeGestureKind.activity, title: 'Kingdom', costMin: 90, activity: kingdom),
+      [const StakeGain(kind: StakeGainKind.halfDay, label: 'Montre suisse · 3 / 4', weight: 10)],
+    );
+    await tester.pumpWidget(MaterialApp(home: SniperScreen(logic: logic, stakes: [...stakes(), long])));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('sniper-more')), findsOneWidget);
+    expect(find.textContaining('possible'), findsOneWidget);
+    expect(find.text('HORS DE PORTÉE · TOUCHE POUR AJOUTER'), findsNothing);
+    expect(find.text('Kingdom'), findsNothing);
+    await tester.tap(find.byKey(const Key('sniper-more')));
+    await tester.pump();
+    expect(find.text('HORS DE PORTÉE · TOUCHE POUR AJOUTER'), findsOneWidget);
+    expect(find.text('Kingdom'), findsOneWidget);
     await close(tester);
   });
 
@@ -145,12 +175,14 @@ void main() {
     await tester.pump();
     expect(find.text('TIR 1 / 2'), findsOneWidget);
     expect(find.byType(SniperMagazine), findsOneWidget);
+    expect(find.text('CE TIR FAIT TOMBER'), findsNothing);
     // Premier tir : la routine, un geste sans minuteur.
     await tester.tap(find.text('+1 · touché'));
     await tester.pump();
     expect(find.text('TOUCHÉ'), findsOneWidget);
     expect(find.byType(SniperImpactScope), findsOneWidget);
     expect(find.text('TIR 2 · QUAND TU VEUX'), findsOneWidget);
+    expect(find.text('VIENT DE TOMBER'), findsNothing);
     expect(logic.state.habitHits.where((h) => h.habitId == 'pom').length, 1);
     // Au bout de l'impact, rien ne s'enchaîne : le tir suivant attend « Tirer ».
     await tester.pump(kSniperImpact * 2);
@@ -175,7 +207,12 @@ void main() {
     await tester.pump();
     expect(find.text('2 / 2 cibles touchées'), findsOneWidget);
     expect(find.byKey(const Key('sniper-card')), findsOneWidget);
-    expect(find.text('précision'), findsOneWidget);
+    // Le bilan sans étiquettes de gains : une ligne de précision, ce qui a été fait, la session comptée ou non.
+    expect(find.byKey(const Key('sniper-precision')), findsOneWidget);
+    expect(find.text('FAIT'), findsOneWidget);
+    expect(find.text('+1'), findsOneWidget);
+    expect(find.byKey(const Key('sniper-count-line')), findsOneWidget);
+    expect(find.textContaining('Montre suisse'), findsNothing);
     await close(tester);
   });
 
@@ -282,11 +319,10 @@ void main() {
     await tester.pump();
     expect(find.text('2 / 2 cibles touchées'), findsOneWidget);
     expect(find.text('Pompes faite ailleurs · hors carton'), findsOneWidget);
-    expect(find.text('sur 1 tir'), findsOneWidget);
-    expect(find.text('précision'), findsNothing);
+    expect(find.textContaining('sur 1 tir'), findsOneWidget);
     expect(find.text('faite ailleurs'), findsOneWidget);
     // Seule Lecture compte dans les minutes visées.
-    expect(find.text('12 min'), findsOneWidget);
+    expect(find.textContaining('pour 12 min visées'), findsOneWidget);
     await close(tester);
     await RunSessionStore.clear();
   });

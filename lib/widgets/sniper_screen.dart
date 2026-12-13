@@ -139,7 +139,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
   /// Sniper par moment : les routines du moment, ce qui reste d'avant, ce qui attend plus tard.
   /// Null pour un Sniper ciblé sur une carte.
   SniperScope? _scope;
-  bool _laterOpen = false;
+  bool _moreOpen = false;
   Map<String, int> _routineLeft = const {};
   double _factor = 1;
   int _endMin = 22 * 60;
@@ -1169,20 +1169,8 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
         ),
       );
 
-  Color _gainColor(StakeGain g) => sniperGainColor(g);
-
-  /// [target] : une petite cible devant chaque enjeu (ce que le tir fait tomber).
-  Widget _chips(List<StakeGain> gains, {bool target = false}) => Wrap(spacing: 5, runSpacing: 5, children: [
-        for (final g in gains)
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 8, vertical: target ? 4 : 2),
-            decoration: BoxDecoration(color: _card2, borderRadius: BorderRadius.circular(99), border: Border.all(color: _gainColor(g).withValues(alpha: .35))),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (target) ...[SniperTargetDot(color: _gainColor(g)), const SizedBox(width: 6)],
-              Flexible(child: Text(g.label, style: TextStyle(fontSize: target ? 12.5 : 11.5, color: _gainColor(g)))),
-            ]),
-          ),
-      ]);
+  /// La couleur d'une cible = celle de son domaine.
+  Color _colorOf(SniperTarget t) => sniperTargetColor(t, logic.state.domains);
 
   String _hm(int min) {
     final m = min % (24 * 60);
@@ -1202,12 +1190,10 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
         _targetRow(t, on: on, onTap: onTap, reason: reason, number: number),
       ]);
     }
-    final mark = sniperTargetColor(t);
+    final mark = _colorOf(t);
     final sub = switch (t.kind) {
-      SniperKind.action => t.stake.gesture.action?.estimatedMin == null
-          ? 'estimation par défaut'
-          : 'estimé ${fmtMin(t.stake.gesture.action!.estimatedMin!)}${_factor > 1.05 ? ' · d’habitude ${_factor.toStringAsFixed(1).replaceAll('.', ',')}×' : ''}',
-      SniperKind.timed => t.minutes > t.need ? 'il manque ${fmtMin(t.need)} · tu en fais plus' : 'il manque pile ${fmtMin(t.need)}',
+      SniperKind.action => t.stake.gesture.action?.estimatedMin == null ? 'estimation par défaut' : 'estimé ${fmtMin(t.stake.gesture.action!.estimatedMin!)}',
+      SniperKind.timed => 'il manque ${fmtMin(t.need)}',
       SniperKind.routine => t.stake.gesture.progress == null ? null : '${t.stake.gesture.progress} aujourd’hui',
       SniperKind.reading => 'une valeur à noter',
     };
@@ -1232,7 +1218,6 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
               Text(t.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: reason == null ? Colors.white : _text3)),
               if (reason != null) Text(reason, style: const TextStyle(fontSize: 12.5, color: _text3)) else if (sub != null) Text(sub, style: const TextStyle(fontSize: 12.5, color: _text3)),
               if (on && t.isMini) Text(_miniLine(t), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kSniperAccent)),
-              if (reason == null) ...[const SizedBox(height: 5), Opacity(opacity: on && t.isMini ? .4 : 1, child: _chips(t.gains))],
               if (on && reason == null && t.kind == SniperKind.timed && t.stake.gesture.activity != null && (t.isContainer || _poolOf(t).isNotEmpty))
                 _containerLines(t),
             ]),
@@ -1258,7 +1243,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
           Padding(
             padding: const EdgeInsets.only(bottom: 5),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(width: 16, child: Text(String.fromCharCode(97 + i % 26), style: TextStyle(fontSize: 12, color: sniperTargetColor(t)))),
+              SizedBox(width: 16, child: Text(String.fromCharCode(97 + i % 26), style: TextStyle(fontSize: 12, color: _colorOf(t)))),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(x.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
@@ -1272,7 +1257,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
           Padding(
             padding: const EdgeInsets.only(bottom: 5),
             child: Row(children: [
-              SizedBox(width: 16, child: Text(String.fromCharCode(97 + t.steps.length % 26), style: TextStyle(fontSize: 12, color: sniperTargetColor(t)))),
+              SizedBox(width: 16, child: Text(String.fromCharCode(97 + t.steps.length % 26), style: TextStyle(fontSize: 12, color: _colorOf(t)))),
               Expanded(child: Text('Temps libre sur $name', style: const TextStyle(fontSize: 13.5, color: _text3))),
               Text(fmtMin(t.freeMin), style: const TextStyle(fontSize: 12.5, color: _text3)),
             ]),
@@ -1316,7 +1301,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
               key: Key('sniper-step-pick-${x.key}'),
               value: picked.contains(x.key),
               onChanged: (v) => set(() => v == true ? picked.add(x.key) : picked.remove(x.key)),
-              activeColor: sniperTargetColor(t),
+              activeColor: _colorOf(t),
               controlAffinity: ListTileControlAffinity.leading,
               contentPadding: EdgeInsets.zero,
               dense: true,
@@ -1425,6 +1410,14 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
       return '${sc.sectionLabel(t.section)} · ${_plan.aimed.where((x) => x.section == t.section).length}$own';
     }
 
+    // Ce qui n'est pas visé : hors de portée, et les routines des moments plus tard.
+    final later = sc == null ? const <SniperMiss>[] : _plan.later;
+    final moreN = _plan.outOfReach.length + later.length;
+    final moreLine = moreN == 0
+        ? ''
+        : _plan.outOfReach.isEmpty
+            ? 'Plus tard · ${sc!.laterLine(later)}'
+            : '$moreN autre${moreN > 1 ? 's' : ''} possible${moreN > 1 ? 's' : ''} · ${later.isEmpty ? 'hors de portée' : 'plus tard ou hors de portée'}';
     final byMoment = !_inBlock && sc?.before != null && until == null && b.untilMin == sc!.moment.endMin;
     final blk = _block;
     final waitBlock = blk != null && !_inBlock && _blockRunning;
@@ -1448,7 +1441,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
           SniperAimScope(
             key: const Key('sniper-aim-scope'),
             scope: scope,
-            colors: [for (final t in _plan.aimed) sniperTargetColor(t)],
+            colors: [for (final t in _plan.aimed) _colorOf(t)],
             label: 'Lunette : ${fmtMin(total)} visées sur ${fmtMin(b.minutes)} libres, $n cible${n > 1 ? 's' : ''}',
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(_inBlock ? 'JUSQU’À ${_hm(b.untilMin)}' : (waitBlock ? 'DE ${_hm(blockEndMin(blk))} À ${_hm(b.untilMin)}' : 'LIBRE JUSQU’À ${_hm(b.untilMin)}'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .8, color: _text3)),
@@ -1488,12 +1481,10 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
               ])),
             ),
           ],
-          if (parts) const SizedBox(height: 10),
-          if (!parts) Row(children: [
-            Expanded(
-                child: _label(_order != null && kSniperTuningEnabled
-                    ? 'CIBLES · DANS TON ORDRE'
-                    : (_inBlock ? 'DANS LE BLOC · DANS SON ORDRE' : 'CE QUI TOMBE · CE QUI SE PERD CE SOIR D’ABORD'))),
+          // Un titre seulement quand il dit quelque chose : ton ordre à toi, ou celui du bloc.
+          if (parts || !(_inBlock || (_order != null && kSniperTuningEnabled))) const SizedBox(height: 10),
+          if (!parts && (_inBlock || (_order != null && kSniperTuningEnabled))) Row(children: [
+            Expanded(child: _label(_order != null && kSniperTuningEnabled ? 'CIBLES · DANS TON ORDRE' : 'DANS LE BLOC · DANS SON ORDRE')),
             if (_order != null && kSniperTuningEnabled)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
@@ -1552,56 +1543,49 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
                   ),
               ],
             )),
-          if (_plan.aimed.length > 1 && _order == null && kSniperTuningEnabled)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('Appui long sur une cible pour la déplacer.', style: TextStyle(fontSize: 12, color: _text3)),
-            ),
           if (excluded.isNotEmpty) ...[
             _label('ÉCARTÉES · TOUCHE POUR REMETTRE'),
             _box(Column(children: [
               for (final t in excluded) _targetRow(t, on: false, onTap: () => _include(t, fromOut: !_base.aimed.any((x) => x.key == t.key))),
             ])),
           ],
-          if (_plan.outOfReach.isNotEmpty) ...[
-            _label('HORS DE PORTÉE · TOUCHE POUR AJOUTER'),
-            Opacity(
-              opacity: .7,
-              child: _box(Column(children: [for (final m in _plan.outOfReach) _targetRow(m.target, on: false, reason: m.reason, onTap: () => _include(m.target, fromOut: true))])),
-            ),
-          ],
-          if (sc != null && _plan.later.isNotEmpty) ...[
-            const SizedBox(height: 14),
+          // Tout ce qui n'est pas visé tient derrière UNE ligne : hors de portée et plus tard.
+          if (moreN > 0) ...[
+            const SizedBox(height: 10),
             InkWell(
-              key: const Key('sniper-later'),
+              key: const Key('sniper-more'),
               borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _laterOpen = !_laterOpen),
+              onTap: () => setState(() => _moreOpen = !_moreOpen),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: _line)),
                 child: Row(children: [
-                  Expanded(child: Text('Plus tard · ${sc.laterLine(_plan.later)}', style: const TextStyle(fontSize: 13, height: 1.35, color: _text3))),
+                  Expanded(child: Text(moreLine, style: const TextStyle(fontSize: 13, height: 1.35, color: _text3))),
                   const SizedBox(width: 8),
-                  Text(_laterOpen ? 'replier' : 'ajouter', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kSniperAccent)),
+                  Text(_moreOpen ? 'replier' : 'voir', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kSniperAccent)),
                 ]),
               ),
             ),
-            if (_laterOpen)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Opacity(
-                  opacity: .7,
-                  child: _box(Column(children: [for (final m in _plan.later) _targetRow(m.target, on: false, reason: m.reason, onTap: () => _include(m.target, fromOut: true))])),
-                ),
+            if (_moreOpen && _plan.outOfReach.isNotEmpty) ...[
+              _label('HORS DE PORTÉE · TOUCHE POUR AJOUTER'),
+              Opacity(
+                opacity: .7,
+                child: _box(Column(children: [for (final m in _plan.outOfReach) _targetRow(m.target, on: false, reason: m.reason, onTap: () => _include(m.target, fromOut: true))])),
               ),
+            ],
+            if (_moreOpen && later.isNotEmpty) ...[
+              _label('PLUS TARD · TOUCHE POUR AJOUTER'),
+              Opacity(
+                opacity: .7,
+                child: _box(Column(children: [for (final m in later) _targetRow(m.target, on: false, reason: m.reason, onTap: () => _include(m.target, fromOut: true))])),
+              ),
+            ],
           ],
           if (_runningBefore case final r?) ...[
             const SizedBox(height: 14),
             Text('Le chrono « ${logic.state.activities.where((a) => a.id == r.activityId).firstOrNull?.name ?? 'en cours'} » s’arrête au lancement : le Sniper prend la main.',
                 style: const TextStyle(fontSize: 13, height: 1.4, color: kSniperAccent)),
           ],
-          const SizedBox(height: 10),
-          Text('Pause de $kSniperPauseMin min entre deux tirs · touche une cible pour l’écarter.', style: const TextStyle(fontSize: 12, color: _text3)),
         ]),
       ),
       const SizedBox(height: 12),
@@ -1790,7 +1774,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
                 step == null ? '${actName.toUpperCase()} · TEMPS LIBRE' : '${actName.toUpperCase()} · ACTION $stepNo SUR ${t.steps.length}',
                 key: const Key('sniper-step-label'),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1, color: sniperTargetColor(t))),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1, color: _colorOf(t))),
             const SizedBox(height: 4),
           ],
           Text(t.isContainer ? (step?.title ?? 'Temps libre sur $actName') : t.title,
@@ -1826,8 +1810,6 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
                 ),
               ),
           ],
-          _label(t.isMini ? 'CE QUI TOMBERA AU BOUT' : 'CE TIR FAIT TOMBER'),
-          Align(alignment: Alignment.centerLeft, child: Opacity(opacity: t.isMini ? .5 : 1, child: _chips(t.gains, target: true))),
           _nextLine(),
         ]),
       ),
@@ -1885,7 +1867,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
   Widget _stepLine(SniperTarget t, SniperStep x, {required bool current}) {
     final done = _stepDone[t.key]?.contains(x.key) ?? false;
     final skip = _stepSkip[t.key]?.contains(x.key) ?? false;
-    final c = sniperTargetColor(t);
+    final c = _colorOf(t);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(children: [
@@ -1916,11 +1898,11 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
           Container(
             width: 20,
             height: 20,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: current ? sniperTargetColor(t) : _line, width: 2)),
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: current ? _colorOf(t) : _line, width: 2)),
           ),
           const SizedBox(width: 10),
           Expanded(child: Text('Temps libre sur $name', style: TextStyle(fontSize: 13.5, color: current ? Colors.white : _text3))),
-          Text(current ? 'en cours' : fmtMin(t.freeMin), style: TextStyle(fontSize: 12, color: current ? sniperTargetColor(t) : _text3)),
+          Text(current ? 'en cours' : fmtMin(t.freeMin), style: TextStyle(fontSize: 12, color: current ? _colorOf(t) : _text3)),
         ]),
       );
 
@@ -1988,27 +1970,6 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                _label('VIENT DE TOMBER'),
-                _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (final (i, g) in t.gains.indexed)
-                    // Les enjeux se cochent l'un après l'autre.
-                    Opacity(
-                      opacity: ((v - .15 - i * .12) / .15).clamp(0, 1).toDouble(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(children: [
-                          Container(
-                            width: 18,
-                            height: 18,
-                            decoration: const BoxDecoration(shape: BoxShape.circle, color: _green),
-                            child: const Icon(Icons.check, size: 13, color: Color(0xFF04210F)),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(child: Text(g.label, style: const TextStyle(fontSize: 14))),
-                        ]),
-                      ),
-                    ),
-                ])),
                 _label(next == null ? 'ENSUITE' : 'TIR ${n! + 1} · QUAND TU VEUX'),
                 _box(Text.rich(TextSpan(style: const TextStyle(fontSize: 13.5, color: _text2), children: [
                   if (next == null)
@@ -2032,6 +1993,16 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     );
   }
 
+  /// Ce qu'un tir a donné, en clair : « 20 min pile », « 17 min · +2 min », « +10 », « relevé noté ».
+  String _resultOf(SniperTarget t) {
+    final fired = _fired[t.key];
+    if (fired == null) return 'faite ailleurs';
+    if (t.kind == SniperKind.reading) return 'relevé noté';
+    if (t.minutes <= 0) return t.durLabel;
+    final gap = fired - t.cost;
+    return gap == 0 ? '${fmtMin(fired)} pile' : '${fmtMin(fired)} · ${gap > 0 ? '+' : '−'}${gap.abs()} min';
+  }
+
   Widget _end() {
     final hitTargets = _aimed.where((t) => _hit.contains(t.key)).toList();
     final missed = _aimed.where((t) => !_hit.contains(t.key)).toList();
@@ -2051,6 +2022,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
       for (final t in _aimed) (hit: _hit.contains(t.key) && _fired.containsKey(t.key), gapMin: t.minutes > 0 ? (_fired[t.key] ?? t.cost) - t.cost : 0, mini: t.isMini),
     ]);
     final rank = {for (final (i, t) in _aimed.indexed) t.key: i + 1};
+    final countLine = sniperCountLine(hitN, _totalAimed, full: _fullHits);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
         child: ListView(controller: widget.sheetScroll, children: [
@@ -2059,7 +2031,12 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
           const SizedBox(height: 6),
           Text(hitN == 0 ? 'Aucune cible cette fois' : '$hitN / $_totalAimed cible${_totalAimed > 1 ? 's' : ''} touchée${hitN > 1 ? 's' : ''}',
               style: const TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w800)),
-          Text(sniperCountLine(hitN, _totalAimed, full: _fullHits), style: const TextStyle(fontSize: 13.5, color: _text2)),
+          if (aimedShotMin > 0)
+            Text(
+                '${fmtMin(firedShotMin)} tirées pour ${fmtMin(aimedShotMin)} visées · précision $precision %'
+                '${elsewhere.isEmpty ? '' : ' sur ${shot.length} tir${shot.length > 1 ? 's' : ''}'}',
+                key: const Key('sniper-precision'),
+                style: const TextStyle(fontSize: 13.5, color: _text2)),
           if (_focus case final q?) ...[
             const SizedBox(height: 10),
             _box(Row(children: [
@@ -2088,28 +2065,8 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
             Text('${elsewhere.map((t) => t.title).join(', ')} ${elsewhere.length > 1 ? 'faites' : 'faite'} ailleurs · hors carton',
                 key: const Key('sniper-elsewhere'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: _text3)),
           ],
-          if (kSniperTuningEnabled) const SizedBox(height: 14),
-          if (kSniperTuningEnabled) Row(children: [
-            for (final (i, (v, l)) in [
-              (fmtMin(firedShotMin), 'tirées'),
-              (fmtMin(aimedShotMin), 'visées'),
-              ('$precision %', elsewhere.isEmpty ? 'précision' : 'sur ${shot.length} tir${shot.length > 1 ? 's' : ''}'),
-            ].indexed) ...[
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(color: _card2, borderRadius: BorderRadius.circular(12)),
-                  child: Column(children: [
-                    Text(v, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text(l, style: const TextStyle(fontSize: 12, color: _text3)),
-                  ]),
-                ),
-              ),
-              if (i < 2) const SizedBox(width: 8),
-            ],
-          ]),
           if (hitTargets.isNotEmpty) ...[
-            _label('TOMBÉ'),
+            _label('FAIT'),
             _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (final t in hitTargets)
                 Padding(
@@ -2128,15 +2085,12 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(t.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                        Text(
-                            !_fired.containsKey(t.key)
-                                ? 'faite ailleurs'
-                                : t.isMini
-                                    ? _miniLine(t)
-                                    : t.gains.map((g) => g.label).join(' · '),
-                            style: const TextStyle(fontSize: 12.5, color: _text3)),
+                        if (_fired.containsKey(t.key) && t.isMini) Text(_miniLine(t), style: const TextStyle(fontSize: 12.5, color: _text3)),
                       ]),
                     ),
+                    const SizedBox(width: 8),
+                    // Ce qui a été fait, sans ce que ça rapporte : le temps tiré, les coches, le relevé.
+                    Text(_resultOf(t), style: const TextStyle(fontSize: 13, color: _text2)),
                   ]),
                 ),
             ])),
@@ -2145,26 +2099,12 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
             const SizedBox(height: 8),
             Text('Pas tiré : ${missed.map((t) => t.title).join(' · ')}', style: const TextStyle(fontSize: 12.5, color: _amber)),
           ],
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: kSniperInk, borderRadius: BorderRadius.circular(14), border: Border.all(color: kSniperAccent.withValues(alpha: .45))),
-            child: Row(children: [
-              const Icon(Icons.gps_fixed, color: kSniperAccent, size: 34),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Sniper', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kSniperAccent)),
-                  Text(counted >= kSniperTiers.last ? '$counted sessions · tous les paliers' : '$counted / $nextTier sessions · palier $nextTier', style: const TextStyle(fontSize: 13, color: _text2)),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(value: (counted / nextTier).clamp(0, 1).toDouble(), minHeight: 6, backgroundColor: _card2, color: kSniperAccent),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
+          const SizedBox(height: 12),
+          Text(
+              '${countLine[0].toUpperCase()}${countLine.substring(1)} · '
+              '${counted >= kSniperTiers.last ? '$counted sessions Sniper' : '$counted session${counted > 1 ? 's' : ''} Sniper sur $nextTier'}',
+              key: const Key('sniper-count-line'),
+              style: const TextStyle(fontSize: 12.5, height: 1.35, color: _text3)),
         ]),
       ),
       const SizedBox(height: 12),
