@@ -1190,6 +1190,7 @@ class TodayViewState extends State<TodayView> {
       session: rounds,
       ready: ready,
       wide: true,
+      domains: widget.logic.state.domains,
       // Sans bloc à venir en fin de journée, la borne glisse avec l'heure : rien à recharger.
       until: fixed ? aim.budget.untilMin : null,
       onTap: () => openRun(kSniperKind),

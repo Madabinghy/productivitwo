@@ -295,10 +295,13 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    test('la couleur d’une cible = ce qui se perd ce soir d’abord, sinon son enjeu le plus lourd', () {
-      final losing = sniperTargetOf(timed(lecture, 12, loses: true))!;
-      expect(sniperTargetColor(losing), const Color(0xFFFFB3AB));
-      expect(sniperTargetColor(sniperTargetOf(timed(lecture, 12))!), const Color(0xFF9FF0C1));
+    test('la couleur d’une cible = celle de son domaine, jamais celle de son enjeu ; bleu du mode sans domaine', () {
+      final domains = [Domain(id: 'd', name: 'Esprit', colorValue: 0xFFB79CFF)];
+      // Qu'elle se perde ce soir ou non, la cible garde la couleur de son domaine.
+      expect(sniperTargetColor(sniperTargetOf(timed(lecture, 12, loses: true))!, domains), const Color(0xFFB79CFF));
+      expect(sniperTargetColor(sniperTargetOf(timed(lecture, 12))!, domains), const Color(0xFFB79CFF));
+      // Domaine inconnu : le bleu du Sniper.
+      expect(sniperTargetColor(sniperTargetOf(timed(lecture, 12))!, const []), kSniperAccent);
     });
   });
 }
