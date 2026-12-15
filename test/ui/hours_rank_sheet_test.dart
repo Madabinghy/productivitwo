@@ -38,14 +38,14 @@ void main() {
 
   testWidgets('l\'échelle : les rangs pas encore atteints sont cachés, le sommet aussi', (t) async {
     await pump(t, logicWith(top: 16));
-    expect(text(t, 'hours-rank-next'), 'Encore 1 h 20 pour passer Machine rodée.');
+    expect(text(t, 'hours-rank-next'), 'Encore 1 h 20 pour passer Forgeron occasionnel.');
     await t.tap(find.byKey(const ValueKey('hours-rank-block')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('rank-row-0')), findsOneWidget);
     expect(text(t, 'rank-known'), '16 rangs découverts sur 25');
     String name(int l) => t.widget<Text>(find.byKey(ValueKey('rank-name-$l'))).textSpan!.toPlainText();
     expect(name(15), 'Pilier indispensable  · toi');
-    expect(name(16), 'Machine rodée');
+    expect(name(16), 'Forgeron occasionnel');
     expect(name(13), 'Pilier fiable');
     expect(name(17), '? ? ?');
     expect(name(25), '? ? ?  ★');

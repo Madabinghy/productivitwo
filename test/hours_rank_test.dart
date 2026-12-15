@@ -23,9 +23,10 @@ void main() {
     expect(rankName(3), 'Flemmard en rémission');
     expect(rankName(10), 'Bosseur honnête');
     expect(rankName(15), 'Pilier indispensable');
-    expect(rankName(16), 'Machine rodée');
-    expect(rankName(18), 'Machine de guerre');
-    expect(rankName(19), 'Forgeron occasionnel');
+    expect(rankName(16), 'Forgeron occasionnel');
+    expect(rankName(18), 'Forgeron irrécupérable');
+    expect(rankName(19), 'Machine rodée');
+    expect(rankName(21), 'Machine de guerre');
     expect(rankName(22), 'Forcené en herbe');
     expect(rankName(24), 'Forcené légendaire');
     expect(rankName(25), 'Udarnik');
@@ -59,16 +60,16 @@ void main() {
     expect(rankUnlocked(16, 15), isFalse);
     expect(rankUnlocked(0, null), isFalse);
     expect(rankLabel(16, 15), 'Rang 16');
-    expect(rankLabel(16, 17), 'Machine rodée');
+    expect(rankLabel(16, 17), 'Forgeron occasionnel');
     final r = rankOf(62 * 60 + 40);
     expect(rankNextLine(r, 15), 'Encore 1 h 20 pour découvrir le rang 16.');
-    expect(rankNextLine(r, 18), 'Encore 1 h 20 pour passer Machine rodée.');
+    expect(rankNextLine(r, 18), 'Encore 1 h 20 pour passer Forgeron occasionnel.');
     expect(rankNextLine(rankOf(100 * 60), 25), 'Tu es au sommet. Tiens-le.');
   });
 
   test('promu, rétrogradé', () {
-    expect(rankChangeLine(from: 15, to: 16, activeMin: 64 * 60, discovered: true), 'Promu : Machine rodée · nouveau rang découvert');
-    expect(rankChangeLine(from: 15, to: 16, activeMin: 64 * 60), 'Promu : Machine rodée');
+    expect(rankChangeLine(from: 15, to: 16, activeMin: 64 * 60, discovered: true), 'Promu : Forgeron occasionnel · nouveau rang découvert');
+    expect(rankChangeLine(from: 15, to: 16, activeMin: 64 * 60), 'Promu : Forgeron occasionnel');
     expect(rankChangeLine(from: 15, to: 14, activeMin: 57 * 60), 'Rétrogradé : Pilier solide · 57 h actives sur 7 jours');
   });
 

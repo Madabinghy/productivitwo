@@ -221,7 +221,7 @@ void main() {
     expect(hero.bottom, lessThan(box(t, 'PROGRAMME').top));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(text('rank-tile-level'), '7 JOURS · RANG 18 SUR 25');
-    expect(text('rank-tile-name'), 'Machine de guerre');
+    expect(text('rank-tile-name'), 'Forgeron irrécupérable');
     expect(text('rank-tile-next'), 'encore 3 h 49 pour le rang 19');
     expect(text('rank-tile-keep'), '41 min pour le garder');
     expect(text('hours-hero-tomorrow'), '71 h · −52 min');
@@ -233,7 +233,7 @@ void main() {
     expect(t.widget<Text>(find.byKey(const Key('hours-tile-active'))).data, '72 h');
     expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('Coder')), findsOneWidget);
     expect(
-        find.byTooltip('Tes 7 derniers jours · 72 h actives · rang 18, Machine de guerre · maintenant : aucun chrono'
+        find.byTooltip('Tes 7 derniers jours · 72 h actives · rang 18, Forgeron irrécupérable · maintenant : aucun chrono'
             ' · demain si rien : 71 h · −52 min · demain à fond : 95 h · +23 h 08 · il y a 7 jours : Actif · Coder'),
         findsOneWidget);
     await t.tap(find.byKey(const ValueKey('rank-tile')));
