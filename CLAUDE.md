@@ -2273,7 +2273,7 @@ Tout le temps actif compte (le vert, choix user) ; un seul rang. Logique pure `u
 garder son rang = seuil du rang − `tomorrowActiveMin`), `rankMarks` (crans du cadran), `rankChangeLine`. **Noms** (`rankName`, ton
 piquant choisi par l'user) : 0 Encéphalogramme plat · 1-3 Flemmard assumé · récidiviste · en rémission · 4-6 Touriste égaré · curieux ·
 assidu · 7-9 Stagiaire perdu · motivé · prometteur · 10-12 Bosseur honnête · appliqué · acharné · 13-15 Pilier fiable · solide ·
-indispensable · 16-18 Machine rodée · bien huilée · de guerre · 19-21 Forgeron occasionnel · déterminé · irrécupérable · 22-24 Forcené
+indispensable · 16-18 Forgeron occasionnel · déterminé · irrécupérable · 19-21 Machine rodée · bien huilée · de guerre (les deux familles inversées le 2026-12-15, demande user : le Forgeron sous la Machine) · 22-24 Forcené
 en herbe · décoré · légendaire · 25 Udarnik. **Noms cachés** (demande user) : un nom ne se découvre qu'en atteignant son rang ;
 `data/meta.hoursRankTop` = le plus haut rang atteint (`AppLogic.hoursRankTop` / `noteHoursRank`, flux meta de main.dart au plus grand
 des deux, dans `kBackupMetaKeys`), tout ce qui est en dessous est connu (`rankUnlocked`, `rankLabel` « Rang 16 », `rankNextLine`
@@ -2289,7 +2289,7 @@ tap = l'échelle `showHoursRankSheet` (25 → 0, `rank-row-<n>`, noms pas attein
 « demain si rien », ⓘ `kRuleHoursRank`) ; tap sur le rang 25 = la carte du sommet `showSummitCard` (carte rouge et or : nom et
 description du « travailleur de choc » une fois atteint, sinon « ? ? ? » ; LA DISTINCTION : 100 h actives en 7 jours, 14 h 20 par
 jour, ton record = `bestActiveWindow` (`utils/week_hours.dart`, meilleure fenêtre de 168 h sur 370 jours, recalculée), obtenu ou pas).
-**Annonces** (`_noteRank` de `today_view.dart`, à chaque calcul de la tuile) : « Promu : Machine rodée · nouveau rang découvert » /
+**Annonces** (`_noteRank` de `today_view.dart`, à chaque calcul de la tuile) : « Promu : Forgeron occasionnel · nouveau rang découvert » /
 « Rétrogradé : Pilier solide · 57 h actives sur 7 jours », une fois par changement face au dernier rang VU sur l'appareil
 (`HoursRankStore`, `lib/hours_rank_store.dart`, SharedPreferences `hours_rank_seen`) ; le sommet découvert ouvre sa carte. Module Analyse,
 mobile seulement.

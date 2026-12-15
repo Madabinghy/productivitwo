@@ -9,15 +9,15 @@ const kRankStepMin = 4 * 60;
 const kRankMax = 25;
 
 /// Huit familles de trois niveaux : c'est l'adjectif qui monte.
-const kRankFamilies = ['Flemmard', 'Touriste', 'Stagiaire', 'Bosseur', 'Pilier', 'Machine', 'Forgeron', 'Forcené'];
+const kRankFamilies = ['Flemmard', 'Touriste', 'Stagiaire', 'Bosseur', 'Pilier', 'Forgeron', 'Machine', 'Forcené'];
 const _adjectives = [
   ['assumé', 'récidiviste', 'en rémission'],
   ['égaré', 'curieux', 'assidu'],
   ['perdu', 'motivé', 'prometteur'],
   ['honnête', 'appliqué', 'acharné'],
   ['fiable', 'solide', 'indispensable'],
-  ['rodée', 'bien huilée', 'de guerre'],
   ['occasionnel', 'déterminé', 'irrécupérable'],
+  ['rodée', 'bien huilée', 'de guerre'],
   ['en herbe', 'décoré', 'légendaire'],
 ];
 const kRankFloorName = 'Encéphalogramme plat';
@@ -64,14 +64,14 @@ bool rankUnlocked(int level, int? top) => top != null && level <= top;
 /// Le nom s'il est connu, sinon « Rang 16 ».
 String rankLabel(int level, int? top) => rankUnlocked(level, top) ? rankName(level) : 'Rang $level';
 
-/// « Encore 1 h 20 pour passer Machine rodée. » — le nom du rang suivant seulement s'il a déjà été atteint.
+/// « Encore 1 h 20 pour passer Forgeron occasionnel. » — le nom du rang suivant seulement s'il a déjà été atteint.
 String rankNextLine(HoursRank r, int? top) {
   if (r.isMax) return 'Tu es au sommet. Tiens-le.';
   final next = r.level + 1;
   return 'Encore ${spanExact(r.toNextMin)} pour ${rankUnlocked(next, top) ? 'passer ${rankName(next)}' : 'découvrir le rang $next'}.';
 }
 
-/// « Promu : Machine rodée · nouveau rang découvert » / « Rétrogradé : Pilier solide · 57 h actives sur 7 jours ».
+/// « Promu : Forgeron occasionnel · nouveau rang découvert » / « Rétrogradé : Pilier solide · 57 h actives sur 7 jours ».
 String rankChangeLine({required int from, required int to, required int activeMin, bool discovered = false}) {
   final name = rankName(to);
   if (to > from) return 'Promu : $name${discovered ? ' · nouveau rang découvert' : ''}';
