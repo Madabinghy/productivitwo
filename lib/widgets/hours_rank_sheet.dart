@@ -166,8 +166,135 @@ class _RankLadder extends StatelessWidget {
       const SizedBox(height: 4),
       Text('$known ${known > 1 ? 'rangs découverts' : 'rang découvert'} sur $kRankMax', key: const ValueKey('rank-known'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kRankGold)),
       const SizedBox(height: 14),
+      RankWeekStrip(logic: logic, h: h),
+      const SizedBox(height: 18),
+      const FicheTitle('TOUS LES RANGS'),
+      const SizedBox(height: 4),
       for (var l = kRankMax; l >= 0; l--) row(l),
     ]);
+  }
+}
+
+/// Ta semaine, rang par rang (demande user 2026-12-16) : une colonne par jour vécu, du plus ancien à aujourd'hui, à la
+/// hauteur de son rang de fin de journée ; ▲ / ▼ quand il a changé depuis la veille ; toucher un jour = son détail.
+class RankWeekStrip extends StatefulWidget {
+  final AppLogic logic;
+  final WeekHours h;
+
+  /// Tests : l'heure à la place de l'horloge.
+  final DateTime? now;
+  const RankWeekStrip({super.key, required this.logic, required this.h, this.now});
+
+  @override
+  State<RankWeekStrip> createState() => _RankWeekStripState();
+}
+
+const _frozenBlue = Color(0xFF7FB6FF);
+
+class _RankWeekStripState extends State<RankWeekStrip> {
+  int? _picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final mute = cs.onSurface.withValues(alpha: .6);
+    final week = rankWeekNow(widget.logic, widget.h, widget.now ?? DateTime.now());
+    if (week.isEmpty) return const SizedBox.shrink();
+    final top = widget.logic.hoursRankTop;
+    final picked = (_picked ?? week.length - 1).clamp(0, week.length - 1);
+    var lo = week.first.level, hi = week.first.level;
+    for (final d in week) {
+      if (d.level < lo) lo = d.level;
+      if (d.level > hi) hi = d.level;
+    }
+    // Le plus bas rang de la semaine garde une marche visible ; une semaine plate reste à mi-hauteur.
+    final base = lo > 0 ? lo - 1 : 0;
+    double frac(int level) => hi == lo ? .6 : (level - base) / (hi - base);
+    final delta = week.last.level - week.first.level;
+    const barMax = 58.0;
+
+    Widget column(int i) {
+      final d = week[i];
+      final diff = i == 0 ? 0 : d.level - week[i - 1].level;
+      final on = i == picked;
+      final color = d.frozen ? _frozenBlue : kRankGold;
+      return Expanded(
+        child: InkWell(
+          key: ValueKey('rank-day-$i'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _picked = i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(
+                height: 12,
+                child: diff == 0
+                    ? null
+                    : Text(diff > 0 ? '▲' : '▼',
+                        key: ValueKey('rank-day-move-$i'), style: TextStyle(fontSize: 9, height: 1.2, color: diff > 0 ? kHoursActive : kHoursLoss)),
+              ),
+              Text('${d.level}',
+                  key: ValueKey('rank-day-level-$i'),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: d.today ? color : cs.onSurface.withValues(alpha: .85))),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: barMax,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    width: 22,
+                    height: 8 + (barMax - 8) * frac(d.level).clamp(0.0, 1.0),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: d.today ? 1 : .42),
+                      borderRadius: BorderRadius.circular(6),
+                      border: on ? Border.all(color: cs.onSurface, width: 1.5) : null,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(rankDayShort(d),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(fontSize: 11.5, fontWeight: on ? FontWeight.w800 : FontWeight.w500, color: on ? cs.onSurface : mute)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey('rank-week'),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: cs.onSurface.withValues(alpha: .04),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.onSurface.withValues(alpha: .1)),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Text('TA SEMAINE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: kRankGold)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(rankWeekLine(week),
+                    key: const ValueKey('rank-week-line'),
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: delta > 0 ? kHoursActive : (delta < 0 ? kHoursLoss : mute))),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [for (var i = 0; i < week.length; i++) column(i)]),
+        const SizedBox(height: 8),
+        Text(rankDayLine(week[picked], top), key: const ValueKey('rank-day-line'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        Text('Le rang de chaque fin de journée. Touche un jour pour le détail.', style: TextStyle(fontSize: 12, color: mute)),
+      ]),
+    );
   }
 }
 
