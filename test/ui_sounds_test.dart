@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
@@ -76,6 +78,18 @@ void main() {
     expect(played, [UiSound.check]);
   });
 
+  test('changement de rang : un son quand on monte, un autre quand on descend', () {
+    expect(rankChangeSound(from: 15, to: 16), UiSound.rankUp);
+    expect(rankChangeSound(from: 14, to: 17), UiSound.rankUp);
+    expect(rankChangeSound(from: 16, to: 15), UiSound.rankDown);
+  });
+
+  test('chaque son a son fichier dans assets/audio', () {
+    for (final s in UiSound.values) {
+      expect(File('assets/audio/${s.file}').existsSync(), isTrue, reason: s.file);
+    }
+  });
+
   test('la réponse de l\'appareil se lit en clair', () {
     expect(uiSoundStatusLabel('ok cat=AVAudioSessionCategoryAmbient vol=62'), 'Joué · volume du téléphone à 62 %');
     expect(uiSoundStatusLabel('ok cat=AVAudioSessionCategoryPlayback vol=0'), 'Joué, mais le volume du téléphone est à zéro');
@@ -88,13 +102,19 @@ void main() {
   testWidgets('Paramètres : l\'interrupteur coupe tout, « Écouter » joue chaque son et dit le résultat', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: UiSoundsSetting())));
-    expect(find.text('Coche, +1, tir du Sniper · au volume du téléphone'), findsOneWidget);
+    expect(find.text('Coche, +1, tir du Sniper, rang · au volume du téléphone'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-ui-sound-status')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('settings-ui-sound-hit')));
     await tester.pumpAndSettle();
     expect(played, [UiSound.hit]);
     expect(find.text('Joué'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-ui-sound-rankUp')));
+    await tester.tap(find.byKey(const ValueKey('settings-ui-sound-rankDown')));
+    await tester.pumpAndSettle();
+    expect(played, [UiSound.hit, UiSound.rankUp, UiSound.rankDown]);
+    played.removeRange(1, 3);
 
     await tester.tap(find.byKey(const ValueKey('settings-ui-sounds')));
     await tester.pumpAndSettle();

@@ -5481,7 +5481,7 @@ class _AppRootState extends State<AppRoot>
                   },
                 ),
               ),
-              // Petits sons de l'interface (coche, +1, « Touché ») : réglage de l'appareil.
+              // Petits sons de l'interface (coche, +1, « Touché », rang) : réglage de l'appareil.
               const UiSoundsSetting(),
               // Notifications — déplacé ici depuis le bas de l'onglet Stats.
               // Programmation automatique : la routine Claude du matin lit ce

@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Les petits sons de l'interface (2026-12-12, premier lot : trois sons).
+/// Les petits sons de l'interface (2026-12-12, premier lot : trois sons ; 2026-12-16 : le rang gagné ou perdu).
 enum UiSound {
   /// Une action ou une étape cochée.
   check('ui_check.wav'),
@@ -12,11 +12,20 @@ enum UiSound {
   plus('ui_plus.wav'),
 
   /// Un tir « Touché » du Sniper.
-  hit('ui_hit.wav');
+  hit('ui_hit.wav'),
+
+  /// Un rang gagné sur la jauge des 7 jours.
+  rankUp('ui_rank_up.wav'),
+
+  /// Un rang perdu.
+  rankDown('ui_rank_down.wav');
 
   const UiSound(this.file);
   final String file;
 }
+
+/// Le son d'un changement de rang : on monte ou on descend.
+UiSound rankChangeSound({required int from, required int to}) => to > from ? UiSound.rankUp : UiSound.rankDown;
 
 /// Ce que l'iPhone a répondu, en clair (ligne de test des Paramètres).
 String uiSoundStatusLabel(String status) {
