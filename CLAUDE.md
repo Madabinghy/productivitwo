@@ -2293,6 +2293,19 @@ jour, ton record = `bestActiveWindow` (`utils/week_hours.dart`, meilleure fenêt
 « Rétrogradé : Pilier solide · 57 h actives sur 7 jours », une fois par changement face au dernier rang VU sur l'appareil
 (`HoursRankStore`, `lib/hours_rank_store.dart`, SharedPreferences `hours_rank_seen`) ; le sommet découvert ouvre sa carte. Module Analyse,
 mobile seulement.
+**Le rang jour par jour** (2026-12-16, demande user : « voir sur la semaine la progression des niveaux jour par jour ») : en tête
+de l'échelle des rangs (`showHoursRankSheet`, au-dessus de TOUS LES RANGS), `RankWeekStrip` (`widgets/hours_rank_sheet.dart`,
+`rank-week`) = TA SEMAINE : une colonne par jour VÉCU, les six derniers jours puis « auj. » (`rank-day-<i>`), le numéro du rang
+(`rank-day-level-<i>`) au-dessus d'une barre à sa hauteur (échelle entre le plus bas et le plus haut rang de la semaine), ▲ / ▼ quand
+le rang a changé depuis la veille (`rank-day-move-<i>`), aujourd'hui en doré, un jour figé (Le minimum) en bleu ; à droite du titre
+« +2 rangs depuis jeudi » · « −1 rang depuis jeudi » · « même rang que jeudi » (`rank-week-line`) ; toucher un jour = son détail
+dessous (`rank-day-line` : « mar. 15 déc. · Forgeron occasionnel · 65 h 20 actives », « rang 16 » si le nom n'est pas découvert,
+« · figé ❄ »), aujourd'hui par défaut. Le rang d'un jour passé = celui de la FIN de sa journée vécue (les heures actives des 168 h
+qui finissent à la bascule suivante, `dayStartMin`), aujourd'hui = le rang du moment. Rien de stocké : recalculé des chronos, en une
+passe (`activeMinAt`, `utils/week_hours.dart` : les heures actives de la fenêtre qui finit à chaque instant demandé). Logique pure
+`utils/hours_rank.dart` : `RankDay {day, activeMin, today, frozen, level}`, `livedDayOf`, `livedDayEnd`, `rankWeek`, `rankDayShort`,
+`rankWeekLine`, `rankDayLine` ; état de l'app `rankWeekNow` (`lib/hours_rank_now.dart` : un jour passé au minimum porte le rang figé
+de sa période, comme l'app l'affichait). Mobile seulement. Tests : `test/hours_rank_test.dart`, `test/ui/hours_rank_sheet_test.dart`.
 **Le rang en tuile sous Objectifs** (2026-12-11, demande user : voir son rang et retrouver tous les rangs sans ouvrir la jauge
 des 72 h) : dans TON TABLEAU DE BORD mobile, la colonne à droite de Badges est coupée en deux — Objectifs en haut, le rang dessous
 (`DashboardTiles.rankTile`, placé juste après Objectifs par `_smallRows` ; `HoursRankTile`, `widgets/hours_rank_sheet.dart`,

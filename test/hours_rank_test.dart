@@ -107,4 +107,77 @@ void main() {
     expect(at, DateTime(2026, 10, 9, 16));
     expect(bestActiveWindow(sessions: const [], activities: acts, now: now), (0, null));
   });
+
+  group('la progression du rang jour par jour', () {
+    final acts = [Activity(id: 'w', domainId: 'd', name: 'Travail'), Activity(id: 's', domainId: 'd', name: 'Sommeil')];
+    Session s(String a, DateTime from, int min) => Session(activityId: a, startAt: from, endAt: from.add(Duration(minutes: min)));
+
+    test('activeMinAt : les heures actives de la fenêtre qui finit à chaque instant demandé', () {
+      // 4 h de travail le 10, 3 h le 14 ; une nuit le 12 ne compte pas.
+      final sessions = [
+        s('w', DateTime(2026, 12, 10, 9), 240),
+        s('s', DateTime(2026, 12, 12, 0), 420),
+        s('w', DateTime(2026, 12, 14, 14), 180),
+      ];
+      final got = activeMinAt(
+        sessions: sessions,
+        activities: acts,
+        now: DateTime(2026, 12, 17, 11),
+        ends: [
+          DateTime(2026, 12, 10, 8), // avant tout
+          DateTime(2026, 12, 10, 11), // 2 h dans le premier chrono
+          DateTime(2026, 12, 13), // le premier chrono entier
+          DateTime(2026, 12, 15), // les deux
+          DateTime(2026, 12, 17, 20), // après maintenant : ramené à maintenant (11 h), le 10 de 9 h à 11 h est sorti
+        ],
+      );
+      expect(got, [0, 120, 240, 420, 120 + 180]);
+      expect(activeMinAt(sessions: sessions, activities: acts, now: DateTime(2026, 12, 16, 12), ends: const []), isEmpty);
+    });
+
+    test('activeMinAt donne les mêmes heures que la jauge au même instant', () {
+      final sessions = [s('w', DateTime(2026, 12, 9, 22), 300), s('w', DateTime(2026, 12, 13, 8), 95), s('w', DateTime(2026, 12, 16, 6), 40)];
+      final now = DateTime(2026, 12, 16, 12, 7);
+      for (final at in [DateTime(2026, 12, 14, 5), DateTime(2026, 12, 16, 5), now]) {
+        expect(activeMinAt(sessions: sessions, activities: acts, now: now, ends: [at]).single,
+            weekHours(sessions: sessions, activities: acts, now: at).activeMin);
+      }
+    });
+
+    test('rankWeek : sept jours vécus, du plus ancien à aujourd\'hui, chacun à la fin de sa journée', () {
+      // 8 h par jour du 10 au 15 décembre, de 9 h à 17 h ; rien le 16.
+      final sessions = [for (var d = 10; d <= 15; d++) s('w', DateTime(2026, 12, d, 9), 480)];
+      final week = rankWeek(sessions: sessions, activities: acts, now: DateTime(2026, 12, 16, 12), dayStartMin: 300);
+      expect(week.length, 7);
+      expect(week.first.day, DateTime(2026, 12, 10));
+      expect(week.last.day, DateTime(2026, 12, 16));
+      expect(week.where((d) => d.today).single, week.last);
+      // Un rang toutes les 4 h : deux rangs de plus par jour travaillé.
+      expect([for (final d in week) d.level], [2, 4, 6, 8, 10, 12, 12]);
+      expect(week[5].activeMin, 48 * 60);
+      expect([for (final d in week) rankDayShort(d)], ['jeu.', 'ven.', 'sam.', 'dim.', 'lun.', 'mar.', 'auj.']);
+    });
+
+    test('rankWeek : avant la bascule, on est encore dans la journée de la veille', () {
+      final week = rankWeek(sessions: const [], activities: acts, now: DateTime(2026, 12, 16, 2), dayStartMin: 300);
+      expect(week.last.day, DateTime(2026, 12, 15));
+      expect(week.last.today, isTrue);
+      expect(livedDayOf(DateTime(2026, 12, 16, 5), 300), DateTime(2026, 12, 16));
+      expect(livedDayEnd(DateTime(2026, 12, 15), 300), DateTime(2026, 12, 16, 5));
+    });
+
+    test('les phrases : l\'écart sur la semaine et le détail d\'un jour', () {
+      RankDay day(int d, int hoursActive, {bool today = false, bool frozen = false}) =>
+          RankDay(day: DateTime(2026, 12, d), activeMin: hoursActive * 60, today: today, frozen: frozen);
+      expect(rankWeekLine([day(10, 56), day(16, 65, today: true)]), '+2 rangs depuis jeudi');
+      expect(rankWeekLine([day(10, 65), day(16, 61, today: true)]), '−1 rang depuis jeudi');
+      expect(rankWeekLine([day(10, 65), day(16, 66, today: true)]), 'même rang que jeudi');
+      expect(rankWeekLine([day(16, 65, today: true)]), '');
+      expect(rankDayLine(day(15, 65), 16), 'mar. 15 déc. · Forgeron occasionnel · 65 h actives');
+      // Un rang jamais découvert garde son nom caché.
+      expect(rankDayLine(day(15, 65), 12), 'mar. 15 déc. · rang 16 · 65 h actives');
+      expect(rankDayLine(day(16, 2, today: true), null), 'Aujourd\'hui · Encéphalogramme plat · 2 h actives');
+      expect(rankDayLine(day(14, 40, frozen: true), 25), 'lun. 14 déc. · Bosseur honnête · 40 h actives · figé ❄');
+    });
+  });
 }

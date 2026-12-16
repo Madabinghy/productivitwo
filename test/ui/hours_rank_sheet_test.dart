@@ -87,4 +87,80 @@ void main() {
     expect(find.byKey(const ValueKey('hours-rank-tomorrow')), findsNothing);
     expect(t.takeException(), isNull);
   });
+
+  group('la semaine jour par jour', () {
+    final now = DateTime(2026, 12, 16, 12);
+    AppLogic worked({int? top}) {
+      // 8 h par jour du 10 au 15 décembre : deux rangs de plus chaque jour.
+      final logic = AppLogic(
+        AppState(
+          domains: [],
+          activities: [Activity(id: 'w', domainId: 'd', name: 'Travail')],
+          sessions: [for (var d = 10; d <= 15; d++) Session(activityId: 'w', startAt: DateTime(2026, 12, d, 9), endAt: DateTime(2026, 12, d, 17))],
+          habitProgress: [],
+        ),
+        () {},
+      );
+      logic.metaLoaded = true;
+      logic.hoursRankTop = top;
+      return logic;
+    }
+
+    const h48 = WeekHours(activeMin: 48 * 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+
+    Future<void> pumpStrip(WidgetTester t, AppLogic logic, {double width = 390}) async {
+      t.view.physicalSize = Size(width * 2, 1600);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: RankWeekStrip(logic: logic, h: h48, now: now)))));
+    }
+
+    testWidgets('sept jours, le rang de chacun, la montée et l\'écart sur la semaine', (t) async {
+      await pumpStrip(t, worked(top: 12));
+      expect(find.byKey(const ValueKey('rank-week')), findsOneWidget);
+      expect([for (var i = 0; i < 7; i++) text(t, 'rank-day-level-$i')], ['2', '4', '6', '8', '10', '12', '12']);
+      for (final d in ['jeu.', 'ven.', 'sam.', 'dim.', 'lun.', 'mar.', 'auj.']) {
+        expect(find.text(d), findsOneWidget);
+      }
+      expect(text(t, 'rank-week-line'), '+10 rangs depuis jeudi');
+      // ▲ quand le rang a monté depuis la veille ; rien le premier jour ni un jour sans changement.
+      expect(find.byKey(const ValueKey('rank-day-move-0')), findsNothing);
+      expect(text(t, 'rank-day-move-1'), '▲');
+      expect(find.byKey(const ValueKey('rank-day-move-6')), findsNothing);
+      // Par défaut, le détail d'aujourd'hui.
+      expect(text(t, 'rank-day-line'), 'Aujourd\'hui · Bosseur acharné · 48 h actives');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('toucher un jour donne son détail', (t) async {
+      await pumpStrip(t, worked(top: 12));
+      await t.tap(find.byKey(const ValueKey('rank-day-2')));
+      await t.pump();
+      expect(text(t, 'rank-day-line'), 'sam. 12 déc. · Touriste assidu · 24 h actives');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('un rang jamais découvert garde son nom caché', (t) async {
+      await pumpStrip(t, worked(top: 4));
+      expect(text(t, 'rank-day-line'), 'Aujourd\'hui · rang 12 · 48 h actives');
+    });
+
+    testWidgets('ne déborde pas sur un petit écran', (t) async {
+      await pumpStrip(t, worked(top: 12), width: 320);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('la bande est en tête de l\'échelle des rangs', (t) async {
+      t.view.physicalSize = const Size(900, 4200);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      final logic = worked(top: 12);
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) => TextButton(onPressed: () => showHoursRankSheet(c, logic, h48), child: const Text('ouvrir'))))));
+      await t.tap(find.text('ouvrir'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rank-week')), findsOneWidget);
+      expect(find.text('TOUS LES RANGS'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  });
 }

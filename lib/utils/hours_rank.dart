@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 /// Les rangs (maquette validée 2026-12-09 « Projets, travail et rangs ») : un rang toutes les 4 h actives sur les
@@ -95,4 +96,72 @@ RankMarks rankMarks(GaugeLayout g, int activeMin) {
   ];
   final nextAt = r.isMax ? null : math.min(g.end, g.activeEnd + kGaugeSweep * r.toNextMin / kWeekHoursMin);
   return RankMarks(notches, nextAt);
+}
+
+/// Le rang d'un jour de la semaine : celui de la FIN de sa journée vécue (maintenant, pour aujourd'hui).
+class RankDay {
+  /// Le jour vécu (minuit du jour calendaire qui le porte).
+  final DateTime day;
+  final int activeMin;
+  final bool today;
+  /// Rang figé ce jour-là (Le minimum).
+  final bool frozen;
+  const RankDay({required this.day, required this.activeMin, this.today = false, this.frozen = false});
+  int get level => rankLevelOf(activeMin);
+  RankDay copyWith({int? activeMin, bool? frozen}) =>
+      RankDay(day: day, activeMin: activeMin ?? this.activeMin, today: today, frozen: frozen ?? this.frozen);
+}
+
+/// Le jour vécu de [now] : la journée bascule à [dayStartMin] (5 h par défaut dans l'app), pas à minuit.
+DateTime livedDayOf(DateTime now, int dayStartMin) {
+  final t = now.subtract(Duration(minutes: dayStartMin));
+  return DateTime(t.year, t.month, t.day);
+}
+
+/// La fin de la journée vécue [day] : le début de la suivante.
+DateTime livedDayEnd(DateTime day, int dayStartMin) => DateTime(day.year, day.month, day.day + 1).add(Duration(minutes: dayStartMin));
+
+/// La progression du rang jour par jour (demande user 2026-12-16) : les [days] derniers jours vécus, du plus ancien
+/// à aujourd'hui. Chaque jour = les heures actives des 168 h qui finissent à la fin de ce jour.
+List<RankDay> rankWeek({
+  required List<Session> sessions,
+  required List<Activity> activities,
+  required DateTime now,
+  Set<String> leisureIds = const {},
+  int dayStartMin = 0,
+  int days = 7,
+}) {
+  final today = livedDayOf(now, dayStartMin);
+  final list = [for (var k = days - 1; k >= 0; k--) DateTime(today.year, today.month, today.day - k)];
+  final mins = activeMinAt(
+    sessions: sessions,
+    activities: activities,
+    now: now,
+    leisureIds: leisureIds,
+    ends: [for (final d in list) d == today ? now : livedDayEnd(d, dayStartMin)],
+  );
+  return [for (var i = 0; i < list.length; i++) RankDay(day: list[i], activeMin: mins[i], today: list[i] == today)];
+}
+
+const _weekdays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const _weekdaysShort = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+
+String rankDayShort(RankDay d) => d.today ? 'auj.' : _weekdaysShort[d.day.weekday - 1];
+
+/// « +2 rangs depuis mardi » · « −1 rang depuis mardi » · « même rang que mardi ».
+String rankWeekLine(List<RankDay> week) {
+  if (week.length < 2) return '';
+  final since = _weekdays[week.first.day.weekday - 1];
+  final delta = week.last.level - week.first.level;
+  if (delta == 0) return 'même rang que $since';
+  final n = delta.abs();
+  return '${delta > 0 ? '+' : '−'}$n rang${n > 1 ? 's' : ''} depuis $since';
+}
+
+/// « mar. 15 déc. · Forgeron occasionnel · 65 h 20 actives » — le nom seulement s'il est déjà découvert.
+String rankDayLine(RankDay d, int? top) {
+  const months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  final when = d.today ? 'Aujourd\'hui' : '${_weekdaysShort[d.day.weekday - 1]} ${d.day.day} ${months[d.day.month - 1]}';
+  final name = d.level > 0 && !rankUnlocked(d.level, top) ? 'rang ${d.level}' : rankName(d.level);
+  return '$when · $name · ${spanExact(d.activeMin)} actives${d.frozen ? ' · figé ❄' : ''}';
 }

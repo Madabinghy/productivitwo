@@ -332,6 +332,37 @@ WeekHours weekHours({
   );
 }
 
+/// Les heures actives de la fenêtre de 168 h qui finit à chacun des [ends] (un instant après [now] est ramené à
+/// [now]). Une seule passe sur les chronos : sert à la progression du rang jour par jour.
+List<int> activeMinAt({
+  required List<Session> sessions,
+  required List<Activity> activities,
+  required DateTime now,
+  required List<DateTime> ends,
+  Set<String> leisureIds = const {},
+}) {
+  if (ends.isEmpty) return const [];
+  DateTime trunc(DateTime t) => DateTime(t.year, t.month, t.day, t.hour, t.minute);
+  final nowMin = trunc(now);
+  final stops = [for (final e in ends) e.isAfter(nowMin) ? nowMin : trunc(e)];
+  var first = stops.first, last = stops.first;
+  for (final e in stops) {
+    if (e.isBefore(first)) first = e;
+    if (e.isAfter(last)) last = e;
+  }
+  final from = first.subtract(const Duration(minutes: kWeekHoursMin));
+  final n = last.difference(from).inMinutes;
+  final cells = List<HoursKind>.filled(n, HoursKind.free);
+  _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
+  final sum = List<int>.filled(n + 1, 0);
+  for (var i = 0; i < n; i++) {
+    sum[i + 1] = sum[i] + (cells[i] == HoursKind.active ? 1 : 0);
+  }
+  return [
+    for (final e in stops) sum[e.difference(from).inMinutes.clamp(kWeekHoursMin, n)] - sum[e.difference(from).inMinutes.clamp(kWeekHoursMin, n) - kWeekHoursMin],
+  ];
+}
+
 /// Le record : la meilleure fenêtre de 168 h jamais tenue (heures actives), cherchée sur [days] jours au plus.
 /// `(minutes actives, fin de la fenêtre)` ; `(0, null)` sans rien d'actif. Sert à la carte du sommet des rangs.
 (int, DateTime?) bestActiveWindow({

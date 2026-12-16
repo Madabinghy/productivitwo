@@ -1,6 +1,8 @@
 import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/utils/minimum.dart' show minimumOn;
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -60,6 +62,28 @@ HoursRankNow hoursRankNow(AppLogic logic, WeekHours h) {
     _frozenMin = weekHours(sessions: logic.state.sessions, activities: logic.state.activities, leisureIds: leisureActivityIds, now: at).activeMin;
   }
   return HoursRankNow(rank: rankOf(_frozenMin), real: real, frozen: true, top: logic.hoursRankTop);
+}
+
+/// La progression du rang de la semaine, telle que l'app l'a affichée : aujourd'hui = le rang du moment ([h]) ; un
+/// jour passé au minimum porte le rang FIGÉ de sa période (celui de son début).
+List<RankDay> rankWeekNow(AppLogic logic, WeekHours h, DateTime now) {
+  final sessions = logic.state.sessions, acts = logic.state.activities;
+  final week = rankWeek(sessions: sessions, activities: acts, now: now, leisureIds: leisureActivityIds, dayStartMin: logic.dayStartMin);
+  final shown = hoursRankNow(logic, h);
+  final frozenAt = <String, int>{};
+  return [
+    for (final d in week)
+      if (d.today)
+        d.copyWith(activeMin: shown.frozen ? shown.rank.activeMin : h.activeMin, frozen: shown.frozen)
+      else
+        () {
+          final p = minimumOn(logic.minimumPeriods, ymdOf(d.day));
+          final at = p == null ? null : _startOfLivedDay(p.from, logic.dayStartMin);
+          if (p == null || at == null) return d;
+          final min = frozenAt.putIfAbsent(p.from, () => activeMinAt(sessions: sessions, activities: acts, now: now, leisureIds: leisureActivityIds, ends: [at]).first);
+          return d.copyWith(activeMin: min, frozen: true);
+        }(),
+  ];
 }
 
 String? _frozenKey;
