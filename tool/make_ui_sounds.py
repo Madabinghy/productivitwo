@@ -25,7 +25,7 @@ def tone(freq, dur, decay, start=0.0, gain=1.0, harmonics=((1, 1.0),), attack=0.
     return out
 
 
-def glide(f0, f1, dur, decay, start=0.0, gain=1.0, attack=0.012):
+def glide(f0, f1, dur, decay, start=0.0, gain=1.0, attack=0.012, harmonics=((1, 1.0), (2, 0.12))):
     """Note qui glisse doucement d'une hauteur à l'autre pendant qu'elle s'éteint."""
     n0 = int(start * RATE)
     n = int(dur * RATE)
@@ -33,7 +33,7 @@ def glide(f0, f1, dur, decay, start=0.0, gain=1.0, attack=0.012):
     for i in range(n):
         t = i / RATE
         phase += 2 * math.pi * (f0 + (f1 - f0) * i / n) / RATE
-        out[n0 + i] = gain * min(1.0, t / attack) * math.exp(-t / decay) * (math.sin(phase) + 0.12 * math.sin(2 * phase))
+        out[n0 + i] = gain * min(1.0, t / attack) * math.exp(-t / decay) * sum(a * math.sin(h * phase) for h, a in harmonics)
     return out
 
 
@@ -93,17 +93,22 @@ write('ui_hit.wav', mix(
     tone(523.3, 0.34, 0.12, start=0.12, harmonics=ROUND, gain=0.6),
 ), 0.36)
 
-# Rang gagné : quatre notes qui montent vite (sol, do, mi, sol), la dernière tenue.
-write('ui_rank_up.wav', mix(
-    tone(392.0, 0.14, 0.06, harmonics=ROUND, attack=0.008, gain=0.7),
-    tone(523.3, 0.14, 0.06, start=0.09, harmonics=ROUND, attack=0.008, gain=0.8),
-    tone(659.3, 0.16, 0.07, start=0.18, harmonics=ROUND, attack=0.008, gain=0.9),
-    tone(784.0, 0.5, 0.17, start=0.27, harmonics=ROUND, attack=0.008),
-    tone(523.3, 0.5, 0.17, start=0.27, harmonics=ROUND, attack=0.008, gain=0.35),
-), 0.34)
+# Timbre de cuivre : plus d'harmoniques, pour la fanfare et le trombone des rangs.
+BRASS = ((1, 1.0), (2, 0.45), (3, 0.22), (4, 0.08))
 
-# Rang perdu : deux notes qui descendent (do puis la bémol), la seconde qui glisse vers le bas. Doux, pas punitif.
+# Sons de rang choisis le 2026-12-16 sur une page d'écoute (5 propositions de chaque) : « Fanfare » et « Trombone ».
+
+# Rang gagné : fanfare, ta-ta-taaa (do, do, puis sol tenu sur le do), timbre de cuivre.
+write('ui_rank_up.wav', mix(
+    tone(523.3, 0.1, 0.09, harmonics=BRASS, attack=0.01, gain=0.8),
+    tone(523.3, 0.1, 0.09, start=0.12, harmonics=BRASS, attack=0.01, gain=0.8),
+    tone(784.0, 0.55, 0.22, start=0.24, harmonics=BRASS, attack=0.012),
+    tone(523.3, 0.55, 0.22, start=0.24, harmonics=BRASS, attack=0.012, gain=0.4),
+), 0.3)
+
+# Rang perdu : trombone moqueur, wah, wah, waaah (si bémol, la, puis la bémol qui glisse vers le bas).
 write('ui_rank_down.wav', mix(
-    tone(523.3, 0.2, 0.09, harmonics=ROUND, attack=0.012, gain=0.8),
-    glide(415.3, 370.0, 0.42, 0.16, start=0.16),
+    tone(466.2, 0.16, 0.12, harmonics=BRASS, attack=0.02, gain=0.8),
+    tone(440.0, 0.16, 0.12, start=0.18, harmonics=BRASS, attack=0.02, gain=0.8),
+    glide(415.3, 360.0, 0.6, 0.26, start=0.36, attack=0.02, harmonics=BRASS),
 ), 0.28)
