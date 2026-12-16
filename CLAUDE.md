@@ -2971,6 +2971,13 @@ pour une note qu'on doit entendre.
 Fichiers `assets/audio/ui_check.wav` · `ui_plus.wav` · `ui_hit.wav` = sons de SYNTHÈSE fabriqués par `tool/make_ui_sounds.py` (aucun
 droit tiers ; retoucher le script puis le relancer pour changer un son). Tests : `test/ui_sounds_test.dart` (`UiSounds.debugOnPlay`).
 Nouveau son = une valeur de `UiSound` + son fichier + l'appel à l'endroit du geste ; ne pas sonoriser onglets, feuilles ni défilement.
+**Rang gagné, rang perdu** (2026-12-16, demande user : « des bruitages quand on gagne, quand on perd un niveau ») : deux sons de
+plus, `UiSound.rankUp` (`ui_rank_up.wav` : quatre notes qui montent vite, sol · do · mi · sol, la dernière tenue) et
+`UiSound.rankDown` (`ui_rank_down.wav` : do puis la bémol qui glisse vers le bas, doux, pas punitif ; `glide` du script). Joués par
+`_noteRank` (`today_view.dart`) au moment de l'annonce « Promu » / « Rétrogradé » (`rankChangeSound(from:, to:)`,
+`lib/ui_sounds.dart`), donc une fois par changement vu sur l'appareil ; le sommet découvert joue le son du rang gagné avant sa
+carte. Rien pendant Le minimum (rang figé), ni au premier passage. Paramètres › Sons de l'app : « Écouter : … · Rang gagné · Rang
+perdu » (`settings-ui-sound-rankUp` / `-rankDown`), sous-titre « Coche, +1, tir du Sniper, rang ».
 
 ## Sniper allégé (2026-12-13, maquette validée « Sniper, plus simple »)
 

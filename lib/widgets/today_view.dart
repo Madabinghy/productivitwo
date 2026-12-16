@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/widgets/season_widgets.dart' show SeasonBilanCard, showSeasonBilanSheet;
+import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/utils/parole.dart';
 import 'package:productivitwo_v1/widget_service.dart';
 import 'package:productivitwo_v1/widgets/objective_readings_card.dart' show noteReadingQuick;
@@ -1219,7 +1220,8 @@ class TodayViewState extends State<TodayView> {
   }
 
   /// Le rang de la jauge (2026-12-09) : retient le plus haut atteint (les noms au-dessus restent cachés) et annonce
-  /// « Promu » / « Rétrogradé » une fois par changement. Rien pendant Le minimum : le rang y est figé.
+  /// « Promu » / « Rétrogradé » une fois par changement, avec son petit son (2026-12-16). Rien pendant Le minimum : le
+  /// rang y est figé.
   void _noteRank(WeekHours h) {
     final logic = widget.logic;
     if (!logic.metaLoaded || !HoursRankStore.loaded || logic.minimumNow != null) return;
@@ -1231,6 +1233,7 @@ class TodayViewState extends State<TodayView> {
     if (seen == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      UiSounds.play(rankChangeSound(from: seen, to: level));
       if (discovered && level >= kRankMax) {
         showSummitCard(context, logic, h);
         return;
