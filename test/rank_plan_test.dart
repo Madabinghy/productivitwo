@@ -1,0 +1,192 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/rank_plan.dart';
+import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
+import 'package:productivitwo_v1/widgets/week_hours_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    // La vraie police : les largeurs du test sont celles du téléphone.
+    final inter = FontLoader('Inter');
+    for (final f in Directory('assets/fonts').listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'))) {
+      inter.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+    }
+    await inter.load();
+  });
+  // Lundi 21 décembre 2026, 18 h 56, journée vécue à 5 h.
+  final now = DateTime(2026, 12, 21, 18, 56);
+  // Les heures actives du lundi 14 au dimanche 20, puis aujourd'hui.
+  const past = [750, 98, 347, 830, 948, 474, 430];
+  const done = 563;
+  final acts = [Activity(id: 'a', domainId: 'd', name: 'Coder')];
+  final sessions = [
+    for (var i = 0; i < 7; i++) Session(id: 's$i', activityId: 'a', startAt: DateTime(2026, 12, 14 + i, 6), endAt: DateTime(2026, 12, 14 + i, 6, past[i])),
+    Session(id: 't', activityId: 'a', startAt: DateTime(2026, 12, 21, 6), endAt: DateTime(2026, 12, 21, 6, done)),
+  ];
+  final rule = _rule;
+
+  test('la règle du jour : chaque jour vécu, ce qu’il faut pour garder et gagner un rang', () {
+    final r = dayRule(sessions: sessions, activities: acts, now: now, level: 15, dayStartMin: 300);
+    expect(r.past, past);
+    expect(r.done, done);
+    expect(r.leftMin, 10 * 60 + 4);
+    expect(r.needFor(15), 473);
+    expect(r.kept, isTrue);
+    expect(r.leftFor(16), 150);
+    expect(r.tonight, 15);
+    expect(r.marks, [15, 16, 17]);
+    expect(dayRuleStatus(r).$1, 'Rang 15 gardé ce soir');
+    expect(dayRuleNext(r), 'encore 2 h 30 pour le rang 16');
+  });
+
+  test('un chrono après minuit compte pour la veille ; rien après maintenant', () {
+    final r = dayRule(
+      sessions: [Session(id: 'n', activityId: 'a', startAt: DateTime(2026, 12, 21, 1), endAt: DateTime(2026, 12, 21, 2)), Session(id: 'o', activityId: 'a', startAt: DateTime(2026, 12, 21, 18, 26))],
+      activities: acts,
+      now: now,
+      level: 0,
+      dayStartMin: 300,
+    );
+    expect(r.past.last, 60);
+    expect(r.done, 30);
+  });
+
+  test('à garder, puis trop tard', () {
+    DayRule at(int left) => DayRule(today: DateTime(2026, 12, 21), past: past, done: 400, leftMin: left, level: 15);
+    expect(dayRuleStatus(at(600)).$1, 'Encore 1 h 13 pour garder le rang 15');
+    expect(dayRuleStatus(at(30)).$1, 'Ce soir, rang 14 si tu t\'arrêtes là');
+    expect(dayRuleNext(at(30)), 'le rang 16 se jouera un autre jour');
+  });
+
+  test('dimanche visé : celui de la semaine s’il reste 4 jours, sinon le suivant', () {
+    expect(planSunday(DateTime(2026, 12, 21)), DateTime(2026, 12, 27));
+    expect(planSunday(DateTime(2026, 12, 24)), DateTime(2026, 12, 27));
+    expect(planSunday(DateTime(2026, 12, 25)), DateTime(2027, 1, 3));
+    expect(planSunday(DateTime(2026, 12, 27)), DateTime(2027, 1, 3));
+  });
+
+  test('la répartition égale arrive pile au rang visé, quel que soit le jour', () {
+    for (var d = 0; d < 7; d++) {
+      for (final goal in [12, 16, 20]) {
+        for (final did in [0, 563]) {
+          final r = DayRule(today: DateTime(2026, 12, 21 + d), past: past, done: did, leftMin: 600, level: 15);
+          final plan = rankPlan(r, goal);
+          expect(plan.last.day.weekday, DateTime.sunday);
+          if (evenEffort(r, goal) < kPlanDayMax) expect(plan.last.level, goal, reason: 'jour $d, rang $goal, fait $did');
+        }
+      }
+    }
+  });
+
+  test('un jour réglé à la main change les soirs suivants ; au-delà de 7 jours, on se compare au prévu', () {
+    final plan = rankPlan(rule, 17, edits: {'2026-12-25': 540});
+    expect(plan.map((d) => d.lastWeek), past);
+    expect(plan[4].min, 540);
+    expect(plan[4].delta, 540 - 948);
+    expect(plan.last.level, 16);
+    final fri = rankPlan(DayRule(today: DateTime(2026, 12, 25), past: past, done: 0, leftMin: 900, level: 15), 16);
+    expect(fri, hasLength(10));
+    expect(fri[7].lastWeekPlanned, isTrue);
+    expect(fri[7].lastWeek, fri[0].min);
+  });
+
+  test('objectif gardé : aller-retour, texte abîmé ignoré', () {
+    final g = RankGoal.decode(const RankGoal(sunday: '2026-12-27', goal: 17, edits: {'2026-12-25': 540}).encode())!;
+    expect((g.sunday, g.goal, g.edits['2026-12-25']), ('2026-12-27', 17, 540));
+    expect(RankGoal.decode('{oups'), isNull);
+  });
+
+  test('heures posées au programme : sans pause, repas ni détente, le parallèle compté une fois', () {
+    ScheduleBlock b(String id, String at, int min, {String cat = 'project', String title = 'Travail', String status = 'pending', String? time}) =>
+        ScheduleBlock(id: id, startTime: at, durationMin: min, title: title, category: cat, status: status, timeBlock: time);
+    final s = DailySchedule(date: '2026-12-22', generatedBy: 'claude', generatedAt: now, blocks: [
+      b('1', '09:00', 120),
+      b('2', '10:00', 90),
+      b('3', '12:00', 60, title: 'Déjeuner'),
+      b('4', '14:00', 15, cat: 'break'),
+      b('5', '15:00', 60, status: 'done'),
+      b('6', '20:00', 60, time: 'leisure'),
+    ]);
+    expect(postedActiveMin(s, const {}), 150);
+  });
+
+  testWidgets('la carte puis la stratégie, sur un petit écran', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(780, 2100);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final logic = AppLogic(AppState(domains: [], activities: acts, sessions: sessions, habitProgress: []), () {})
+      ..metaLoaded = true
+      ..dayStartMin = 300
+      ..hoursRankTop = 18;
+    final h = weekHours(sessions: sessions, activities: acts, now: now);
+    final shot = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(
+      key: shot,
+      child: MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark, useMaterial3: true, fontFamily: 'Inter'),
+        home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: Align(alignment: Alignment.topCenter, child: WeekHoursHero(logic: logic, hours: h, now: now)))),
+      ),
+    ));
+    await t.pump();
+    Future<void> save(String name) async {
+      final dir = Platform.environment['SHOT_DIR'];
+      if (dir == null) return;
+      await t.runAsync(() async {
+        final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+
+    String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
+    expect(text('rank-tile-status'), 'Rang 15 gardé ce soir');
+    expect(text('rank-tile-next'), 'encore 2 h 30 pour le rang 16');
+    expect(text('day-rule-mark-15'), '✓ 15');
+    expect(text('day-rule-need-16'), '11 h 53');
+    expect(text('day-rule-tomorrow'), 'Demain · mardi dernier : 1 h 38 · facile de monter');
+    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(215));
+    await save('hero');
+
+    await t.tap(find.byKey(const ValueKey('day-rule')));
+    await t.pumpAndSettle();
+    expect(text('rank-plan-sunday'), 'RANG VISÉ LE DIM. 27');
+    expect(text('rank-plan-end'), 'Dimanche soir : rang 16 · Forgeron occasionnel');
+    await t.tap(find.byKey(const ValueKey('rank-goal-17')));
+    await t.pump();
+    expect(text('rank-plan-avg'), '9 h 43 actives par jour d\'ici dimanche');
+    await t.tap(find.byKey(const ValueKey('rank-plan-day-4')));
+    await t.pump();
+    expect(text('rank-plan-last'), 'vendredi dernier : 15 h 48');
+    await save('plan');
+    await t.tap(find.byKey(const ValueKey('rank-plan-minus')));
+    await t.pump();
+    expect(text('rank-plan-picked'), 'Vendredi · 9 h 30');
+    expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 16'));
+    await t.tap(find.byKey(const ValueKey('rank-plan-reset')));
+    await t.pump();
+    expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 17'));
+    expect(t.takeException(), isNull);
+    // Rouverte : le rang visé est gardé.
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('rank-tile')));
+    await t.pumpAndSettle();
+    expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 17'));
+    await t.tap(find.byKey(const ValueKey('rank-plan-all')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rank-row-25')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+}
+
+final _rule = DayRule(today: DateTime(2026, 12, 21), past: const [750, 98, 347, 830, 948, 474, 430], done: 563, leftMin: 604, level: 15);

@@ -3,6 +3,7 @@ import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/minimum.dart' show minimumOn;
+import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -88,3 +89,15 @@ List<RankDay> rankWeekNow(AppLogic logic, WeekHours h, DateTime now) {
 
 String? _frozenKey;
 int _frozenMin = 0;
+
+final _rules = Expando<DayRule>();
+
+/// La règle du jour de l'app ; la même jauge [h] garde la même règle (elle est recalculée avec elle, chaque minute).
+DayRule dayRuleNow(AppLogic logic, WeekHours h, {DateTime? now}) => _rules[h] ??= dayRule(
+      sessions: logic.state.sessions,
+      activities: logic.state.activities,
+      now: now ?? DateTime.now(),
+      level: rankLevelOf(h.activeMin),
+      leisureIds: leisureActivityIds,
+      dayStartMin: logic.dayStartMin,
+    );

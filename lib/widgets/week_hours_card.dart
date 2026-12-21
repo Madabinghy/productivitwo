@@ -10,6 +10,7 @@ import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, kBText, kBText2, kBText3;
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
+import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
 /// Redessiné le 2026-11-18 (maquette « Couleurs de la jauge », choix user) : palette plus vive, temps libre en tirets,
@@ -544,62 +545,47 @@ class WeekHoursCard extends StatelessWidget {
 class WeekHoursHero extends StatelessWidget {
   final AppLogic logic;
   final WeekHours hours;
-  const WeekHoursHero({super.key, required this.logic, required this.hours});
 
-  static const _label = TextStyle(fontSize: 12, color: kBText2, height: 1.25);
+  /// Le programme des jours à venir, pour la stratégie (heures déjà posées en repère).
+  final PlanSchedules? schedules;
 
-  Widget _line(String label, String value, Color color, String key) => Row(children: [
-        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _label)),
-        const SizedBox(width: 6),
-        // La valeur n'est jamais coupée : réduite si elle est longue, le libellé lui laisse la place.
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 112),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Text(value,
-                key: ValueKey(key),
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color, height: 1.25, fontFeatures: const [FontFeature.tabularFigures()])),
-          ),
-        ),
-      ]);
+  /// Tests : l'heure à la place de l'horloge.
+  final DateTime? now;
+  const WeekHoursHero({super.key, required this.logic, required this.hours, this.schedules, this.now});
 
   @override
   Widget build(BuildContext context) {
     final h = hours;
     final tomorrow = hoursShowsTomorrow(h);
-    final now = hoursRankNow(logic, h);
-    final r = now.rank;
-    final keep = rankKeepNeedMin(h);
-    final next = r.isMax ? 'au sommet' : 'encore ${spanExact(r.toNextMin)} pour le rang ${r.level + 1}';
-    final hold = now.frozen ? 'figé pendant Le minimum' : (keep > 0 ? '${spanExact(keep)} pour le garder' : null);
-    final rankLabel = 'Rang ${r.level} sur $kRankMax, ${r.name} · $next${hold == null ? ' · rang gardé demain' : ' · $hold'} · touche pour voir tous les rangs';
-    final gaugeLabel = 'Tes 7 derniers jours · ${spanLabel(h.activeMin)} actives · rang ${r.level}, ${r.name}${now.frozen ? ' (figé)' : ''} · maintenant : ${hoursMomentLabel(h.nowKind, h.nowName, now: true)}'
+    final rn = hoursRankNow(logic, h);
+    final r = rn.rank;
+    final rule = rn.frozen ? null : dayRuleNow(logic, h, now: now);
+    final (status, statusColor) = rule == null ? ('figé pendant Le minimum', kBText3) : dayRuleStatus(rule);
+    final next = rule == null ? null : dayRuleNext(rule);
+    final gaugeLabel = 'Tes 7 derniers jours · ${spanLabel(h.activeMin)} actives · rang ${r.level}, ${r.name}${rn.frozen ? ' (figé)' : ''} · maintenant : ${hoursMomentLabel(h.nowKind, h.nowName, now: true)}'
         '${tomorrow ? ' · demain si rien : ${hoursTomorrowLabel(h)} · demain à fond : ${hoursFullLabel(h)}' : ''}'
         ' · il y a 7 jours : ${hoursMomentLabel(h.pastKind, h.pastName)}';
+    void openPlan() => showRankPlanSheet(context, logic, h, schedules: schedules, now: now);
     return Material(
       key: const Key('hours-hero'),
       color: kBSurface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: kBLine)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 150),
-        child: IntrinsicHeight(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: Semantics(
                 button: true,
-                label: rankLabel,
+                label: 'Rang ${r.level} sur $kRankMax, ${r.name} · $status${next == null ? '' : ' · $next'} · touche pour ta stratégie de la semaine',
                 child: InkWell(
                   key: const ValueKey('rank-tile'),
-                  onTap: () => showHoursRankSheet(context, logic, h),
+                  onTap: openPlan,
                   child: ExcludeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text('7 JOURS · RANG ${r.level} SUR $kRankMax${now.frozen ? ' ❄' : ''}',
+                        Text('7 JOURS · RANG ${r.level} SUR $kRankMax${rn.frozen ? ' ❄' : ''}',
                             key: const ValueKey('rank-tile-level'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -611,29 +597,10 @@ class WeekHoursHero extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           child: Text(r.name, key: const ValueKey('rank-tile-name'), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kBText, height: 1.18)),
                         ),
-                        const SizedBox(height: 6),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: LinearProgressIndicator(value: r.progress, minHeight: 6, color: kRankGold, backgroundColor: kBText.withValues(alpha: .1)),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(next, key: const ValueKey('rank-tile-next'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kBText3, height: 1.25)),
-                        if (hold != null)
-                          Text(hold,
-                              key: const ValueKey('rank-tile-keep'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: now.frozen ? kBText3 : kHoursLoss, height: 1.25)),
-                        const SizedBox(height: 6),
-                        // Demain, comme les lignes de la feuille : seulement quand l'aiguille parle de demain
-                        // (sans chrono, ou chrono actif) ; sinon ce qui tourne là.
-                        if (tomorrow) ...[
-                          _line('Demain si rien', h.leavingMin > 0 ? '${spanLabel(h.tomorrowActiveMin)} · −${spanLabel(h.leavingMin)}' : 'rien ne sort',
-                              h.leavingMin > 0 ? kHoursLoss : kHoursActive, 'hours-hero-tomorrow'),
-                          const SizedBox(height: 2),
-                          _line('Demain à fond', spanLabel(h.fullTomorrowActiveMin), kHoursActive, 'hours-hero-full'),
-                        ] else
-                          _line('Maintenant', hoursMomentLabel(h.nowKind, null, now: true), hoursKindColor(h.nowKind), 'hours-hero-now'),
+                        const SizedBox(height: 7),
+                        Text(status, key: const ValueKey('rank-tile-status'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: statusColor, height: 1.25)),
+                        if (next != null)
+                          Text(next, key: const ValueKey('rank-tile-next'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kBText2, height: 1.25)),
                       ]),
                     ),
                   ),
@@ -650,7 +617,7 @@ class WeekHoursHero extends StatelessWidget {
                   onTap: () => showWeekHoursSheet(context, logic),
                   child: ExcludeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 10, 8, 10),
+                      padding: const EdgeInsets.fromLTRB(2, 8, 8, 2),
                       child: Center(
                         child: SizedBox(
                           width: 124,
@@ -697,7 +664,24 @@ class WeekHoursHero extends StatelessWidget {
             ),
           ]),
         ),
-      ),
+        if (rule != null)
+          InkWell(
+            key: const ValueKey('day-rule'),
+            onTap: openPlan,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: Column(children: [
+                DayRuleBar(rule: rule),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Expanded(child: DayRuleTomorrow(rule: rule)),
+                  const SizedBox(width: 8),
+                  const Text('Ma semaine ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kHoursActive)),
+                ]),
+              ]),
+            ),
+          ),
+      ]),
     );
   }
 }
