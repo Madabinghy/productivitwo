@@ -1410,7 +1410,7 @@ class TodayViewState extends State<TodayView> {
         modeTile: _showTomorrow || !_on(AppModule.modes) ? null : _modeTile(cs),
         // La jauge des 7 jours et le rang, en une carte en tête (2026-12-12) : le rang ouvre l'échelle de tous
         // les rangs, la jauge la feuille des 7 jours.
-        hero: hours == null ? null : WeekHoursHero(logic: widget.logic, hours: hours),
+        hero: hours == null ? null : WeekHoursHero(logic: widget.logic, hours: hours, schedules: widget.sync?.fetchDailySchedulesRange),
         onObjectives: widget.sync == null ? null : _openObjectivesFiche,
         // La tuile Badges ouvre l'album (ce qui se joue ce soir y est en tête, 2026-11-01).
         onBadges: bc == null ? null : () => showBadgeGallerySheet(context, logic: widget.logic, sync: bc.sync, center: bc),

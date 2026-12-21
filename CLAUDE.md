@@ -2958,6 +2958,30 @@ Hauteur : 12 + 40 + 10 + 150 + 8 + 316 = 536 px de contenu, pour ≈ 650 px visi
 d'appelant. Pas de test de la page entière (elle écoute Firestore) : tuiles, carte et tuile Sniper sont testées
 (`test/dashboard_tiles_test.dart`, `test/sniper_scope_test.dart`).
 
+## Garder ou gagner un rang (2026-12-21, maquette validée « Monter de rang »)
+
+Demande user : voir, pas lire, l'effort qu'il reste pour garder ou gagner un rang, et une stratégie sur la semaine. Principe : **chaque
+journée vécue remplace le même jour de la semaine passée** — faire plus = monter, faire moins = descendre. À l'écran on dit « mardi
+dernier : 1 h 38 » et « la semaine passée », jamais « ce qui sort ». REMPLACE, dans la carte des 7 jours d'Aujourd'hui (`WeekHoursHero`),
+la barre dorée et les lignes « pour le garder » · « Demain si rien » · « Demain à fond » · « Maintenant » (la feuille des 7 jours les
+garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
+- **Règle du jour** (`DayRule` / `dayRule`, `dayRuleNow` de `hours_rank_now.dart` : gardée avec sa jauge ; `activeMinBetween`,
+  `week_hours.dart`) : `past` = les 7 jours vécus d'avant, `done` = aujourd'hui ; `needFor(rang)` = seuil du rang − les 6 derniers jours =
+  ce que la JOURNÉE doit totaliser pour finir à ce rang à la bascule. Barre pleine largeur sous la jauge (`DayRuleBar`, `day-rule`) :
+  heures actives du jour, un trait par rang (`marks` : le sien, le suivant, celui d'après sous 17 h), les heures dessous. Texte
+  (`rank-tile-status`, `rank-tile-next`) : « Rang 15 gardé ce soir » · « Encore 1 h 13 pour garder le rang 15 » · « Ce soir, rang 14 si tu
+  t'arrêtes là » (plus assez de temps avant la bascule) ; « encore 2 h 30 pour le rang 16 » ou « le rang 16 se jouera un autre jour ». Pied :
+  « Demain · mardi dernier : 1 h 38 · facile de monter » (`weightOf` : ≤ 65 % de la moyenne du rang) / « dur à tenir » (≥ 130 %).
+  Pendant Le minimum : pas de règle, « figé ». La carte fait environ 210 px.
+- **Stratégie** (`showRankPlanSheet`, `widgets/rank_plan_sheet.dart`, tap sur la carte hors jauge) : rang visé un DIMANCHE (`planSunday` : celui de la
+  semaine s'il reste 4 jours avec aujourd'hui, sinon le suivant), quatre rangs au choix, effort À PARTS ÉGALES (`evenEffort`, ce qui
+  est fait aujourd'hui compris, 17 h au plus) ; une colonne par jour (barre = effort, pointillé = la semaine passée, vert = tu montes, ambre
+  = tu descends, chiffre doré = rang du soir), tap = le jour réglable par 30 min (− / +), avec les heures déjà posées au programme en repère
+  (`postedActiveMin` : hors pauses, besoins de base, détente). « Répartir à parts égales » efface les réglages. Rang visé et jours réglés
+  gardés sur l'appareil (`RankGoalStore`, SharedPreferences `rank_goal`) jusqu'à ce dimanche. « Tous les rangs › » = l'échelle, qui n'est plus
+  le tap direct de la carte. Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
+  `SHOT_DIR=<dossier>` y dépose deux captures).
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

@@ -363,6 +363,28 @@ List<int> activeMinAt({
   ];
 }
 
+/// Les heures actives entre chaque paire d'instants consécutifs de [cuts] (croissants) ; rien après [now].
+List<int> activeMinBetween({
+  required List<Session> sessions,
+  required List<Activity> activities,
+  required DateTime now,
+  required List<DateTime> cuts,
+  Set<String> leisureIds = const {},
+}) {
+  if (cuts.length < 2) return const [];
+  final from = cuts.first;
+  final n = cuts.last.difference(from).inMinutes;
+  final cells = List<HoursKind>.filled(n, HoursKind.free);
+  _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
+  final out = List<int>.filled(cuts.length - 1, 0);
+  for (var k = 0; k < out.length; k++) {
+    for (var i = cuts[k].difference(from).inMinutes; i < cuts[k + 1].difference(from).inMinutes; i++) {
+      if (cells[i] == HoursKind.active) out[k]++;
+    }
+  }
+  return out;
+}
+
 /// Le record : la meilleure fenêtre de 168 h jamais tenue (heures actives), cherchée sur [days] jours au plus.
 /// `(minutes actives, fin de la fenêtre)` ; `(0, null)` sans rien d'actif. Sert à la carte du sommet des rangs.
 (int, DateTime?) bestActiveWindow({

@@ -1,0 +1,199 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/hours_rank.dart';
+import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
+import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock;
+import 'package:productivitwo_v1/utils/week_hours.dart';
+
+/// Garder ou gagner un rang (maquette validée 2026-12-21 « Monter de rang »). Une journée vécue remplace le même jour
+/// de la semaine passée : au-dessus, le total des 7 jours monte ; en dessous, il descend.
+
+DateTime _day(DateTime d, int plus) => DateTime(d.year, d.month, d.day + plus);
+
+/// La règle du jour : ce que la journée doit faire pour finir à un rang.
+class DayRule {
+  final DateTime today;
+
+  /// Les heures actives des 7 jours vécus d'avant, le plus ancien (même jour, semaine passée) d'abord.
+  final List<int> past;
+
+  /// Déjà fait aujourd'hui, et ce qu'il reste de minutes avant la bascule de la journée.
+  final int done, leftMin;
+
+  /// Le rang affiché en ce moment.
+  final int level;
+  const DayRule({required this.today, required this.past, required this.done, required this.leftMin, required this.level});
+
+  int get baseMin => past.skip(1).fold(0, (a, b) => a + b);
+
+  /// Le total que la journée doit atteindre pour finir au rang [l] (0 = il tient tout seul).
+  int needFor(int l) => math.max(0, rankFloorMin(l) - baseMin);
+  int leftFor(int l) => math.max(0, needFor(l) - done);
+
+  /// Le rang de ce soir si on s'arrête là.
+  int get tonight => rankLevelOf(baseMin + done);
+  bool get kept => leftFor(level) == 0;
+  bool reachable(int l) => leftFor(l) <= leftMin;
+
+  /// Les rangs marqués sur la règle : le sien (s'il demande quelque chose), le suivant, et celui d'après s'il tient
+  /// dans une très grosse journée.
+  List<int> get marks => [
+        if (needFor(level) > 0) level,
+        if (level < kRankMax) level + 1,
+        if (level + 2 <= kRankMax && needFor(level + 2) <= kPlanDayMax) level + 2,
+      ];
+
+  /// Le bout de la règle, en minutes.
+  int get spanMin => [60, done, for (final l in marks) needFor(l)].reduce(math.max) * 109 ~/ 100;
+}
+
+DayRule dayRule({
+  required List<Session> sessions,
+  required List<Activity> activities,
+  required DateTime now,
+  required int level,
+  Set<String> leisureIds = const {},
+  int dayStartMin = 0,
+}) {
+  final today = livedDayOf(now, dayStartMin);
+  final days = [for (var k = 7; k >= 0; k--) _day(today, -k)];
+  final v = activeMinBetween(
+    sessions: sessions,
+    activities: activities,
+    now: now,
+    leisureIds: leisureIds,
+    cuts: [for (final d in days) d.add(Duration(minutes: dayStartMin)), livedDayEnd(today, dayStartMin)],
+  );
+  return DayRule(
+    today: today,
+    past: v.sublist(0, 7),
+    done: v.last,
+    leftMin: math.max(0, livedDayEnd(today, dayStartMin).difference(now).inMinutes),
+    level: level,
+  );
+}
+
+/// La plus grosse journée qu'on propose.
+const kPlanDayMax = 17 * 60;
+
+/// Le dimanche visé : celui de cette semaine tant qu'il reste au moins 4 jours, sinon le suivant.
+DateTime planSunday(DateTime today) {
+  final left = DateTime.sunday - today.weekday;
+  return _day(today, left >= 3 ? left : left + 7);
+}
+
+class PlanDay {
+  final DateTime day;
+  final int min;
+
+  /// Ce que le même jour, une semaine plus tôt, a fait (ou est prévu faire) : la barre à dépasser.
+  final int lastWeek;
+  final bool lastWeekPlanned;
+
+  /// Les 7 jours, au soir de ce jour.
+  final int total;
+  const PlanDay({required this.day, required this.min, required this.lastWeek, required this.lastWeekPlanned, required this.total});
+  int get delta => min - lastWeek;
+  int get level => rankLevelOf(total);
+}
+
+String planYmd(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+/// L'effort de chaque jour, réparti à parts égales pour finir le dimanche visé au rang [goal]. Même effort tous les
+/// jours restants ; une journée déjà au-dessus allège les autres. Plafonné à [kPlanDayMax].
+int evenEffort(DayRule r, int goal) {
+  final n = (planSunday(r.today).difference(r.today).inHours + 12) ~/ 24 + 1; // jours, aujourd'hui compris
+  // Les jours déjà passés qui comptent encore ce dimanche-là.
+  final fixed = n >= 7 ? 0 : r.past.sublist(n).fold(0, (a, b) => a + b);
+  final need = rankFloorMin(goal) - fixed;
+  int up(int m, int k) => math.max(0, (m + k - 1) ~/ k);
+  final window = math.min(n, 7);
+  var e = up(need, window);
+  if (n <= 7 && e < r.done) e = window == 1 ? r.done : up(need - r.done, window - 1);
+  return math.min(e, kPlanDayMax);
+}
+
+List<PlanDay> rankPlan(DayRule r, int goal, {Map<String, int> edits = const {}}) {
+  final sunday = planSunday(r.today);
+  final e = evenEffort(r, goal);
+  final all = [...r.past];
+  final out = <PlanDay>[];
+  for (var i = 0;; i++) {
+    final d = _day(r.today, i);
+    if (d.isAfter(sunday)) break;
+    var m = edits[planYmd(d)] ?? e;
+    if (i == 0) m = math.max(m, r.done);
+    all.add(m);
+    out.add(PlanDay(
+      day: d,
+      min: m,
+      lastWeek: all[all.length - 8],
+      lastWeekPlanned: i >= 7,
+      total: all.sublist(all.length - 7).fold(0, (a, b) => a + b),
+    ));
+  }
+  return out;
+}
+
+const _names = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+String planDayName(DateTime d) => _names[d.weekday - 1];
+
+/// « mardi dernier : 1 h 38 » (ou « prévu mardi : 9 h 43 » quand ce jour-là n'est pas encore passé).
+String lastWeekLabel(DateTime day, int min, {bool planned = false}) =>
+    planned ? 'prévu ${planDayName(day)} d\'avant : ${spanExact(min)}' : '${planDayName(day)} dernier : ${spanExact(min)}';
+
+/// Demain en un mot : facile de monter quand il y a peu à remplacer, dur à tenir quand il y a beaucoup.
+enum DayWeight { easy, normal, hard }
+
+DayWeight weightOf(int lastWeekMin, int level) {
+  final avg = rankFloorMin(math.max(1, level)) / 7;
+  if (lastWeekMin <= avg * .65) return DayWeight.easy;
+  return lastWeekMin >= avg * 1.3 ? DayWeight.hard : DayWeight.normal;
+}
+
+/// Le temps actif déjà posé au programme d'un jour : blocs à faire, hors pauses, besoins de base et détente ; deux
+/// blocs en parallèle ne comptent qu'une fois.
+int postedActiveMin(DailySchedule s, Map<String, Activity> byId) {
+  final spans = <(int, int)>[];
+  for (final b in s.blocks) {
+    if (b.status != 'pending' || b.category == 'break' || b.durationMin <= 0) continue;
+    if (b.isLeisureBlock || isLeisureId(b.activityId) || isBasicNeedBlock(b, byId)) continue;
+    final p = b.startTime.split(':');
+    final at = (int.tryParse(p.first) ?? 0) * 60 + (p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
+    spans.add((at, at + b.durationMin));
+  }
+  spans.sort((a, b) => a.$1.compareTo(b.$1));
+  var sum = 0, end = -1;
+  for (final (a, b) in spans) {
+    final from = math.max(a, end);
+    if (b > from) sum += b - from;
+    end = math.max(end, b);
+  }
+  return sum;
+}
+
+/// La stratégie gardée sur l'appareil : le rang visé, pour quel dimanche, et les jours réglés à la main.
+class RankGoal {
+  final String sunday;
+  final int goal;
+  final Map<String, int> edits;
+  const RankGoal({required this.sunday, required this.goal, this.edits = const {}});
+
+  String encode() => jsonEncode({'sunday': sunday, 'goal': goal, 'edits': edits});
+
+  static RankGoal? decode(String? raw) {
+    if (raw == null) return null;
+    try {
+      final m = jsonDecode(raw) as Map;
+      return RankGoal(
+        sunday: m['sunday'] as String,
+        goal: (m['goal'] as num).toInt().clamp(1, kRankMax),
+        edits: {for (final e in (m['edits'] as Map? ?? {}).entries) '${e.key}': (e.value as num).toInt().clamp(0, kPlanDayMax)},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}

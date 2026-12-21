@@ -199,7 +199,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('carte de la jauge en tête : le rang à gauche (tap = tous les rangs), la jauge à droite (tap = les 7 jours)', (t) async {
+  testWidgets('carte de la jauge en tête : le rang à gauche (tap = la stratégie), la jauge à droite (tap = les 7 jours)', (t) async {
     t.view.physicalSize = const Size(800, 3200);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -217,15 +217,15 @@ void main() {
     await t.pump();
     final hero = t.getRect(find.byKey(const Key('hours-hero')));
     expect(hero.width, closeTo(344, .5));
-    expect(hero.height, closeTo(150, 1));
+    expect(hero.height, lessThanOrEqualTo(215));
     expect(hero.bottom, lessThan(box(t, 'PROGRAMME').top));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(text('rank-tile-level'), '7 JOURS · RANG 18 SUR 25');
     expect(text('rank-tile-name'), 'Forgeron irrécupérable');
-    expect(text('rank-tile-next'), 'encore 3 h 49 pour le rang 19');
-    expect(text('rank-tile-keep'), '41 min pour le garder');
-    expect(text('hours-hero-tomorrow'), '71 h · −52 min');
-    expect(text('hours-hero-full'), '95 h');
+    // Aucun chrono dans ce test : la journée ne peut plus garder le rang.
+    expect(text('rank-tile-status'), 'Ce soir, rang 0 si tu t\'arrêtes là');
+    expect(text('rank-tile-next'), 'le rang 19 se jouera un autre jour');
+    expect(find.byKey(const ValueKey('day-rule')), findsOneWidget);
     // La jauge à droite du rang, ses heures actives et ce qui tournait il y a 7 jours.
     final gauge = find.byKey(const Key('hours-tile'));
     expect(t.getRect(gauge).left, greaterThan(t.getRect(find.byKey(const ValueKey('rank-tile-name'))).right));
@@ -238,8 +238,7 @@ void main() {
         findsOneWidget);
     await t.tap(find.byKey(const ValueKey('rank-tile')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('rank-row-25')), findsOneWidget);
-    expect(find.byKey(const ValueKey('rank-row-18')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-plan-end')), findsOneWidget);
     await t.tapAt(const Offset(10, 10));
     await t.pumpAndSettle();
     await t.tap(gauge);
@@ -248,21 +247,18 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('carte de la jauge : rang qui tient tout seul = pas de ligne « pour le garder » ; pendant une détente, ce qui tourne', (t) async {
+  testWidgets('carte de la jauge : rien il y a 7 jours, détente en cours, texte agrandi : rien ne déborde', (t) async {
     final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
     logic.metaLoaded = true;
     const calm = WeekHours(activeMin: 62 * 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
     await t.pumpWidget(host(WeekHoursHero(logic: logic, hours: calm)));
     await t.pump();
-    expect(find.byKey(const ValueKey('rank-tile-keep')), findsNothing);
-    expect(t.widget<Text>(find.byKey(const ValueKey('hours-hero-tomorrow'))).data, 'rien ne sort');
     expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('rien')), findsOneWidget);
     const chill = WeekHours(
         activeMin: 62 * 60, basicMin: 0, sleepMin: 0, leisureMin: 300, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: [], nowKind: HoursKind.leisure, nowName: 'Jeux vidéo');
     await t.pumpWidget(host(WeekHoursHero(logic: logic, hours: chill)));
     await t.pump();
-    expect(find.byKey(const ValueKey('hours-hero-tomorrow')), findsNothing);
-    expect(t.widget<Text>(find.byKey(const ValueKey('hours-hero-now'))).data, 'Détente');
+    expect(find.byTooltip(RegExp('maintenant : Détente')), findsOneWidget);
     // Texte agrandi : la carte grandit, rien ne déborde.
     await t.pumpWidget(MediaQuery(data: const MediaQueryData(textScaler: TextScaler.linear(1.4)), child: host(WeekHoursHero(logic: logic, hours: calm))));
     await t.pump();
