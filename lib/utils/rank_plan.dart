@@ -137,6 +137,12 @@ List<PlanDay> rankPlan(DayRule r, int goal, {Map<String, int> edits = const {}})
   return out;
 }
 
+/// Ce qui est posé au programme face à ce qu'il reste à faire d'ici le dimanche visé : `(posé, à faire)`.
+(int, int) postedOverPlan(DayRule r, List<PlanDay> plan, Map<String, int> posted) => (
+      plan.fold(0, (a, d) => a + (posted[planYmd(d.day)] ?? 0)),
+      plan.fold(0, (a, d) => a + d.min) - r.done,
+    );
+
 const _names = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 String planDayName(DateTime d) => _names[d.weekday - 1];
 
@@ -154,8 +160,8 @@ DayWeight weightOf(int lastWeekMin, int level) {
 }
 
 /// Le temps actif déjà posé au programme d'un jour : blocs à faire, hors pauses, besoins de base et détente ; deux
-/// blocs en parallèle ne comptent qu'une fois.
-int postedActiveMin(DailySchedule s, Map<String, Activity> byId) {
+/// blocs en parallèle ne comptent qu'une fois. [fromMin] = seulement ce qui reste après cette minute du jour.
+int postedActiveMin(DailySchedule s, Map<String, Activity> byId, {int fromMin = 0}) {
   final spans = <(int, int)>[];
   for (final b in s.blocks) {
     if (b.status != 'pending' || b.category == 'break' || b.durationMin <= 0) continue;
@@ -165,7 +171,7 @@ int postedActiveMin(DailySchedule s, Map<String, Activity> byId) {
     spans.add((at, at + b.durationMin));
   }
   spans.sort((a, b) => a.$1.compareTo(b.$1));
-  var sum = 0, end = -1;
+  var sum = 0, end = fromMin;
   for (final (a, b) in spans) {
     final from = math.max(a, end);
     if (b > from) sum += b - from;

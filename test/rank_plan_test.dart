@@ -118,6 +118,9 @@ void main() {
       b('6', '20:00', 60, time: 'leisure'),
     ]);
     expect(postedActiveMin(s, const {}), 150);
+    // Le même jour, à 10 h 30 : seulement ce qui reste à venir.
+    expect(postedActiveMin(s, const {}, fromMin: 630), 60);
+    expect(postedActiveMin(s, const {}, fromMin: 24 * 60 + 30), 0);
   });
 
   testWidgets('la carte puis la stratégie, sur un petit écran', (t) async {
@@ -131,11 +134,22 @@ void main() {
       ..hoursRankTop = 18;
     final h = weekHours(sessions: sessions, activities: acts, now: now);
     final shot = GlobalKey();
+    DailySchedule day(int d, List<(String, int)> blocks) => DailySchedule(date: '2026-12-$d', generatedBy: 'claude', generatedAt: now, blocks: [
+          for (final (at, min) in blocks) ScheduleBlock(id: '$d$at', startTime: at, durationMin: min, title: 'Travail', category: 'project', status: 'pending'),
+        ]);
+    // Lundi : un bloc manqué ce matin (ne compte plus) et 1 h ce soir ; vendredi, rien de posé.
+    final programme = [
+      day(21, [('09:00', 120), ('20:00', 60)]),
+      day(22, [('08:00', 420)]),
+      day(23, [('08:00', 240)]),
+      day(24, [('07:00', 720)]),
+      day(26, [('10:00', 90)]),
+    ];
     await t.pumpWidget(RepaintBoundary(
       key: shot,
       child: MaterialApp(
         theme: ThemeData(brightness: Brightness.dark, useMaterial3: true, fontFamily: 'Inter'),
-        home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: Align(alignment: Alignment.topCenter, child: WeekHoursHero(logic: logic, hours: h, now: now)))),
+        home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: Align(alignment: Alignment.topCenter, child: WeekHoursHero(logic: logic, hours: h, now: now, schedules: (from, to) async => programme)))),
       ),
     ));
     await t.pump();
@@ -167,6 +181,9 @@ void main() {
     await t.tap(find.byKey(const ValueKey('rank-plan-day-4')));
     await t.pump();
     expect(text('rank-plan-last'), 'vendredi dernier : 15 h 48');
+    expect(text('rank-plan-ratio'), 'au programme : 25 h 30 sur 58 h 38 à faire');
+    expect(find.byKey(const ValueKey('rank-plan-t-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-plan-t-4')), findsNothing);
     await save('plan');
     await t.tap(find.byKey(const ValueKey('rank-plan-minus')));
     await t.pump();

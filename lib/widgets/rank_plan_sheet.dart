@@ -196,7 +196,11 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
     try {
       final list = await f(planYmd(_rule.today), _sunday);
       final byId = {for (final a in widget.logic.state.activities) a.id: a};
-      if (mounted) setState(() => _posted = {for (final s in list) s.date: postedActiveMin(s, byId)});
+      // Aujourd'hui : seulement ce qui reste à venir, le fait est déjà compté par les chronos.
+      final now = widget.now ?? DateTime.now();
+      final today = planYmd(_rule.today);
+      final nowMin = now.difference(_rule.today).inMinutes;
+      if (mounted) setState(() => _posted = {for (final s in list) s.date: postedActiveMin(s, byId, fromMin: s.date == today ? nowMin : 0)});
     } catch (_) {}
   }
 
@@ -240,7 +244,17 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
     final end = plan.last;
     final last7 = plan.length > 7 ? plan.sublist(plan.length - 7) : plan;
     final avg = last7.fold(0, (a, d) => a + d.min) ~/ last7.length;
-    final maxV = plan.fold(8 * 60, (m, d) => math.max(m, math.max(d.min, d.lastWeek)));
+    // Le haut du T : ce qui est posé au programme (aujourd'hui, par-dessus ce qui est déjà fait).
+    int postedTop(int i) {
+      final m = _posted[planYmd(plan[i].day)] ?? 0;
+      return m == 0 ? 0 : m + (i == 0 ? _rule.done : 0);
+    }
+
+    final (postedSum, toDo) = postedOverPlan(_rule, plan, _posted);
+    var maxV = plan.fold(8 * 60, (m, d) => math.max(m, math.max(d.min, d.lastWeek)));
+    for (var i = 0; i < plan.length; i++) {
+      maxV = math.max(maxV, postedTop(i));
+    }
     final p = _picked.clamp(0, plan.length - 1);
     final sel = plan[p];
     final posted = _posted[planYmd(sel.day)] ?? 0;
@@ -254,7 +268,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
       return Expanded(
         child: Semantics(
           button: true,
-          label: '${planDayName(d.day)}, ${spanExact(d.min)} prévues, ${lastWeekLabel(d.day, d.lastWeek, planned: d.lastWeekPlanned)}, rang ${d.level} le soir',
+          label: '${planDayName(d.day)}, ${spanExact(d.min)} prévues, ${lastWeekLabel(d.day, d.lastWeek, planned: d.lastWeekPlanned)}, rang ${d.level} le soir${postedTop(i) > 0 ? ', ${spanExact(_posted[planYmd(d.day)]!)} au programme' : ''}',
           child: InkWell(
             key: ValueKey('rank-plan-day-$i'),
             borderRadius: BorderRadius.circular(10),
@@ -278,6 +292,15 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
                       ),
                       // Aujourd'hui : ce qui est déjà fait, en plein.
                       if (i == 0) Positioned(left: 5, right: 5, bottom: 0, height: hh(math.min(_rule.done, d.min)), child: ColoredBox(color: col)),
+                      if (postedTop(i) > 0)
+                        Positioned(
+                          key: ValueKey('rank-plan-t-$i'),
+                          left: 0,
+                          right: 0,
+                          bottom: i == 0 ? hh(_rule.done) : 0,
+                          height: math.max(5, hh(postedTop(i)) - (i == 0 ? hh(_rule.done) : 0)),
+                          child: const CustomPaint(painter: _PostedT()),
+                        ),
                       Positioned(left: 1, right: 1, bottom: hh(d.lastWeek), height: 2, child: CustomPaint(painter: _Dashes(cs.onSurface))),
                     ]),
                   ),
@@ -346,6 +369,17 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
         key(box(kHoursLoss), 'tu descends'),
         key(SizedBox(width: 16, height: 2, child: CustomPaint(painter: _Dashes(cs.onSurface))), 'la semaine passée'),
       ]),
+      if (postedSum > 0) ...[
+        const SizedBox(height: 8),
+        Row(children: [
+          const SizedBox(width: 14, height: 13, child: CustomPaint(painter: _PostedT())),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('au programme : ${spanExact(postedSum)} sur ${spanExact(toDo)} à faire',
+                key: const ValueKey('rank-plan-ratio'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _postedBlue)),
+          ),
+        ]),
+      ],
       const SizedBox(height: 14),
       Container(
         padding: const EdgeInsets.all(10),
@@ -379,6 +413,30 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
       links,
     ]);
   }
+}
+
+const _postedBlue = Color(0xFF8FD0FF);
+
+/// Le T du temps déjà posé au programme : son trait monte avec les blocs, sa barre dit où on en est de l'effort visé.
+/// Bordé de sombre pour rester lisible sur le vert et l'ambre.
+class _PostedT extends CustomPainter {
+  const _PostedT();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2, half = math.min(9.0, size.width / 2 - 1);
+    for (final (w, c) in [(5.5, const Color(0xFF07100D)), (3.0, _postedBlue)]) {
+      final paint = Paint()
+        ..color = c
+        ..strokeWidth = w
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(x, 2), Offset(x, size.height), paint..strokeCap = StrokeCap.butt);
+      canvas.drawLine(Offset(x - half + 2, 2), Offset(x + half - 2, 2), paint..strokeCap = StrokeCap.round);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PostedT o) => false;
 }
 
 class _Dashes extends CustomPainter {
