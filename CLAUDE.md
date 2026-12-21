@@ -2977,7 +2977,10 @@ garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
   semaine s'il reste 4 jours avec aujourd'hui, sinon le suivant), quatre rangs au choix, effort À PARTS ÉGALES (`evenEffort`, ce qui
   est fait aujourd'hui compris, 17 h au plus) ; une colonne par jour (barre = effort, pointillé = la semaine passée, vert = tu montes, ambre
   = tu descends, chiffre doré = rang du soir), tap = le jour réglable par 30 min (− / +), avec les heures déjà posées au programme en repère
-  (`postedActiveMin` : hors pauses, besoins de base, détente). « Répartir à parts égales » efface les réglages. Rang visé et jours réglés
+  (`postedActiveMin` : hors pauses, besoins de base, détente). **T bleu** (2026-12-21,
+  demande user) : le temps déjà posé au programme se voit sur chaque jour, un T dont le trait monte avec les blocs (`_PostedT`,
+  `rank-plan-t-<i>` ; aujourd'hui il part de ce qui est fait et ne compte que ce qui reste à venir), rien de posé = pas de T ; sous la
+  légende « au programme : 25 h 30 sur 58 h 38 à faire » (`postedOverPlan`, `rank-plan-ratio`). « Répartir à parts égales » efface les réglages. Rang visé et jours réglés
   gardés sur l'appareil (`RankGoalStore`, SharedPreferences `rank_goal`) jusqu'à ce dimanche. « Tous les rangs › » = l'échelle, qui n'est plus
   le tap direct de la carte. Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
   `SHOT_DIR=<dossier>` y dépose deux captures).
