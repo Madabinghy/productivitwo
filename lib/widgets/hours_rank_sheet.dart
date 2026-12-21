@@ -8,6 +8,7 @@ import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/info_dot.dart';
+import 'package:productivitwo_v1/widgets/rank_history.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kRankGold;
 
 /// Les rangs de la jauge des 7 jours (maquette validée 2026-12-09) : le bloc du rang dans la feuille de la jauge,
@@ -167,6 +168,7 @@ class _RankLadder extends StatelessWidget {
       Text('$known ${known > 1 ? 'rangs découverts' : 'rang découvert'} sur $kRankMax', key: const ValueKey('rank-known'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kRankGold)),
       const SizedBox(height: 14),
       RankWeekStrip(logic: logic, h: h),
+      RankHistory(logic: logic, h: h),
       const SizedBox(height: 18),
       const FicheTitle('TOUS LES RANGS'),
       const SizedBox(height: 4),
