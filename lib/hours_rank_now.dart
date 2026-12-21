@@ -3,6 +3,7 @@ import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/minimum.dart' show minimumOn;
+import 'package:productivitwo_v1/utils/rank_history.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
@@ -67,9 +68,9 @@ HoursRankNow hoursRankNow(AppLogic logic, WeekHours h) {
 
 /// La progression du rang de la semaine, telle que l'app l'a affichée : aujourd'hui = le rang du moment ([h]) ; un
 /// jour passé au minimum porte le rang FIGÉ de sa période (celui de son début).
-List<RankDay> rankWeekNow(AppLogic logic, WeekHours h, DateTime now) {
+List<RankDay> rankWeekNow(AppLogic logic, WeekHours h, DateTime now, {int days = 7}) {
   final sessions = logic.state.sessions, acts = logic.state.activities;
-  final week = rankWeek(sessions: sessions, activities: acts, now: now, leisureIds: leisureActivityIds, dayStartMin: logic.dayStartMin);
+  final week = rankWeek(sessions: sessions, activities: acts, now: now, leisureIds: leisureActivityIds, dayStartMin: logic.dayStartMin, days: days);
   final shown = hoursRankNow(logic, h);
   final frozenAt = <String, int>{};
   return [
@@ -101,3 +102,19 @@ DayRule dayRuleNow(AppLogic logic, WeekHours h, {DateTime? now}) => _rules[h] ??
       leisureIds: leisureActivityIds,
       dayStartMin: logic.dayStartMin,
     );
+
+/// Les mois de l'historique des rangs, tels que l'app les a affichés, et les heures actives de chaque jour.
+(List<RankMonth>, Map<DateTime, int>) rankHistoryNow(AppLogic logic, WeekHours h, DateTime now) {
+  final start = historyStart(sessions: logic.state.sessions, now: now, dayStartMin: logic.dayStartMin);
+  if (start == null) return (const [], const {});
+  final today = livedDayOf(now, logic.dayStartMin);
+  final days = rankWeekNow(logic, h, now, days: (today.difference(start).inHours + 12) ~/ 24 + 1);
+  final active = activeMinBetween(
+    sessions: logic.state.sessions,
+    activities: logic.state.activities,
+    now: now,
+    leisureIds: leisureActivityIds,
+    cuts: [for (final d in days) d.day.add(Duration(minutes: logic.dayStartMin)), livedDayEnd(today, logic.dayStartMin)],
+  );
+  return (rankMonths(days), {for (var i = 0; i < days.length; i++) days[i].day: active[i]});
+}

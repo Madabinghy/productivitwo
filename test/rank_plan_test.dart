@@ -184,7 +184,7 @@ void main() {
     expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 17'));
     await t.tap(find.byKey(const ValueKey('rank-plan-all')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('rank-row-25')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-history')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

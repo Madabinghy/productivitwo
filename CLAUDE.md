@@ -2982,6 +2982,15 @@ garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
   le tap direct de la carte. Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
   `SHOT_DIR=<dossier>` y dépose deux captures).
 
+**Historique des rangs** (2026-12-21, maquette validée, demande user : voir sa progression sur les mois) : dans « Tous les rangs », sous TA
+SEMAINE (`RankHistory`, `widgets/rank_history.dart`, `rank-history`). En tête le PLANCHER, le vrai standard : « Ton plancher monte : 8,
+puis 11, puis 14 » (`floorTrend` : le plus bas des trois derniers mois comparables ; mois entamé en route écarté, mois en cours dès 10 jours) ;
+calendrier du mois ‹ › (rang de chaque fin de journée, plus doré quand il est haut, bleu quand figé ; tap = nom, heures actives du jour) ;
+une ligne par mois (plus bas en vert, moyenne en trait blanc, plus haut ; tap = l'ouvre). Rien de stocké : `rankHistoryNow`
+(`hours_rank_now.dart`) = `rankWeekNow(days:)` depuis `historyStart` (première semaine à ≥ 16 h tracées par jour, avant les chronos ont
+trop de trous ; à défaut 7 jours après le premier chrono ; 400 jours au plus). Logique pure `utils/rank_history.dart`. Rien d'autre à
+ajouter en statistiques (choix assumé), et pas dans Aujourd'hui. Tests : `test/rank_history_test.dart`.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
