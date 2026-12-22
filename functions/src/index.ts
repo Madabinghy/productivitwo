@@ -16,6 +16,7 @@ import { generateWeeklyReport, mondayOf } from "./weekly_report";
 import { buildDomainDossier } from "./domain_facts";
 import { routineTimeContext } from "./routine_context";
 import { importGcalDay } from "./gcal";
+import { aiConsentGiven } from "./ai_consent";
 import { v4 as uuidv4 } from "uuid";
 import { db, FieldValue, effectivePro } from "./db";
 import { MCP_PROMPTS, getPromptMessages, executeGetDocumentTemplate, defineDomainSystemPrompt } from "./prompts";
@@ -1426,6 +1427,8 @@ export const weeklyReportCron = onSchedule(
         // Ne regénère pas un rapport déjà présent (idempotent sur la semaine).
         const existing = await db.doc(`users/${ref.id}/weekly_reports/${weekStart}`).get();
         if (existing.exists) continue;
+        // Rapport rédigé par l'IA sans geste de la personne : seulement si elle a dit oui.
+        if (!aiConsentGiven((await db.doc(`users/${ref.id}/data/meta`).get()).data())) continue;
         await generateWeeklyReport(ref.id, apiKey, weekStart);
       } catch (e) {
         console.error(`weeklyReportCron uid=${ref.id}:`, e);
@@ -4906,3 +4909,6 @@ export { gcalApi, gcalOauthCallback, gcalOnScheduleWrite } from "./gcal";
 
 // ── Brique coaching v1 (mini-CRM + consentement + dashboard) — coaching.ts ───
 export { coachApi, coachConsent, coacheeApi, coachAlertsCron } from "./coaching";
+
+// ── Suppression du compte demandée depuis l'app — account_deletion.ts ────────
+export { deleteAccount } from "./account_deletion";

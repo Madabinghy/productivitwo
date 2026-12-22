@@ -988,6 +988,36 @@ async function coacheeFiche(
   return { id: doc.id, data: doc.data() };
 }
 
+/** Périme les liens et codes d'invitation déjà envoyés pour cette fiche. */
+async function dropInvites(coachingId: string): Promise<void> {
+  const toks = await db.collection("coaching_consents")
+    .where("coachingId", "==", coachingId).get();
+  await Promise.all(toks.docs.map((t) => t.ref.delete()));
+}
+
+/** Compte supprimé : coupe TOUS les liens coach de la personne (par uid et par
+ *  email). La fiche reste au coach, sans plus aucun accès à des données. */
+export async function revokeAllCoacheeLinks(uid: string, email: string): Promise<void> {
+  const coaching = db.collection("coaching");
+  const found = await Promise.all([
+    coaching.where("coacheeUid", "==", uid).get(),
+    ...(email ? [coaching.where("email", "==", email).get()] : []),
+  ]);
+  const docs = new Map(found.flatMap((s) => s.docs).map((d) => [d.id, d]));
+  for (const doc of docs.values()) {
+    const data = doc.data() as Json;
+    await doc.ref.set({
+      coacheeUid: FieldValue.delete(),
+      consent: "revoked",
+      consentAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    if (data.consent === "granted") {
+      await logConsentEvent(doc.id, "revoked", sharingOf(data));
+    }
+    await dropInvites(doc.id);
+  }
+}
+
 export const coacheeApi = onRequest(
   { cors: true, invoker: "public" },
   async (req, res) => {
@@ -1130,9 +1160,7 @@ export const coacheeApi = onRequest(
         }, { merge: true });
         await logConsentEvent(fiche.id, "revoked", sharingOf(fiche.data));
         // Les anciens liens d'invitation ne doivent pas pouvoir rouvrir l'accès.
-        const toks = await db.collection("coaching_consents")
-          .where("coachingId", "==", fiche.id).get();
-        await Promise.all(toks.docs.map((t) => t.ref.delete()));
+        await dropInvites(fiche.id);
         res.status(200).json({ ok: true });
         return;
       }

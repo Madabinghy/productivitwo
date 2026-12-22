@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
 import 'dart:convert';
@@ -107,6 +108,12 @@ class _PlanDayScreenState extends State<PlanDayScreen> {
   /// Proposition ORION à la demande : heure de lever → appel Haiku (cache
   /// 6 h) → brouillon refusable bloc par bloc. L'ancien chargement auto.
   Future<void> _generate({bool force = false}) async {
+    if (!await AiConsent.ensure(context, _sync)) {
+      await _filterAgainstExisting();
+      _postProcess();
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     if (mounted) {
       setState(() {
         _loading = true;
@@ -307,6 +314,8 @@ class _PlanDayScreenState extends State<PlanDayScreen> {
 
   /// ⟳ explicite : régénère la proposition (1 appel), remplace le brouillon.
   Future<void> _regenerate() async {
+    if (!await AiConsent.ensure(context, _sync)) return;
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _draft.clear();

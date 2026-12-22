@@ -82,8 +82,6 @@
       "Bash(python3 -c ' *)",
       "Bash(pbcopy)",
       "Bash(flutter doctor *)",
-      "Bash('/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool' -list -v -keystore ~/Documents/Productivitwo/productivitwo-release.jks -alias productivitwo -storepass lavieestbelle2026)",
-      "Bash('/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool' -list -v -keystore ~/Documents/Productivitwo/productivitwo-release.jks -storepass lavieestbelle2026)",
       "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); [print\\(c.get\\('package_name','?'\\), '|', c.get\\('certificate_hash','no sha'\\)\\) for c in d.get\\('client',[]\\) for c in [c]]\")",
       "Bash(python3 *)",
       "Bash(chmod +x /Users/emericedmond/workspace/flutter/apps/Productivitwo/productivitwo_v1_starter/ios/ci_scripts/ci_post_clone.sh)",

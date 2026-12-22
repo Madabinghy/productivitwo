@@ -6,6 +6,7 @@ exports.isNativeEvent = isNativeEvent;
 exports.isCopyOfBlock = isCopyOfBlock;
 exports.importGcalDay = importGcalDay;
 exports.syncDayToGcal = syncDayToGcal;
+exports.disconnectGcal = disconnectGcal;
 const schedule_dedupe_1 = require("./schedule_dedupe");
 const gcal_events_1 = require("./gcal_events");
 const https_1 = require("firebase-functions/v2/https");
@@ -479,8 +480,23 @@ async function syncDayToGcal(uid, date) {
     return { ok: true, created, updated, deleted };
 }
 // ── API app : status / authUrl / setAutoSync / syncDay / disconnect ──────────
+/** Révoque l'accès chez Google (au mieux) puis efface la connexion : c'est la
+ *  suppression du doc qui fait foi. */
+async function disconnectGcal(uid) {
+    var _a;
+    const snap = await tokensRef(uid).get();
+    const refresh = (_a = snap.data()) === null || _a === void 0 ? void 0 : _a.refreshToken;
+    if (refresh) {
+        await fetch("https://oauth2.googleapis.com/revoke", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ token: refresh }).toString(),
+        }).catch(() => null);
+    }
+    await tokensRef(uid).delete();
+}
 exports.gcalApi = (0, https_1.onRequest)({ cors: true, invoker: "public", secrets: GCAL_SECRETS }, async (req, res) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     if (req.method === "OPTIONS") {
         res.status(204).send("");
         return;
@@ -579,7 +595,7 @@ exports.gcalApi = (0, https_1.onRequest)({ cors: true, invoker: "public", secret
                                 }).catch(() => null);
                             }
                         }
-                        catch ( /* best-effort */_k) { /* best-effort */ }
+                        catch ( /* best-effort */_j) { /* best-effort */ }
                     }
                 }
             }
@@ -669,17 +685,7 @@ exports.gcalApi = (0, https_1.onRequest)({ cors: true, invoker: "public", secret
             return;
         }
         if (action === "disconnect") {
-            const snap = await tokensRef(uid).get();
-            const refresh = (_j = snap.data()) === null || _j === void 0 ? void 0 : _j.refreshToken;
-            if (refresh) {
-                // Révocation best-effort — la suppression du doc fait foi.
-                await fetch("https://oauth2.googleapis.com/revoke", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                    body: new URLSearchParams({ token: refresh }).toString(),
-                }).catch(() => null);
-            }
-            await tokensRef(uid).delete();
+            await disconnectGcal(uid);
             res.status(200).json({ ok: true });
             return;
         }

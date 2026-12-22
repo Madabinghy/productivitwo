@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
 import 'dart:convert';
@@ -239,6 +240,8 @@ class _OrionScreenState extends State<OrionScreen>
       return;
     }
 
+    if (!await AiConsent.ensure(context, widget.sync)) return;
+    if (!mounted) return;
     setState(() {
       _activating = true;
       _error = null;

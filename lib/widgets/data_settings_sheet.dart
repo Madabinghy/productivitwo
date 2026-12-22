@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/widgets/delete_account.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:io';
 
@@ -6,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
-import 'package:productivitwo_v1/pro_manager.dart';
 import 'package:productivitwo_v1/storage.dart';
 import 'package:productivitwo_v1/utils/backup.dart';
 import 'package:productivitwo_v1/utils/backup_saver.dart';
@@ -606,21 +606,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
       ),
     );
     if (confirm != true || !mounted) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: Center(child: CircularProgressIndicator()),
-      ),
-    );
-    // Même flux que Paramètres → Supprimer mon compte.
-    try {
-      await widget.sync.deleteAccount();
-    } catch (_) {}
-    await widget.store.wipe();
-    await ProManager.deactivate();
-    exit(0);
+    await deleteAccountAndExit(context, widget.sync, widget.store);
   }
 
   // ── Build ───────────────────────────────────────────────────────────────────

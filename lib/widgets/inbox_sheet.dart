@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
 import 'dart:convert';
@@ -121,6 +122,8 @@ class _InboxSheetState extends State<_InboxSheet> {
   /// propositions « À valider », notes vagues laissées. Résultat annoncé.
   Future<void> _sweepNow() async {
     if (_sweeping) return;
+    if (!await AiConsent.ensure(context, widget.sync)) return;
+    if (!mounted) return;
     setState(() => _sweeping = true);
     String msg;
     try {

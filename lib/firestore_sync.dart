@@ -31,6 +31,13 @@ import 'package:productivitwo_v1/utils/project_patch.dart';
 import 'package:productivitwo_v1/utils/project_merge.dart';
 import 'package:productivitwo_v1/utils/week_capacity.dart';
 
+enum DeleteAccountFailure { activeCoach, network }
+
+class DeleteAccountException implements Exception {
+  final DeleteAccountFailure failure;
+  const DeleteAccountException(this.failure);
+}
+
 /// Synchronisation Firestore.
 /// Structure : users/{uid}/<collection>/{id}
 class FirestoreSync {
@@ -779,49 +786,63 @@ class FirestoreSync {
 
   // ── Suppression de compte ───────────────────────────────────────────────────
 
-  Future<void> deleteAccount() async {
-    // 1) Supprime toutes les données Firestore — toujours, même pour les anonymes
-    if (uid != null) {
-      for (final col in [
-        'domains', 'activities', 'sessions', 'habitProgress',
-        'habitHits', 'mood_marks', 'chain_runs', 'redemptions', 'dayPlan', 'goals', 'blocks', 'badges',
-        'projects', 'strategic_objectives', 'documents', 'api_tokens',
-        'captures', 'assistant_messages',
-      ]) {
-        try {
-          final docs = await _col(col).get();
-          if (docs.docs.isEmpty) continue;
-          final batch = _db.batch();
-          for (final d in docs.docs) batch.delete(d.reference);
-          await batch.commit();
-        } catch (_) {}
-      }
-      try { await _col('orion_subscription').doc('main').delete(); } catch (_) {}
-      try { await _meta().delete(); } catch (_) {}
-      // Espace Coach : révocation best-effort du lien coach (fiche
-      // server-only — coacheeApi journalise et coupe l'accès du coach).
+  static const _deleteAccountUrl =
+      'https://us-central1-productivitwo-app.cloudfunctions.net/deleteAccount';
+
+  /// Supprime le compte et toutes ses données côté serveur
+  /// (`functions/src/account_deletion.ts`). Faux = la personne a renoncé (feuille
+  /// Apple refermée) ; lève [DeleteAccountException] si rien n'est garanti.
+  Future<bool> deleteAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) return true;
+
+    // Un compte Apple doit aussi être délié chez Apple (règle 5.1.1(v)) : il
+    // faut un code tout frais, donc une confirmation Apple.
+    String? appleCode;
+    if (!kIsWeb && Platform.isIOS && user.providerData.any((p) => p.providerId == 'apple.com')) {
       try {
-        final idToken = await _auth.currentUser?.getIdToken();
-        if (idToken != null) {
-          await http.post(
-            Uri.parse('https://coacheeapi-dzos75b65q-uc.a.run.app'),
-            headers: {
-              'Authorization': 'Bearer $idToken',
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode({'action': 'revoke'}),
-          ).timeout(const Duration(seconds: 10));
-        }
+        appleCode = (await SignInWithApple.getAppleIDCredential(scopes: const [])).authorizationCode;
+      } on SignInWithAppleAuthorizationException catch (e) {
+        if (e.code == AuthorizationErrorCode.canceled) return false;
       } catch (_) {}
     }
-    // 2) Supprime le compte Firebase Auth — séparé pour ne pas bloquer si ça échoue
+
+    // Aucune écriture ne doit recréer un document pendant l'effacement.
+    await _db.disableNetwork();
     try {
-      await _auth.currentUser?.delete();
-    } catch (_) {
-      // requires-recent-login ou autre erreur Auth : on continue quand même
-      // (les données Firestore sont déjà supprimées)
+      final idToken = await user.getIdToken(true);
+      if (appleCode != null) {
+        try {
+          await _auth.revokeTokenWithAuthorizationCode(appleCode);
+        } catch (_) {}
+      }
+      final resp = await http.post(
+        Uri.parse(_deleteAccountUrl),
+        headers: {'Authorization': 'Bearer $idToken', 'Content-Type': 'application/json'},
+      ).timeout(const Duration(minutes: 5));
+      if (resp.statusCode == 409) throw const DeleteAccountException(DeleteAccountFailure.activeCoach);
+      if (resp.statusCode != 200) throw const DeleteAccountException(DeleteAccountFailure.network);
+    } catch (e) {
+      await _db.enableNetwork();
+      throw e is DeleteAccountException ? e : const DeleteAccountException(DeleteAccountFailure.network);
     }
+
+    await forgetAccount();
+    try {
+      await _auth.signOut();
+      await _db.terminate();
+      await _db.clearPersistence();
+    } catch (_) {}
+    return true;
   }
+
+  Future<Object?> fetchAiConsent() async {
+    if (uid == null) return null;
+    return ((await _meta().get()).data() as Map<String, dynamic>?)?['aiConsent'];
+  }
+
+  Future<void> setAiConsent(bool granted) =>
+      setMetaFields({'aiConsent': {'granted': granted, 'at': DateTime.now().toIso8601String()}});
 
   /// Union clé par clé (ymd → ids), sans doublon, ordre local d'abord ;
   /// les jours de plus de 14 j sont oubliés (l'état n'a de sens que le jour

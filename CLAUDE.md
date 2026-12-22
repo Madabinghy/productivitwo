@@ -3313,6 +3313,20 @@ Exception : `structure_project` → Opus (feature vitrine payante, volume faible
 
 ---
 
+## Publication sur les stores (2026-12-22)
+
+- **Supprimer mon compte** (Paramètres et Mes données) = `deleteAccountAndExit` (`lib/widgets/delete_account.dart`) → `FirestoreSync.deleteAccount`
+  → Cloud Function `deleteAccount` (`functions/src/account_deletion.ts`) : liens coach coupés, Google Agenda révoqué, collections racine, tout
+  `users/{uid}`, puis le compte de connexion EN DERNIER. Échec = rien d'effacé sur l'appareil, message clair. Un coach actif ne se supprime
+  pas lui-même (409). Toute nouvelle collection racine qui porte un uid s'ajoute à `deleteRootDocs`.
+- **Accord IA** (règle Apple 5.1.2(i)) : `AiConsent.ensure(context, sync, auto:)` (`lib/ai_consent.dart`) AVANT tout envoi à une fonction qui appelle
+  une IA ; `auto: true` quand l'écran part tout seul (un refus n'est pas redemandé). Réponse dans `data/meta.aiConsent`, retirable dans
+  Paramètres « Assistant IA » ; côté serveur `aiConsentGiven` (`functions/src/ai_consent.ts`) pour tout envoi sans geste (rapport du dimanche).
+- **Politique de confidentialité** : trois copies à changer ENSEMBLE, `docs/privacy.html`, `web/privacy.html`,
+  `lib/widgets/privacy_policy_screen.dart`. Nouveau prestataire ou nouvelle donnée = la mettre à jour (et les fiches des stores).
+- **Android** : `MainActivity` vit dans `com.madabinghy.productivitwo` (l'app ne se lançait pas avec l'ancien paquet) ; connexion Apple masquée ;
+  `android-build.yml` compile l'APK sur les PR qui touchent `android/` ou le pubspec. Jamais de secret de signature dans le dépôt.
+
 ## Version iOS (pubspec = source de vérité)
 
 `pubspec.yaml` `version: X.Y.Z+N` alimente `Runner` (`FLUTTER_BUILD_NAME/NUMBER`). L'extension

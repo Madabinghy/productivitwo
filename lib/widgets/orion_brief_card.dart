@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:productivitwo_v1/ai_consent.dart';
+import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -243,6 +245,12 @@ class _OrionBriefCardState extends State<OrionBriefCard>
       _focus = focus;
       _focusCtrl.text = focus;
 
+      if (!mounted) return;
+      if (!await AiConsent.ensure(context, FirestoreSync(), auto: true)) {
+        if (mounted) setState(() { _loading = false; _error = 'Active « Assistant IA » dans Paramètres pour recevoir le mot d\'ORION.'; });
+        return;
+      }
+
       // Get brief
       final bRes = await http.post(
         Uri.parse(_kApi),
@@ -292,6 +300,7 @@ class _OrionBriefCardState extends State<OrionBriefCard>
   Future<void> _saveFocus() async {
     final newFocus = _focusCtrl.text.trim();
     if (newFocus.isEmpty) return;
+    if (!await AiConsent.ensure(context, FirestoreSync())) return;
     final idToken = await _getIdToken();
     if (idToken == null) return;
     setState(() => _generating = true);

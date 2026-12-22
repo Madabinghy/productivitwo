@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
@@ -1494,6 +1495,8 @@ class _OrionProjectPageState extends State<_OrionProjectPage> {
   Future<void> _createProject() async {
     final desc = _ctrl.text.trim();
     if (desc.isEmpty) return;
+    if (!await AiConsent.ensure(context, widget.sync)) return;
+    if (!mounted) return;
 
     setState(() { _loading = true; _error = null; });
 
