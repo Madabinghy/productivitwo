@@ -1,11 +1,12 @@
-name: PR Build (web)
+name: PR Build (web + serveur)
 
-# Filet de validation des PR : compile le Flutter web (SANS déployer) dès que le
-# code Dart change. Échoue sur une vraie erreur de compilation, pas sur un warning.
-# Sert notamment à valider les refactors mécaniques (split de god-files) avant merge.
+# Filet de validation des PR, AVANT le merge (tout merge sur main déploie le web et
+# les Cloud Functions, cf. deploy-web-functions.yml). Rien n'est déployé ici.
+#  - build-web      : analyse, tests et compilation Flutter web
+#  - test-functions : compilation (tsc) et tests des Cloud Functions
 #
 # Coût minutes maîtrisé :
-#  - ne tourne QUE si lib/ ou le pubspec changent (paths)
+#  - chaque job ne tourne QUE si ses fichiers changent (job `changes`)
 #  - concurrency annule les runs obsolètes d'une même PR (push successifs)
 on:
   pull_request:
@@ -14,6 +15,7 @@ on:
       - "test/**"
       - "pubspec.yaml"
       - "pubspec.lock"
+      - "functions/**"
       - ".github/workflows/pr-build.yml"
 
 concurrency:
@@ -21,7 +23,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── Quels jobs lancer ? ────────────────────────────────────────────────────
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+      functions: ${{ steps.diff.outputs.functions }}
+    steps:
+      # Sur une PR, HEAD est le commit de merge : HEAD^1 = la base, donc
+      # HEAD^1..HEAD = tout ce que la PR change.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - id: diff
+        run: |
+          set -euo pipefail
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$files"
+          changed() { if grep -qE "$1" <<< "$files"; then echo true; else echo false; fi; }
+          ci='^\.github/workflows/pr-build\.yml$'
+          {
+            echo "web=$(changed "^(lib|test)/|^pubspec\.(yaml|lock)$|$ci")"
+            echo "functions=$(changed "^functions/|$ci")"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # ── Cloud Functions : compilation + tests ──────────────────────────────────
+  test-functions:
+    needs: changes
+    if: ${{ needs.changes.outputs.functions == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Build (tsc)
+        run: npm run build
+
+      - name: Tests
+        run: npm test
+
+  # ── Flutter web : analyse + tests + compilation ────────────────────────────
   build-web:
+    needs: changes
+    if: ${{ needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
