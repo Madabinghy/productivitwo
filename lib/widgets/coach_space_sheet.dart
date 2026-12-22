@@ -273,7 +273,7 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
                     'Engagements tenus / en retard. Pas de détail.'),
                 const SizedBox(width: 8),
                 granCard('detail', 'Détail',
-                    'Statuts + temps par activité + programme du jour.'),
+                    'Statuts + heures, relevés et programme du jour.'),
               ]),
               const SizedBox(height: 14),
               Text('MON ÉTAT',
@@ -412,8 +412,8 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
   Widget _sharedList(ColorScheme cs) {
     final any = _domainIds.isNotEmpty;
     final seen = <(bool, String, String)>[
-      (any, 'Tes engagements', 'tenus ou en retard, dans les domaines partagés'),
-      (any && _granularity == 'detail', 'Ton temps et ton programme', 'temps par activité, blocs du jour, nombre d\u2019idées en attente'),
+      (any, 'Tes objectifs et tes engagements', 'dans les domaines partagés : titre, échéance, au rythme ou en retard ; tes routines, avec leur compte'),
+      (any && _granularity == 'detail', 'Ton temps et ton programme', 'heures faites sur heures promises, relevés, blocs du jour (un rendez-vous sans domaine reste sans titre), nombre d\u2019idées en attente'),
       (any, 'Tes badges', 'paliers obtenus ; séries des routines des domaines partagés seulement'),
       (_shareState, 'Ton état', 'élan, efforts, humeur de la semaine'),
       (_shareGames, 'Tes jeux de la journée', 'parole tenue, Montre suisse, Métronome, posé la veille'),

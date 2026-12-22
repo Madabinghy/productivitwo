@@ -1,5 +1,6 @@
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'package:flutter/material.dart';
+import 'package:productivitwo_v1/web/coach_contract_view.dart';
 import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/web/coaching_screen.dart';
 import 'package:productivitwo_v1/utils/palier_colors.dart';
@@ -63,6 +64,10 @@ class _Coachee {
 
   List<Map<String, dynamic>> get engagements =>
       ((dash?['engagements'] as List?) ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+  List<Map<String, dynamic>> get objectives =>
+      ((dash?['objectives'] as List?) ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
   List<Map<String, dynamic>> get weeks => ((dash?['weeks'] as List?) ?? [])
@@ -290,7 +295,7 @@ class _CoachConsoleScreenState extends State<CoachConsoleScreen> {
         ..add('Les chiffres qu\'on regarde ensemble :');
       for (final e in joined) {
         lines.add(
-            '· ${e['label']} — ${e['done']} / ${e['target']}${e['kept'] == true ? ' ✓' : ''}');
+            '· ${e['label']} : ${coachEngagementValue(e)}${e['kept'] == true && e['done'] != null ? ' ✓' : ''}');
       }
     }
     try {
@@ -858,6 +863,15 @@ class _CoachConsoleScreenState extends State<CoachConsoleScreen> {
         ),
       ),
 
+      // Le contrat : ses objectifs en cours, dans les domaines partagés.
+      if (c.objectives.isNotEmpty) ...[
+        sectionLabel('SES OBJECTIFS EN COURS'),
+        for (final o in c.objectives) ...[
+          CoachObjectiveCard(o),
+          const SizedBox(height: 8),
+        ],
+      ],
+
       // Ses 7 derniers jours (fenêtre glissante) : cliquer met en avant —
       // ça ordonne, ça ne filtre pas.
       sectionLabel('SES 7 DERNIERS JOURS — CLIQUE POUR METTRE EN AVANT'),
@@ -1175,7 +1189,7 @@ class _CoachConsoleScreenState extends State<CoachConsoleScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 13)),
             ),
-            Text('${e['done']} / ${e['target']}',
+            Text(coachEngagementValue(e),
                 style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,

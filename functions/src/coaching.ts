@@ -12,11 +12,12 @@ import {
   newInviteCode, normalizeInviteCode, formatInviteCode, normalizeInviteToken,
   planClaim, pickFiche, coachDisplayName, escapeHtml,
 } from "./coach_link";
+import { liveSessionDocs } from "./sessions_audit";
+import {
+  buildContract, blocksForCoach, contractSinceYmd, contractReportLines, livedYmdOfWall, objectiveLines, toWall,
+  ContractEngagement, ContractObjective,
+} from "./coach_contract";
 import { CoachSignals, signalsForCoach, signalTiles, signalReportLines, talkingPoints, watchFlag } from "./coach_signals";
-
-// Engagement « tenu » dès 80 % de sa cible (crédit partiel, 2026-10) — même règle que
-// lib/utils/engagement_stats.dart (kKeptRatio).
-const KEPT_RATIO = 0.8;
 
 // ─── BRIQUE COACHING v1 (mini-CRM + lecture + messages) ──────────────────────
 //
@@ -170,29 +171,35 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
   const detail = sharing.granularity === "detail";
   const sharedDomains = new Set(sharing.domainIds);
   const now = new Date();
-  const today = new Date(now.getTime());
-  const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const weekAgo = new Date(now.getTime() - 7 * 86400000);
-  // Lundi de la semaine courante (les engagements sont hebdo) puis S-3 :
-  // fenêtre des 4 semaines de la tendance (console coach 8a / US-2).
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-  const fourWeeksAgo = new Date(monday.getTime() - 3 * 7 * 86400000);
+  const metaDoc = await db.doc(`users/${coacheeUid}/data/meta`).get();
+  const metaData = metaDoc.exists ? (metaDoc.data() as Json) : {};
+  // Tout se compte à l'heure de la personne, sur sa journée vécue.
+  const tz = typeof metaData.tzOffsetMin === "number" ? (metaData.tzOffsetMin as number) : null;
+  const dayStart = typeof metaData.dayStartMin === "number" ? (metaData.dayStartMin as number) : DEFAULT_DAY_START_MIN;
+  const ymd = livedYmdOfWall(toWall(now.getTime(), tz), dayStart);
 
-  const [domSnap, actSnap, schedSnap, sessSnap, capSnap, hitsSnap] = await Promise.all([
+  const objSnap = await db.collection(`users/${coacheeUid}/strategic_objectives`).get();
+  const objectives = objSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Json) }) as Json);
+  // Assez loin pour les heures promises depuis le début de chaque objectif, et
+  // au moins quatre semaines de tendance.
+  const since = contractSinceYmd(objectives, ymd, tz, dayStart);
+
+  const [domSnap, actSnap, projSnap, schedSnap, sessSnap, capSnap, hitsSnap] = await Promise.all([
     db.collection(`users/${coacheeUid}/domains`).get(),
     db.collection(`users/${coacheeUid}/activities`).get(),
+    detail ? db.collection(`users/${coacheeUid}/projects`).select("domainId").get() : null,
     db.doc(`users/${coacheeUid}/daily_schedules/${ymd}`).get(),
     db.collection(`users/${coacheeUid}/sessions`)
-      .where("startAt", ">=", fourWeeksAgo.toISOString()).get()
+      .where("startAt", ">=", since).get()
       .catch(() => null),
     db.collection(`users/${coacheeUid}/captures`)
       .where("status", "==", "pending").get()
       .catch(() => null),
     db.collection(`users/${coacheeUid}/habitHits`)
-      .where("ts", ">=", fourWeeksAgo.toISOString()).get()
+      .where("ts", ">=", new Date(now.getTime() - 30 * 86400000).toISOString()).get()
       .catch(() => null),
   ]);
+  const sessions = sessSnap ? liveSessionDocs(sessSnap).map((d) => d.data() as Json) : [];
 
   const domains = domSnap.docs
     .map((d) => d.data())
@@ -203,14 +210,6 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
       definitionStatus: v.definitionStatus ?? null,
     }));
 
-  // Domaine de CHAQUE activité (partagée ou non) — sert à écarter les blocs
-  // rattachés à un domaine hors périmètre.
-  const domainOfActivity: Record<string, string> = {};
-  for (const d of actSnap.docs) {
-    const v = d.data();
-    domainOfActivity[String(v.id)] = String(v.domainId ?? "");
-  }
-
   const activities = actSnap.docs
     .map((d) => d.data())
     .filter((v) => v.deleted !== true && sharedDomains.has(String(v.domainId ?? "")))
@@ -220,121 +219,21 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
       goalMin: v.goalMin ?? null,
       habitTarget: v.habitTarget ?? null,
     }));
-  const sharedActivityIds = new Set(activities.map((a) => String(a.id)));
 
-  // Minutes loggées sur 7 jours, par activité partagée (mode détail seulement).
-  const minutesByActivity: Record<string, number> = {};
-  for (const d of sessSnap?.docs ?? []) {
-    const v = d.data();
-    const start = Date.parse(String(v.startAt ?? ""));
-    const end = Date.parse(String(v.endAt ?? ""));
-    if (!isFinite(start) || !isFinite(end) || end <= start) continue;
-    if (start < weekAgo.getTime()) continue;
-    const id = String(v.activityId ?? "");
-    if (!sharedActivityIds.has(id)) continue;
-    minutesByActivity[id] =
-      (minutesByActivity[id] ?? 0) + Math.round((end - start) / 60000);
-  }
-
-  // ── Les 3 chiffres de l'US-2 (console 8a) — disponibles dès "status" ────────
-  // Engagements hebdo = routines des domaines partagés (habitFreq 0=daily,
-  // 1=weekly ; monthly hors tendance). Cible daily ramenée à la semaine (×7).
-  // « Ma semaine » ne juge que les routines RATTACHÉES à un objectif en cours
-  // (décision 2026-10, même règle que l'app) ; aucune → toutes les routines.
-  const objSnap = await db.collection(`users/${coacheeUid}/strategic_objectives`).get();
-  const engagedIds = new Set<string>();
-  for (const d of objSnap.docs) {
-    const o = d.data();
-    if (o.status !== "active" && o.status !== undefined) continue;
-    for (const c of (Array.isArray(o.routineCommitments) ? o.routineCommitments : []) as Json[]) {
-      if (typeof c.activityId === "string") engagedIds.add(c.activityId);
-    }
-  }
-  const habits = actSnap.docs
-    .map((d) => d.data())
-    .filter((v) =>
-      v.deleted !== true &&
-      v.type === "habit" &&
-      (v.habitFreq === 0 || v.habitFreq === 1) &&
-      sharedDomains.has(String(v.domainId ?? "")) &&
-      (engagedIds.size === 0 || engagedIds.has(String(v.id ?? ""))));
-  const hitsByHabit: Record<string, number[]> = {}; // habitId → timestamps
-  for (const d of hitsSnap?.docs ?? []) {
-    const v = d.data();
-    const t = Date.parse(String(v.ts ?? ""));
-    if (!isFinite(t)) continue;
-    (hitsByHabit[String(v.habitId ?? "")] ??= []).push(t);
-  }
-  const weekTarget = (h: Json): number => {
-    const base = Number(h.habitTarget ?? 1) || 1;
-    return Math.max(1, h.habitFreq === 0 ? base * 7 : base);
-  };
-  const doneInRange = (habitId: string, from: number, to: number): number =>
-    (hitsByHabit[habitId] ?? []).filter((t) => t >= from && t < to).length;
-  const doneInWeek = (habitId: string, weekStart: Date): number =>
-    doneInRange(habitId, weekStart.getTime(), weekStart.getTime() + 7 * 86400000);
-
-  // Suivi AU FIL DE L'EAU : fenêtre GLISSANTE de 7 jours — un lundi matin,
-  // la semaine calendaire serait quasi vide (chiffres anxiogènes sans info).
-  const rollingFrom = now.getTime() - 7 * 86400000;
-  const engagements = habits.map((h) => {
-    const target = weekTarget(h);
-    const done = doneInRange(String(h.id), rollingFrom, now.getTime() + 1);
-    return {
-      id: h.id, domainId: h.domainId ?? null, label: h.name,
-      target, done, kept: done / target >= KEPT_RATIO,
-    };
-  });
-  // Pourcentage = moyenne des parts faites (crédit partiel), comme l'app.
-  const pctOf = (ratios: number[]): number =>
-    ratios.length === 0 ? 0 : Math.round((ratios.reduce((s, r) => s + r, 0) / ratios.length) * 100);
-
-  // Tendance : 3 semaines calendaires RÉVOLUES (S-3 → S-1), puis les
-  // 7 jours glissants comme dernier bloc — cohérent avec les engagements.
-  const weeks = [3, 2, 1].map((back) => {
-    const ws = new Date(monday.getTime() - back * 7 * 86400000);
-    return {
-      startYmd: ws.toISOString().slice(0, 10),
-      label: `S-${back}`,
-      pct: pctOf(habits.map((h) => Math.min(doneInWeek(String(h.id), ws) / weekTarget(h), 1))),
-    };
-  });
-  weeks.push({
-    startYmd: new Date(rollingFrom).toISOString().slice(0, 10),
-    label: "7 j",
-    pct: pctOf(habits.map((h) => Math.min(doneInRange(String(h.id), rollingFrom, now.getTime() + 1) / weekTarget(h), 1))),
+  // Le contrat : objectifs en cours, heures promises et routines suivies.
+  const allActivities = actSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Json) }) as Json);
+  const contract = buildContract({
+    objectives, activities: allActivities, sharedDomains, sessions,
+    hits: (hitsSnap?.docs ?? []).map((d) => d.data() as Json),
+    now, tz, dayStartMin: dayStart, detail,
   });
 
-  // Dernière activité — périmètre partagé uniquement (minimisation).
-  let lastActivityAt: number | null = null;
-  for (const d of sessSnap?.docs ?? []) {
-    const v = d.data();
-    if (!sharedActivityIds.has(String(v.activityId ?? ""))) continue;
-    const t = Date.parse(String(v.startAt ?? ""));
-    if (isFinite(t) && (lastActivityAt == null || t > lastActivityAt)) {
-      lastActivityAt = t;
-    }
-  }
-  const sharedHabitIds = new Set(habits.map((h) => String(h.id)));
-  for (const [habitId, ts] of Object.entries(hitsByHabit)) {
-    if (!sharedHabitIds.has(habitId)) continue;
-    for (const t of ts) {
-      if (lastActivityAt == null || t > lastActivityAt) lastActivityAt = t;
-    }
-  }
-
-  // Blocs du jour (mode détail) — un bloc rattaché à une activité d'un domaine
-  // NON partagé est écarté ; les blocs sans rattachement domaine passent.
-  const blocks = ((schedSnap.data()?.blocks as Json[]) ?? [])
-    .filter((b) => b.status !== "deleted")
-    .filter((b) => {
-      const actId = String(b.activityId ?? "");
-      return actId === "" || sharedDomains.has(domainOfActivity[actId] ?? "");
-    })
-    .map((b) => ({
-      startTime: b.startTime, durationMin: b.durationMin,
-      title: b.title, status: b.status, challenge: b.challenge === true,
-    }));
+  // Blocs du jour (mode détail) : ni domaine fermé, ni titre d'un rendez-vous privé.
+  const blocks = blocksForCoach(
+    (schedSnap.data()?.blocks as Json[]) ?? [],
+    new Map(allActivities.map((a) => [String(a.id), String(a.domainId ?? "")])),
+    new Map((projSnap?.docs ?? []).map((d) => [d.id, String(d.data().domainId ?? "")])),
+    sharedDomains);
 
   // Intention du jour (onglet Objectifs du coaché) — détail uniquement,
   // comme le programme dont elle fait partie.
@@ -346,19 +245,13 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
 
   // Badges (des faits, périmètre des domaines partagés pour les séries) et,
   // si la granularité « état » est accordée, l'élan de la semaine.
-  const [badgesDoc, metaDoc] = await Promise.all([
-    db.doc(`users/${coacheeUid}/data/badges`).get(),
-    db.doc(`users/${coacheeUid}/data/meta`).get(),
-  ]);
-  const metaData = metaDoc.exists ? (metaDoc.data() as Json) : {};
+  const badgesDoc = await db.doc(`users/${coacheeUid}/data/badges`).get();
   const badges = badgesSummary(badgesForCoach(badgesDoc.exists ? parseSnapshot(badgesDoc.data()) : null, sharedDomains), parseHunts(metaData.badgeHunts));
   if (badges) delete badges._hint;
   // Signaux de la semaine (instantané de l'app), filtrés par le consentement.
   const signals = signalsForCoach(badgesDoc.exists ? (badgesDoc.data() as Json).signals : null, sharing, sharedDomains);
   let elan: Json | null = null;
   if (sharing.state) {
-    const tz = typeof metaData.tzOffsetMin === "number" ? (metaData.tzOffsetMin as number) : null;
-    const dayStart = typeof metaData.dayStartMin === "number" ? (metaData.dayStartMin as number) : DEFAULT_DAY_START_MIN;
     const fromYmd = new Date(now.getTime() - 8 * 86400000).toISOString().slice(0, 10);
     const [moodSnap, schedSnapW, hitsSnapW] = await Promise.all([
       db.collection(`users/${coacheeUid}/mood_marks`).where("ymd", ">=", fromYmd).get(),
@@ -369,7 +262,7 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
       marks: moodSnap.docs.map((d) => d.data() as unknown as MoodMarkDoc),
       schedulesByYmd: new Map(schedSnapW.docs.map((d) => [d.id, ((d.data().blocks || []) as BlockLite[])])),
       hits: hitsSnapW.docs.map((d) => d.data() as { habitId: string; ts: string }),
-      sessions: (sessSnap?.docs ?? []).map((d) => d.data() as SessionLite),
+      sessions: sessions as SessionLite[],
       activities: actSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as unknown as { id: string; type?: string; habitFreq?: number; habitTarget?: number; deleted?: boolean }),
       todayYmd: livedParts(now, tz, dayStart).ymd,
       offsetMin: tz,
@@ -401,13 +294,12 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
     elan,
     domains,
     activities,
-    engagements,
-    weeks,
-    lastActivityAt: lastActivityAt == null
-      ? null
-      : new Date(lastActivityAt).toISOString(),
+    objectives: contract.objectives.map((o) => ({ ...o, lines: objectiveLines(o) })),
+    engagements: contract.engagements,
+    weeks: contract.weeks,
+    lastActivityAt: contract.lastActivityAt,
     todayBlocks: detail ? blocks : null,
-    weekMinutesByActivity: detail ? minutesByActivity : null,
+    weekMinutesByActivity: detail ? contract.minutesByActivity : null,
     pendingIdeas: detail ? (capSnap?.size ?? 0) : null,
     intention: detail ? intention : null,
   };
@@ -419,19 +311,14 @@ async function buildDashboard(coacheeUid: string, sharing: Sharing): Promise<Jso
 
 function buildPresessionReport(fiche: Json, dash: Json): string {
   const name = (fiche.name as string) ?? (fiche.email as string) ?? "Coaché";
-  const today = new Date().toISOString().slice(0, 10);
-  const engagements = (dash.engagements as Json[]) ?? [];
-  const kept = engagements.filter((e) => e.kept === true).length;
+  const today = String(dash.date ?? new Date().toISOString().slice(0, 10));
+  const engagements = (dash.engagements as ContractEngagement[]) ?? [];
   const weeks = (dash.weeks as Json[]) ?? [];
   const lines: string[] = [];
 
   lines.push(`RAPPORT DE PRÉ-SÉANCE — ${name} — ${today}`);
   lines.push("");
-  lines.push(
-    `Engagements (7 derniers jours) : ${kept} / ${engagements.length} tenus`);
-  for (const e of engagements) {
-    lines.push(`  ${e.kept === true ? "✅" : "▢"} ${e.label} — ${e.done} / ${e.target}`);
-  }
+  for (const l of contractReportLines((dash.objectives as ContractObjective[]) ?? [], engagements)) lines.push(l);
   if (weeks.length > 0) {
     lines.push("");
     lines.push(

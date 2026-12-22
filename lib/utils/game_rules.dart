@@ -146,7 +146,7 @@ const kRuleParole = GameRule('Parole tenue', [
 
 const kRuleCoachSharing = GameRule('Ce que voit ton coach', [
   RuleCard('🔒', 'Rien sans toi', 'Accepter le lien ne partage rien. Tu choisis les domaines, puis chaque type d’information.'),
-  RuleCard('👁', 'Ce qu’il voit', 'Des faits mesurés par l’app : engagements, temps, badges, et ce que tu actives en plus (état, jeux, sommeil).'),
+  RuleCard('👁', 'Ce qu’il voit', 'Des faits mesurés par l’app : objectifs, engagements, temps, badges, et ce que tu actives en plus (état, jeux, sommeil).'),
   RuleCard('🌙', 'Le sommeil, à part', 'C’est intime : il reste privé tant que tu ne l’actives pas, même si tout le reste est partagé.'),
   RuleCard('🧱', 'Les domaines fermés', 'Un domaine non partagé n’apparaît nulle part : pas de nom d’activité, pas de total, pas de série.'),
   RuleCard('↩️', 'Révocable', 'Tu modifies ou coupes le partage quand tu veux. Ton coach perd l’accès tout de suite, historique compris.'),
