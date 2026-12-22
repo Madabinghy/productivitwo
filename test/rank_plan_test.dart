@@ -6,7 +6,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/life_natures.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
@@ -101,9 +103,20 @@ void main() {
   });
 
   test('objectif gardé : aller-retour, texte abîmé ignoré', () {
-    final g = RankGoal.decode(const RankGoal(sunday: '2026-12-27', goal: 17, edits: {'2026-12-25': 540}).encode())!;
+    final g = RankGoal.from(const RankGoal(sunday: '2026-12-27', goal: 17, edits: {'2026-12-25': 540}).toJson())!;
     expect((g.sunday, g.goal, g.edits['2026-12-25']), ('2026-12-27', 17, 540));
-    expect(RankGoal.decode('{oups'), isNull);
+    expect(RankGoal.from('oups'), isNull);
+  });
+
+  test('ce qui vivait sur l’appareil passe dans le compte, une fois ; le compte gagne', () async {
+    SharedPreferences.setMockInitialValues({'life_natures': '{"a":"leisure","b":"work"}', 'rank_goal': '{"sunday":"2026-12-27","goal":17,"edits":{}}'});
+    expect(await LifeNatureStore.adopt(const {'b': DomainNature.leisure}), {'a': 'leisure'});
+    expect(LifeNatureStore.overrides, {'a': DomainNature.leisure, 'b': DomainNature.leisure});
+    LifeNatureStore.overrides = const {};
+    expect(await LifeNatureStore.load(), {'a': DomainNature.leisure, 'b': DomainNature.leisure});
+    LifeNatureStore.overrides = const {};
+    expect((await RankGoalStore.take())!.goal, 17);
+    expect(await RankGoalStore.take(), isNull);
   });
 
   test('heures posées au programme : sans pause, repas ni détente, le parallèle compté une fois', () {
@@ -189,6 +202,16 @@ void main() {
     await t.pump();
     expect(text('rank-plan-picked'), 'Vendredi · 9 h 30');
     expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 16'));
+    // Claude ou le web change la stratégie : l'écran ouvert suit, puis on revient à la sienne.
+    final mine = logic.rankGoal!;
+    expect(mine.edits.keys, ['2026-12-25']);
+    final end = text('rank-plan-end');
+    logic.saveRankGoal(RankGoal(sunday: mine.sunday, goal: 18, edits: const {'2026-12-25': 60}));
+    await t.pump();
+    expect(text('rank-plan-end'), isNot(end));
+    logic.saveRankGoal(mine);
+    await t.pump();
+    expect(text('rank-plan-end'), end);
     expect(find.text('Planifier vendredi ›'), findsOneWidget);
     await t.ensureVisible(find.byKey(const ValueKey('rank-plan-reset')));
     await t.tap(find.byKey(const ValueKey('rank-plan-reset')));

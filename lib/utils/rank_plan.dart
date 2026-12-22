@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:productivitwo_v1/models.dart';
@@ -239,19 +238,19 @@ List<Activity> frequentActivities(List<Session> sessions, List<Activity> activit
   return list.take(max).toList();
 }
 
-/// La stratégie gardée sur l'appareil : le rang visé, pour quel dimanche, et les jours réglés à la main.
+/// La stratégie (`data/meta.rankGoal`, partagée avec le web et Claude) : le rang visé, pour quel dimanche, et les
+/// jours réglés à la main.
 class RankGoal {
   final String sunday;
   final int goal;
   final Map<String, int> edits;
   const RankGoal({required this.sunday, required this.goal, this.edits = const {}});
 
-  String encode() => jsonEncode({'sunday': sunday, 'goal': goal, 'edits': edits});
+  Map<String, dynamic> toJson() => {'sunday': sunday, 'goal': goal, 'edits': edits};
 
-  static RankGoal? decode(String? raw) {
-    if (raw == null) return null;
+  static RankGoal? from(Object? raw) {
     try {
-      final m = jsonDecode(raw) as Map;
+      final m = raw as Map;
       return RankGoal(
         sunday: m['sunday'] as String,
         goal: (m['goal'] as num).toInt().clamp(1, kRankMax),
@@ -261,4 +260,7 @@ class RankGoal {
       return null;
     }
   }
+
+  bool sameAs(RankGoal? o) =>
+      o != null && o.sunday == sunday && o.goal == goal && o.edits.length == edits.length && edits.entries.every((e) => o.edits[e.key] == e.value);
 }

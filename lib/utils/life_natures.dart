@@ -4,7 +4,7 @@ import 'package:productivitwo_v1/utils/sport_stats.dart' show isSportDomainName;
 
 /// Onglet « Ma vie » (maquette validée 2026-11-01) : chaque domaine a une
 /// NATURE qui décide de sa tuile et de ce qui s'ouvre au tap. Devinée au
-/// départ, changeable d'un tap (`life_natures` en SharedPreferences).
+/// départ, changeable d'un tap (`LifeNatureStore`, `data/meta.lifeNatures`).
 
 enum DomainNature { night, sessions, meals, money, work, practice, tracking, upkeep, leisure }
 

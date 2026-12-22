@@ -19,6 +19,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:productivitwo_v1/widgets/guerilla_screen.dart';
 import 'package:productivitwo_v1/widgets/offensive_screen.dart';
 import 'package:productivitwo_v1/run_session_store.dart';
+import 'package:productivitwo_v1/life_nature_store.dart';
+import 'package:productivitwo_v1/utils/life_natures.dart' show parseNatures;
+import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
+import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart' show RankGoalStore;
 import 'package:productivitwo_v1/utils/interventions.dart';
 import 'package:productivitwo_v1/utils/parole.dart';
 import 'package:productivitwo_v1/utils/week_review.dart';
@@ -1827,6 +1831,27 @@ class _AppRootState extends State<AppRoot>
   /// Suit `data/meta` pour la journée vécue des routines (`dayStartMin`) et
   /// les bornes des moments (`momentWindows`) : posés sur AppLogic, les vues
   /// se recalculent via onChange.
+  String? _naturesSeen;
+
+  /// Deux choix qui vivaient sur l'appareil passent dans le compte (2026-12-22, le web et Claude les lisent) : la
+  /// nature des domaines et le rang visé. Le compte gagne ; ce que seul l'appareil connaît y est écrit.
+  Future<void> _shareDeviceChoices(Map<String, dynamic> m) async {
+    // Doc vide = pas encore lu (hors ligne) : on n'écrit rien par-dessus le compte.
+    if (m.isEmpty) return;
+    final raw = m['lifeNatures'];
+    final seen = '$raw';
+    if (seen == _naturesSeen) return;
+    final first = _naturesSeen == null;
+    _naturesSeen = seen;
+    final missing = await LifeNatureStore.adopt(parseNatures(raw is Map ? Map<String, dynamic>.from(raw) : null));
+    if (first && missing.isNotEmpty) await _sync.setMetaFields({'lifeNatures': missing});
+    logic.refreshLeisure();
+    logic.onChange();
+    if (!first) return;
+    final old = await RankGoalStore.take();
+    if (old != null && m['rankGoal'] == null && logic.rankGoal == null) logic.saveRankGoal(old);
+  }
+
   void _bindDayStart() {
     // Catalogue de routines : les dessins des cartes de série (serveur, sinon le lot embarqué).
     _sync.fetchRoutineCatalog().then((r) {
@@ -1851,6 +1876,8 @@ class _AppRootState extends State<AppRoot>
       final freezes = parseRestPeriods(m['freezes']);
       final hardDays = parseHardDays(m['hardDays']);
       final sides = parseProjectSides(m['projectSides']);
+      final rankGoal = RankGoal.from(m['rankGoal']);
+      unawaited(_shareDeviceChoices(m));
       final rankTopRemote = (m['hoursRankTop'] as num?)?.toInt();
       final rankTop = rankTopRemote == null ? logic.hoursRankTop : max(rankTopRemote, logic.hoursRankTop ?? 0);
       // Nouveau compte (2026-11-16) : meta presque vide et pas encore de réglage des modules → le cœur seul.
@@ -1905,6 +1932,7 @@ class _AppRootState extends State<AppRoot>
           hardDays.join('|') == logic.hardDays.join('|') &&
           sides.toString() == logic.projectSides.toString() &&
           rankTop == logic.hoursRankTop &&
+          (rankGoal == null ? logic.rankGoal == null : rankGoal.sameAs(logic.rankGoal)) &&
           modules.sameAs(logic.modules) &&
           journey.sameAs(logic.journey) &&
           minimumPeriodsToJson(minimum).toString() == minimumPeriodsToJson(logic.minimumPeriods).toString() &&
@@ -1961,6 +1989,7 @@ class _AppRootState extends State<AppRoot>
       logic.hardDays = hardDays;
       logic.projectSides = sides;
       logic.hoursRankTop = rankTop;
+      logic.rankGoal = rankGoal;
       logic.modules = modules;
       logic.journey = journey;
       logic.miracleMorning = miracle;

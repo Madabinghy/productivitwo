@@ -102,7 +102,8 @@ class LifeView extends StatefulWidget {
 class LifeViewState extends State<LifeView> {
   AppLogic get logic => widget.logic;
   List<StrategicObjective> _objectives = FicheCache.objectives ?? const [];
-  Map<String, DomainNature> _overrides = const {};
+  /// Relues à chaque dessin : un choix fait sur un autre appareil arrive par le compte.
+  Map<String, DomainNature> get _overrides => LifeNatureStore.overrides;
   Set<String> _bricks = const {};
   /// Ce que touche chaque tuile (feuille ou page du domaine) : le widget iOS y mène.
   final _taps = <String, VoidCallback>{};
@@ -150,9 +151,9 @@ class LifeViewState extends State<LifeView> {
 
   Future<void> _load() async {
     try {
-      final natures = await LifeNatureStore.load();
+      await LifeNatureStore.load();
       logic.refreshLeisure();
-      if (mounted) setState(() => _overrides = natures);
+      if (mounted) setState(() {});
       final p = await SharedPreferences.getInstance();
       final b = p.getStringList(_kBricksPref);
       if (b != null && mounted) setState(() => _bricks = b.toSet());
@@ -232,8 +233,8 @@ class LifeViewState extends State<LifeView> {
     );
     if (n == 'bricks') return _toggleBricks(d);
     if (n is! DomainNature || n == cur) return;
-    setState(() => _overrides = {..._overrides, d.id: n});
     await LifeNatureStore.set(d.id, n);
+    logic.sync?.setMetaFields({'lifeNatures': {d.id: n.name}});
     // Le temps de détente suit la nature : la jauge des 7 jours se recalcule.
     logic.refreshLeisure();
     if (mounted) setState(() {});

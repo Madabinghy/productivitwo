@@ -51,6 +51,7 @@ import 'package:productivitwo_v1/utils/week_review.dart';
 import 'package:productivitwo_v1/utils/miracle_morning.dart';
 import 'package:productivitwo_v1/utils/leisure.dart';
 import 'package:productivitwo_v1/utils/life_natures.dart' show leisureIdsOf;
+import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
 import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/module_journey.dart';
@@ -2675,6 +2676,16 @@ class AppLogic implements HuntStore {
   /// Le plus haut rang atteint sur la jauge des 7 jours (`data/meta.hoursRankTop`, `utils/hours_rank.dart`) : les
   /// noms des rangs au-dessus restent cachés. Null = jamais posé (le premier passage le pose sans rien annoncer).
   int? hoursRankTop;
+
+  /// Le rang visé et les jours réglés de « Monter de rang » (`data/meta.rankGoal`, `utils/rank_plan.dart`).
+  RankGoal? rankGoal;
+
+  void saveRankGoal(RankGoal g) {
+    rankGoal = g;
+    onChange();
+    // Remplacé en entier : une fusion garderait les jours remis à parts égales.
+    unawaited(sync?.replaceMetaField('rankGoal', g.toJson()) ?? Future<void>.value());
+  }
 
   /// Projets rangés à la main dans « Mes projets » ou « Mon travail » (`data/meta.projectSides`, `utils/work_split.dart`) ;
   /// sans choix, le côté est deviné (un projet à séances = du travail).
