@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:productivitwo_v1/web/coach_contract_view.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
@@ -742,7 +743,13 @@ class _CoachClientScreenState extends State<CoachClientScreen> {
                   color: cs.onSurface.withOpacity(.45))),
         );
 
+    final objectives = ((d['objectives'] as List?) ?? []).map((o) => Map<String, dynamic>.from(o as Map)).toList();
     return [
+      if (objectives.isNotEmpty) ...[
+        label('OBJECTIFS EN COURS'),
+        for (final o in objectives)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: CoachObjectiveCard(o)),
+      ],
       if (statusOnly)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),

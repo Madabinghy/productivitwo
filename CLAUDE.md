@@ -1349,6 +1349,16 @@ se connecter → Accepter → ce qu'on partage ; carte `CoachStepCard` en tête 
 « J'ai un coach » à l'accueil d'un nouveau compte. Nom du coach vu par ses clients = `coaches/{uid}.name` (`setCoachName`, demandé avant la
 première invitation). Android : le manifeste déclare le schéma de liens de l'app (sans lui, le lien de connexion par email ne rouvrait pas l'app).
 
+## Le contrat lu par le coach (2026-12-22, pilote coaching, lot 2 sur 3)
+
+Logique pure `functions/src/coach_contract.ts` (`buildContract`) : objectifs EN COURS des domaines partagés (`visibleObjectives` ; sans domaine =
+visible seulement si tous ses engagements sont partagés), engagements = heures promises (`kind:"time"`, la plus grande promesse par activité, au
+prorata des jours d'un objectif récent) puis routines des objectifs (sans objectif visible engagé : toutes celles du périmètre), tendance sur les
+deux. Granularité « statuts » : ni minutes, ni valeur relevée (`done` / `target` null). Un moyen d'un domaine fermé n'apparaît nulle part.
+**Heures** : l'app écrit ses dates SANS fuseau → toute comparaison en heure murale de la personne (`wallMsOf`, `tzOffsetMin`, journée vécue).
+Chronos supprimés exclus (`liveSessionDocs`), chrono ouvert compté sous 16 h. Blocs du jour : projet d'un domaine fermé écarté, bloc sans domaine =
+« Créneau personnel » (`blocksForCoach`). Affichage : `lib/web/coach_contract_view.dart` ; rapport de pré-séance `contractReportLines`.
+
 ## Revue du dimanche (2026-11-01, maquette validée « Revue du dimanche »)
 
 Dix minutes le dimanche : ce qui a tenu, ce qui a avancé, ce qui a coûté (trancher), puis poser la semaine suivante. **Lot 1

@@ -13,10 +13,9 @@ const elan_1 = require("./elan");
 const badges_mcp_1 = require("./badges_mcp");
 const modules_coach_1 = require("./modules_coach");
 const coach_link_1 = require("./coach_link");
+const sessions_audit_1 = require("./sessions_audit");
+const coach_contract_1 = require("./coach_contract");
 const coach_signals_1 = require("./coach_signals");
-// Engagement « tenu » dès 80 % de sa cible (crédit partiel, 2026-10) — même règle que
-// lib/utils/engagement_stats.dart (kKeptRatio).
-const KEPT_RATIO = 0.8;
 const COACHING_STATUSES = ["prospect", "explo", "actif", "autonome", "termine"];
 const CONSENT_URL = "https://coachconsent-dzos75b65q-uc.a.run.app";
 const coachingRef = (id) => db_1.db.doc(`coaching/${id}`);
@@ -119,33 +118,37 @@ async function resolveCoacheeUid(docId, data) {
  *  seuls les domaines du périmètre apparaissent — nulle part ailleurs, même
  *  pas agrégés ; le mode "status" omet temps, blocs et boîte à idées. */
 async function buildDashboard(coacheeUid, sharing) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t;
-    var _u;
+    var _a, _b, _c, _d, _e, _f;
     const detail = sharing.granularity === "detail";
     const sharedDomains = new Set(sharing.domainIds);
     const now = new Date();
-    const today = new Date(now.getTime());
-    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const weekAgo = new Date(now.getTime() - 7 * 86400000);
-    // Lundi de la semaine courante (les engagements sont hebdo) puis S-3 :
-    // fenêtre des 4 semaines de la tendance (console coach 8a / US-2).
-    const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-    const fourWeeksAgo = new Date(monday.getTime() - 3 * 7 * 86400000);
-    const [domSnap, actSnap, schedSnap, sessSnap, capSnap, hitsSnap] = await Promise.all([
+    const metaDoc = await db_1.db.doc(`users/${coacheeUid}/data/meta`).get();
+    const metaData = metaDoc.exists ? metaDoc.data() : {};
+    // Tout se compte à l'heure de la personne, sur sa journée vécue.
+    const tz = typeof metaData.tzOffsetMin === "number" ? metaData.tzOffsetMin : null;
+    const dayStart = typeof metaData.dayStartMin === "number" ? metaData.dayStartMin : elan_1.DEFAULT_DAY_START_MIN;
+    const ymd = (0, coach_contract_1.livedYmdOfWall)((0, coach_contract_1.toWall)(now.getTime(), tz), dayStart);
+    const objSnap = await db_1.db.collection(`users/${coacheeUid}/strategic_objectives`).get();
+    const objectives = objSnap.docs.map((d) => (Object.assign({ id: d.id }, d.data())));
+    // Assez loin pour les heures promises depuis le début de chaque objectif, et
+    // au moins quatre semaines de tendance.
+    const since = (0, coach_contract_1.contractSinceYmd)(objectives, ymd, tz, dayStart);
+    const [domSnap, actSnap, projSnap, schedSnap, sessSnap, capSnap, hitsSnap] = await Promise.all([
         db_1.db.collection(`users/${coacheeUid}/domains`).get(),
         db_1.db.collection(`users/${coacheeUid}/activities`).get(),
+        detail ? db_1.db.collection(`users/${coacheeUid}/projects`).select("domainId").get() : null,
         db_1.db.doc(`users/${coacheeUid}/daily_schedules/${ymd}`).get(),
         db_1.db.collection(`users/${coacheeUid}/sessions`)
-            .where("startAt", ">=", fourWeeksAgo.toISOString()).get()
+            .where("startAt", ">=", since).get()
             .catch(() => null),
         db_1.db.collection(`users/${coacheeUid}/captures`)
             .where("status", "==", "pending").get()
             .catch(() => null),
         db_1.db.collection(`users/${coacheeUid}/habitHits`)
-            .where("ts", ">=", fourWeeksAgo.toISOString()).get()
+            .where("ts", ">=", new Date(now.getTime() - 30 * 86400000).toISOString()).get()
             .catch(() => null),
     ]);
+    const sessions = sessSnap ? (0, sessions_audit_1.liveSessionDocs)(sessSnap).map((d) => d.data()) : [];
     const domains = domSnap.docs
         .map((d) => d.data())
         .filter((v) => v.deleted !== true && sharedDomains.has(String(v.id)))
@@ -157,13 +160,6 @@ async function buildDashboard(coacheeUid, sharing) {
             definitionStatus: (_b = v.definitionStatus) !== null && _b !== void 0 ? _b : null,
         });
     });
-    // Domaine de CHAQUE activité (partagée ou non) — sert à écarter les blocs
-    // rattachés à un domaine hors périmètre.
-    const domainOfActivity = {};
-    for (const d of actSnap.docs) {
-        const v = d.data();
-        domainOfActivity[String(v.id)] = String((_a = v.domainId) !== null && _a !== void 0 ? _a : "");
-    }
     const activities = actSnap.docs
         .map((d) => d.data())
         .filter((v) => { var _a; return v.deleted !== true && sharedDomains.has(String((_a = v.domainId) !== null && _a !== void 0 ? _a : "")); })
@@ -176,139 +172,24 @@ async function buildDashboard(coacheeUid, sharing) {
             habitTarget: (_d = v.habitTarget) !== null && _d !== void 0 ? _d : null,
         });
     });
-    const sharedActivityIds = new Set(activities.map((a) => String(a.id)));
-    // Minutes loggées sur 7 jours, par activité partagée (mode détail seulement).
-    const minutesByActivity = {};
-    for (const d of (_b = sessSnap === null || sessSnap === void 0 ? void 0 : sessSnap.docs) !== null && _b !== void 0 ? _b : []) {
-        const v = d.data();
-        const start = Date.parse(String((_c = v.startAt) !== null && _c !== void 0 ? _c : ""));
-        const end = Date.parse(String((_d = v.endAt) !== null && _d !== void 0 ? _d : ""));
-        if (!isFinite(start) || !isFinite(end) || end <= start)
-            continue;
-        if (start < weekAgo.getTime())
-            continue;
-        const id = String((_e = v.activityId) !== null && _e !== void 0 ? _e : "");
-        if (!sharedActivityIds.has(id))
-            continue;
-        minutesByActivity[id] =
-            ((_f = minutesByActivity[id]) !== null && _f !== void 0 ? _f : 0) + Math.round((end - start) / 60000);
-    }
-    // ── Les 3 chiffres de l'US-2 (console 8a) — disponibles dès "status" ────────
-    // Engagements hebdo = routines des domaines partagés (habitFreq 0=daily,
-    // 1=weekly ; monthly hors tendance). Cible daily ramenée à la semaine (×7).
-    // « Ma semaine » ne juge que les routines RATTACHÉES à un objectif en cours
-    // (décision 2026-10, même règle que l'app) ; aucune → toutes les routines.
-    const objSnap = await db_1.db.collection(`users/${coacheeUid}/strategic_objectives`).get();
-    const engagedIds = new Set();
-    for (const d of objSnap.docs) {
-        const o = d.data();
-        if (o.status !== "active" && o.status !== undefined)
-            continue;
-        for (const c of (Array.isArray(o.routineCommitments) ? o.routineCommitments : [])) {
-            if (typeof c.activityId === "string")
-                engagedIds.add(c.activityId);
-        }
-    }
-    const habits = actSnap.docs
-        .map((d) => d.data())
-        .filter((v) => {
-        var _a, _b;
-        return v.deleted !== true &&
-            v.type === "habit" &&
-            (v.habitFreq === 0 || v.habitFreq === 1) &&
-            sharedDomains.has(String((_a = v.domainId) !== null && _a !== void 0 ? _a : "")) &&
-            (engagedIds.size === 0 || engagedIds.has(String((_b = v.id) !== null && _b !== void 0 ? _b : "")));
+    // Le contrat : objectifs en cours, heures promises et routines suivies.
+    const allActivities = actSnap.docs.map((d) => (Object.assign({ id: d.id }, d.data())));
+    const contract = (0, coach_contract_1.buildContract)({
+        objectives, activities: allActivities, sharedDomains, sessions,
+        hits: ((_a = hitsSnap === null || hitsSnap === void 0 ? void 0 : hitsSnap.docs) !== null && _a !== void 0 ? _a : []).map((d) => d.data()),
+        now, tz, dayStartMin: dayStart, detail,
     });
-    const hitsByHabit = {}; // habitId → timestamps
-    for (const d of (_g = hitsSnap === null || hitsSnap === void 0 ? void 0 : hitsSnap.docs) !== null && _g !== void 0 ? _g : []) {
-        const v = d.data();
-        const t = Date.parse(String((_h = v.ts) !== null && _h !== void 0 ? _h : ""));
-        if (!isFinite(t))
-            continue;
-        ((_k = hitsByHabit[_u = String((_j = v.habitId) !== null && _j !== void 0 ? _j : "")]) !== null && _k !== void 0 ? _k : (hitsByHabit[_u] = [])).push(t);
-    }
-    const weekTarget = (h) => {
-        var _a;
-        const base = Number((_a = h.habitTarget) !== null && _a !== void 0 ? _a : 1) || 1;
-        return Math.max(1, h.habitFreq === 0 ? base * 7 : base);
-    };
-    const doneInRange = (habitId, from, to) => { var _a; return ((_a = hitsByHabit[habitId]) !== null && _a !== void 0 ? _a : []).filter((t) => t >= from && t < to).length; };
-    const doneInWeek = (habitId, weekStart) => doneInRange(habitId, weekStart.getTime(), weekStart.getTime() + 7 * 86400000);
-    // Suivi AU FIL DE L'EAU : fenêtre GLISSANTE de 7 jours — un lundi matin,
-    // la semaine calendaire serait quasi vide (chiffres anxiogènes sans info).
-    const rollingFrom = now.getTime() - 7 * 86400000;
-    const engagements = habits.map((h) => {
-        var _a;
-        const target = weekTarget(h);
-        const done = doneInRange(String(h.id), rollingFrom, now.getTime() + 1);
-        return {
-            id: h.id, domainId: (_a = h.domainId) !== null && _a !== void 0 ? _a : null, label: h.name,
-            target, done, kept: done / target >= KEPT_RATIO,
-        };
-    });
-    // Pourcentage = moyenne des parts faites (crédit partiel), comme l'app.
-    const pctOf = (ratios) => ratios.length === 0 ? 0 : Math.round((ratios.reduce((s, r) => s + r, 0) / ratios.length) * 100);
-    // Tendance : 3 semaines calendaires RÉVOLUES (S-3 → S-1), puis les
-    // 7 jours glissants comme dernier bloc — cohérent avec les engagements.
-    const weeks = [3, 2, 1].map((back) => {
-        const ws = new Date(monday.getTime() - back * 7 * 86400000);
-        return {
-            startYmd: ws.toISOString().slice(0, 10),
-            label: `S-${back}`,
-            pct: pctOf(habits.map((h) => Math.min(doneInWeek(String(h.id), ws) / weekTarget(h), 1))),
-        };
-    });
-    weeks.push({
-        startYmd: new Date(rollingFrom).toISOString().slice(0, 10),
-        label: "7 j",
-        pct: pctOf(habits.map((h) => Math.min(doneInRange(String(h.id), rollingFrom, now.getTime() + 1) / weekTarget(h), 1))),
-    });
-    // Dernière activité — périmètre partagé uniquement (minimisation).
-    let lastActivityAt = null;
-    for (const d of (_l = sessSnap === null || sessSnap === void 0 ? void 0 : sessSnap.docs) !== null && _l !== void 0 ? _l : []) {
-        const v = d.data();
-        if (!sharedActivityIds.has(String((_m = v.activityId) !== null && _m !== void 0 ? _m : "")))
-            continue;
-        const t = Date.parse(String((_o = v.startAt) !== null && _o !== void 0 ? _o : ""));
-        if (isFinite(t) && (lastActivityAt == null || t > lastActivityAt)) {
-            lastActivityAt = t;
-        }
-    }
-    const sharedHabitIds = new Set(habits.map((h) => String(h.id)));
-    for (const [habitId, ts] of Object.entries(hitsByHabit)) {
-        if (!sharedHabitIds.has(habitId))
-            continue;
-        for (const t of ts) {
-            if (lastActivityAt == null || t > lastActivityAt)
-                lastActivityAt = t;
-        }
-    }
-    // Blocs du jour (mode détail) — un bloc rattaché à une activité d'un domaine
-    // NON partagé est écarté ; les blocs sans rattachement domaine passent.
-    const blocks = ((_q = (_p = schedSnap.data()) === null || _p === void 0 ? void 0 : _p.blocks) !== null && _q !== void 0 ? _q : [])
-        .filter((b) => b.status !== "deleted")
-        .filter((b) => {
-        var _a, _b;
-        const actId = String((_a = b.activityId) !== null && _a !== void 0 ? _a : "");
-        return actId === "" || sharedDomains.has((_b = domainOfActivity[actId]) !== null && _b !== void 0 ? _b : "");
-    })
-        .map((b) => ({
-        startTime: b.startTime, durationMin: b.durationMin,
-        title: b.title, status: b.status, challenge: b.challenge === true,
-    }));
+    // Blocs du jour (mode détail) : ni domaine fermé, ni titre d'un rendez-vous privé.
+    const blocks = (0, coach_contract_1.blocksForCoach)((_c = (_b = schedSnap.data()) === null || _b === void 0 ? void 0 : _b.blocks) !== null && _c !== void 0 ? _c : [], new Map(allActivities.map((a) => { var _a; return [String(a.id), String((_a = a.domainId) !== null && _a !== void 0 ? _a : "")]; })), new Map(((_d = projSnap === null || projSnap === void 0 ? void 0 : projSnap.docs) !== null && _d !== void 0 ? _d : []).map((d) => { var _a; return [d.id, String((_a = d.data().domainId) !== null && _a !== void 0 ? _a : "")]; })), sharedDomains);
     // Intention du jour (onglet Objectifs du coaché) — détail uniquement,
     // comme le programme dont elle fait partie.
-    const rawIntention = (_r = schedSnap.data()) === null || _r === void 0 ? void 0 : _r.intention;
+    const rawIntention = (_e = schedSnap.data()) === null || _e === void 0 ? void 0 : _e.intention;
     const intention = typeof rawIntention === "string" && rawIntention.trim() !== ""
         ? rawIntention.trim()
         : null;
     // Badges (des faits, périmètre des domaines partagés pour les séries) et,
     // si la granularité « état » est accordée, l'élan de la semaine.
-    const [badgesDoc, metaDoc] = await Promise.all([
-        db_1.db.doc(`users/${coacheeUid}/data/badges`).get(),
-        db_1.db.doc(`users/${coacheeUid}/data/meta`).get(),
-    ]);
-    const metaData = metaDoc.exists ? metaDoc.data() : {};
+    const badgesDoc = await db_1.db.doc(`users/${coacheeUid}/data/badges`).get();
     const badges = (0, badges_mcp_1.badgesSummary)((0, badges_mcp_1.badgesForCoach)(badgesDoc.exists ? (0, badges_mcp_1.parseSnapshot)(badgesDoc.data()) : null, sharedDomains), (0, badges_mcp_1.parseHunts)(metaData.badgeHunts));
     if (badges)
         delete badges._hint;
@@ -316,8 +197,6 @@ async function buildDashboard(coacheeUid, sharing) {
     const signals = (0, coach_signals_1.signalsForCoach)(badgesDoc.exists ? badgesDoc.data().signals : null, sharing, sharedDomains);
     let elan = null;
     if (sharing.state) {
-        const tz = typeof metaData.tzOffsetMin === "number" ? metaData.tzOffsetMin : null;
-        const dayStart = typeof metaData.dayStartMin === "number" ? metaData.dayStartMin : elan_1.DEFAULT_DAY_START_MIN;
         const fromYmd = new Date(now.getTime() - 8 * 86400000).toISOString().slice(0, 10);
         const [moodSnap, schedSnapW, hitsSnapW] = await Promise.all([
             db_1.db.collection(`users/${coacheeUid}/mood_marks`).where("ymd", ">=", fromYmd).get(),
@@ -328,7 +207,7 @@ async function buildDashboard(coacheeUid, sharing) {
             marks: moodSnap.docs.map((d) => d.data()),
             schedulesByYmd: new Map(schedSnapW.docs.map((d) => [d.id, (d.data().blocks || [])])),
             hits: hitsSnapW.docs.map((d) => d.data()),
-            sessions: ((_s = sessSnap === null || sessSnap === void 0 ? void 0 : sessSnap.docs) !== null && _s !== void 0 ? _s : []).map((d) => d.data()),
+            sessions: sessions,
             activities: actSnap.docs.map((d) => (Object.assign({ id: d.id }, d.data()))),
             todayYmd: (0, elan_1.livedParts)(now, tz, dayStart).ymd,
             offsetMin: tz,
@@ -359,14 +238,13 @@ async function buildDashboard(coacheeUid, sharing) {
         elan,
         domains,
         activities,
-        engagements,
-        weeks,
-        lastActivityAt: lastActivityAt == null
-            ? null
-            : new Date(lastActivityAt).toISOString(),
+        objectives: contract.objectives.map((o) => (Object.assign(Object.assign({}, o), { lines: (0, coach_contract_1.objectiveLines)(o) }))),
+        engagements: contract.engagements,
+        weeks: contract.weeks,
+        lastActivityAt: contract.lastActivityAt,
         todayBlocks: detail ? blocks : null,
-        weekMinutesByActivity: detail ? minutesByActivity : null,
-        pendingIdeas: detail ? ((_t = capSnap === null || capSnap === void 0 ? void 0 : capSnap.size) !== null && _t !== void 0 ? _t : 0) : null,
+        weekMinutesByActivity: detail ? contract.minutesByActivity : null,
+        pendingIdeas: detail ? ((_f = capSnap === null || capSnap === void 0 ? void 0 : capSnap.size) !== null && _f !== void 0 ? _f : 0) : null,
         intention: detail ? intention : null,
     };
 }
@@ -374,19 +252,16 @@ async function buildDashboard(coacheeUid, sharing) {
 // Texte déterministe prêt à relire/copier avant séance — les chiffres du
 // dashboard + la fiche (notes, prochaine séance). Aucune IA : les faits.
 function buildPresessionReport(fiche, dash) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
     const name = (_b = (_a = fiche.name) !== null && _a !== void 0 ? _a : fiche.email) !== null && _b !== void 0 ? _b : "Coaché";
-    const today = new Date().toISOString().slice(0, 10);
-    const engagements = (_c = dash.engagements) !== null && _c !== void 0 ? _c : [];
-    const kept = engagements.filter((e) => e.kept === true).length;
-    const weeks = (_d = dash.weeks) !== null && _d !== void 0 ? _d : [];
+    const today = String((_c = dash.date) !== null && _c !== void 0 ? _c : new Date().toISOString().slice(0, 10));
+    const engagements = (_d = dash.engagements) !== null && _d !== void 0 ? _d : [];
+    const weeks = (_e = dash.weeks) !== null && _e !== void 0 ? _e : [];
     const lines = [];
     lines.push(`RAPPORT DE PRÉ-SÉANCE — ${name} — ${today}`);
     lines.push("");
-    lines.push(`Engagements (7 derniers jours) : ${kept} / ${engagements.length} tenus`);
-    for (const e of engagements) {
-        lines.push(`  ${e.kept === true ? "✅" : "▢"} ${e.label} — ${e.done} / ${e.target}`);
-    }
+    for (const l of (0, coach_contract_1.contractReportLines)((_f = dash.objectives) !== null && _f !== void 0 ? _f : [], engagements))
+        lines.push(l);
     if (weeks.length > 0) {
         lines.push("");
         lines.push(`Tendance : ${weeks.map((w) => { var _a; return `${(_a = w.label) !== null && _a !== void 0 ? _a : w.startYmd} ${w.pct} %`; }).join(" · ")}`);
@@ -400,12 +275,12 @@ function buildPresessionReport(fiche, dash) {
     const badges = dash.badges;
     if (badges) {
         lines.push(`Badges : ${badges.acquired} / ${badges.total} paliers${badges.lastObtained ? ` · dernier obtenu : ${badges.lastObtained}` : ""}`);
-        const hunts = (_e = badges.hunts) !== null && _e !== void 0 ? _e : [];
+        const hunts = (_g = badges.hunts) !== null && _g !== void 0 ? _g : [];
         if (hunts.length)
             lines.push(`  En chasse : ${hunts.join(" · ")}`);
         const embers = badges.embers;
         if (embers) {
-            const re = (_f = embers.rekindled) !== null && _f !== void 0 ? _f : [];
+            const re = (_h = embers.rekindled) !== null && _h !== void 0 ? _h : [];
             lines.push(`  Braises : ${embers.stock} en réserve${re.length ? ` · séries rallumées (30 j) : ${re.join(" · ")}` : ""}`);
         }
     }
@@ -416,7 +291,7 @@ function buildPresessionReport(fiche, dash) {
     if (sig) {
         for (const l of (0, coach_signals_1.signalReportLines)(sig))
             lines.push(l);
-        const pts = (_g = dash.talkingPoints) !== null && _g !== void 0 ? _g : [];
+        const pts = (_j = dash.talkingPoints) !== null && _j !== void 0 ? _j : [];
         if (pts.length) {
             lines.push("");
             lines.push("À aborder en séance :");
@@ -424,8 +299,8 @@ function buildPresessionReport(fiche, dash) {
                 lines.push(`  • ${p}`);
         }
     }
-    const minutes = (_h = dash.weekMinutesByActivity) !== null && _h !== void 0 ? _h : null;
-    const actNames = new Map(((_j = dash.activities) !== null && _j !== void 0 ? _j : []).map((a) => [String(a.id), String(a.name)]));
+    const minutes = (_k = dash.weekMinutesByActivity) !== null && _k !== void 0 ? _k : null;
+    const actNames = new Map(((_l = dash.activities) !== null && _l !== void 0 ? _l : []).map((a) => [String(a.id), String(a.name)]));
     if (minutes != null && Object.keys(minutes).length > 0) {
         const top = Object.entries(minutes)
             .sort((a, b) => b[1] - a[1])
@@ -434,10 +309,10 @@ function buildPresessionReport(fiche, dash) {
         lines.push(`Temps (7 j) : ${top.join(" · ")}`);
     }
     lines.push("");
-    if ((_k = fiche.nextSession) === null || _k === void 0 ? void 0 : _k.trim()) {
+    if ((_m = fiche.nextSession) === null || _m === void 0 ? void 0 : _m.trim()) {
         lines.push(`Prochaine séance : ${fiche.nextSession.trim()}`);
     }
-    if ((_l = fiche.notes) === null || _l === void 0 ? void 0 : _l.trim()) {
+    if ((_o = fiche.notes) === null || _o === void 0 ? void 0 : _o.trim()) {
         lines.push(`Notes de coaching :`);
         lines.push(fiche.notes.trim());
     }
