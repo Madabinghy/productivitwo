@@ -650,7 +650,8 @@ class TodayViewState extends State<TodayView> {
   }
 
   /// Nouveau bloc : à [at] (clic dans la frise), sinon au prochain quart
-  /// d'heure après la fin du dernier bloc (demain : à partir de 8 h).
+  /// d'heure après la fin du dernier bloc (demain : à partir de 8 h). Même
+  /// fenêtre complète que Cette semaine : mode, activité, projets, titre.
   Future<void> _addBlock({int? at, int duration = 30}) async {
     final date = _cardDate;
     var start = at;
@@ -662,15 +663,14 @@ class TodayViewState extends State<TodayView> {
       }
       start = math.min(((start! + 14) ~/ 15) * 15, 23 * 60 + 45);
     }
-    final created = await showScheduleBlockDialog(
+    final created = await showNewBlockDialog(
       context,
-      isNew: true,
-      block: ScheduleBlock(
-        startTime:
-            '${(start ~/ 60).toString().padLeft(2, '0')}:${(start % 60).toString().padLeft(2, '0')}',
-        durationMin: duration,
-        title: '',
-      ),
+      startTime:
+          '${(start ~/ 60).toString().padLeft(2, '0')}:${(start % 60).toString().padLeft(2, '0')}',
+      durationMin: duration,
+      activities: widget.activities,
+      projects: widget.projects,
+      domains: widget.domains,
     );
     if (created == null || !mounted) return;
     await widget.sync.upsertScheduleBlock(date, created);
@@ -1247,7 +1247,7 @@ class TodayViewState extends State<TodayView> {
   }
 
   void _openTomorrow() => showTomorrowScheduleDialog(context, widget.sync,
-      projects: widget.projects, activities: widget.activities, dayStartMin: widget.dayStartMin);
+      projects: widget.projects, activities: widget.activities, domains: widget.domains, dayStartMin: widget.dayStartMin);
 
   // ── MAINTENANT ──────────────────────────────────────────────────────────────
 

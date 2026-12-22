@@ -14,7 +14,8 @@ import 'package:productivitwo_v1/web/theme_tokens.dart';
 /// Retourne le bloc modifié (ou créé) via `Navigator.pop`, ou `null` si annulé.
 /// La suppression est un soft-delete : `status: 'deleted'` sur le bloc rendu.
 ///
-/// Avec [activities] et [projects] (Cette semaine), la fenêtre montre et règle
+/// Avec [activities] et [projects] (Cette semaine, et la création depuis
+/// Aujourd'hui), la fenêtre montre et règle
 /// CE QUE LE BLOC PORTE : un mode, une activité, un projet ou une tâche
 /// (`utils/block_stack.dart`). Sans eux, les liens du bloc sont gardés tels quels.
 Future<ScheduleBlock?> showScheduleBlockDialog(
@@ -41,6 +42,25 @@ Future<ScheduleBlock?> showScheduleBlockDialog(
             onRework: onRework),
   );
 }
+
+/// Créer un bloc depuis Aujourd'hui ou « Demain → » : la fenêtre complète, tout
+/// ce que le bloc porte se choisit avant de l'ajouter.
+Future<ScheduleBlock?> showNewBlockDialog(
+  BuildContext context, {
+  required String startTime,
+  required int durationMin,
+  required List<Activity> activities,
+  required List<Project> projects,
+  required List<Domain> domains,
+}) =>
+    showScheduleBlockDialog(
+      context,
+      isNew: true,
+      block: ScheduleBlock(startTime: startTime, durationMin: durationMin, title: ''),
+      activities: activities,
+      projects: projects,
+      domains: domains,
+    );
 
 const _kCategories = [
   ('project', 'Projet'),

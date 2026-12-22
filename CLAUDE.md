@@ -1929,7 +1929,7 @@ Deep work / Petites choses lâchée SUR un bloc s'y ajoute (`_stackOn`, survol �
 Annuler ») au lieu de créer un bloc ; jamais sur un jour passé, un besoin de base ni la suite d'une nuit ; le bloc affiche ses couches
 sous l'heure (`_layersLineOf`, `week-layers-<id>`) ; la Montre suisse « reste » retranche tout bloc à venir qui porte l'activité, tâche
 visée ou non. **« Modifier le bloc »** (`schedule_block_dialog.dart`, avec `activities` / `projects` / `domains` — Cette semaine
-seulement, Aujourd'hui garde l'ancienne fenêtre) : section CE BLOC PORTE = Mode (puces, re-toucher = retirer) · Activité · Projet ·
+seulement ; dans Aujourd'hui, à la création seulement) : section CE BLOC PORTE = Mode (puces, re-toucher = retirer) · Activité · Projet ·
 Tâche ou séance (« Tout le projet ») ; boutons du bas en `Wrap` (ils débordaient). `upsertScheduleBlock` retire `timeBlock` de la
 fusion quand le mode est enlevé. **Mobile** (main.dart) : un bloc de tâche qui porte une activité-temps lance le chrono sur ELLE sans
 demander (`_blockTimeActivity`) ; un Deep work qui porte projet + activité ouvre l'Offensive sur le projet, commence par l'action
@@ -3027,7 +3027,8 @@ Tests : `test/week_rank_band_test.dart`.
 **Composer un bloc dès la création** (2026-12-22, retour user : il fallait créer le bloc puis le rouvrir) : dans Cette semaine web, « Composer :
 mode, activité, projet, titre » (choix d'un créneau vide, `BlockPicker(compose:)`) et « + Ajouter un bloc » (panneau d'un jour) ouvrent la même
 fenêtre que « Modifier le bloc », CE BLOC PORTE en tête (`_blockDialog(isNew:)`) ; le titre et la catégorie se remplissent d'après les choix.
-Les choix en un clic du créneau (Deep work, activités fréquentes) restent. Pas dans l'Aujourd'hui web.
+Les choix en un clic du créneau (Deep work, activités fréquentes) restent. **Aussi dans Aujourd'hui web** (même jour) : clic sur un créneau vide de la frise, « + » d'un bloc,
+« + Ajouter un bloc » et le dialog « Demain → » ouvrent directement cette fenêtre complète (`showNewBlockDialog`, `schedule_block_dialog.dart`) ; « Modifier le bloc » y reste l'ancienne fenêtre.
 
 **Plus de capacité par jour** (2026-12-22, décision user) : UN seul chiffre par jour, l'effort visé. La capacité (`data/meta.weekCapacityMin`,
 son dialog, « journée bloquée », `autoPlace`) est retirée et n'est plus lue. Des limites par jour de semaine (`data/meta.dayLimits`, « Mes
