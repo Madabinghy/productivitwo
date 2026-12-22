@@ -3024,6 +3024,11 @@ tâche › » = l'ancien dialog). La petite jauge « posé sur capacité » de l
 `leisureActivityIds` (natures de `data/meta.lifeNatures`) : la détente ne compte plus comme du temps actif sur le web non plus.
 Tests : `test/week_rank_band_test.dart`.
 
+**Composer un bloc dès la création** (2026-12-22, retour user : il fallait créer le bloc puis le rouvrir) : dans Cette semaine web, « Composer :
+mode, activité, projet, titre » (choix d'un créneau vide, `BlockPicker(compose:)`) et « + Ajouter un bloc » (panneau d'un jour) ouvrent la même
+fenêtre que « Modifier le bloc », CE BLOC PORTE en tête (`_blockDialog(isNew:)`) ; le titre et la catégorie se remplissent d'après les choix.
+Les choix en un clic du créneau (Deep work, activités fréquentes) restent. Pas dans l'Aujourd'hui web.
+
 **Plus de capacité par jour** (2026-12-22, décision user) : UN seul chiffre par jour, l'effort visé. La capacité (`data/meta.weekCapacityMin`,
 son dialog, « journée bloquée », `autoPlace`) est retirée et n'est plus lue. Des limites par jour de semaine (`data/meta.dayLimits`, « Mes
 limites ») ont été en ligne quelques heures puis RETIRÉES (« ça complexifie pour rien ») : ne pas les réintroduire ; pour un jour particulier,

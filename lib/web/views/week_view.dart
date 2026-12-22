@@ -1074,8 +1074,15 @@ class _WeekViewState extends State<WeekView> {
       return;
     }
     final key = ymdOf(d);
-    final updated = await showScheduleBlockDialog(context,
+    final updated = await _blockDialog(b);
+    if (updated == null || !mounted) return;
+    setState(() {});
+    await widget.sync.upsertScheduleBlock(key, updated);
+  }
+
+  Future<ScheduleBlock?> _blockDialog(ScheduleBlock b, {bool isNew = false}) => showScheduleBlockDialog(context,
         block: b,
+        isNew: isNew,
         activities: widget.activities,
         projects: widget.projects,
         domains: widget.domains,
@@ -1084,10 +1091,6 @@ class _WeekViewState extends State<WeekView> {
           final s = t.taskId == null ? null : _sessionOfTask(t.taskId!);
           if (s != null) await _reworkSession(s);
         });
-    if (updated == null || !mounted) return;
-    setState(() {});
-    await widget.sync.upsertScheduleBlock(key, updated);
-  }
 
   // ── Empiler sur un bloc (2026-11-16) ──────────────────────────────────────
   // Un bloc porte un MODE (Deep work · Petites choses), une ACTIVITÉ (où le
@@ -1957,16 +1960,17 @@ class _WeekViewState extends State<WeekView> {
               minute: minute,
               blocks: _dayBlocks(d),
               now: DateTime.now(),
+              compose: true,
             ),
           ),
         ),
       ),
     );
-    if (!mounted) return;
-    if (picked is ScheduleBlock) {
+    if (!mounted || picked is! ScheduleBlock) return;
+    if (picked.title.isNotEmpty) {
       await _postBlocks(d, [picked], '${picked.title} · ${picked.startTime}');
-    } else if (picked == BlockPicker.kTitle) {
-      await _addBlockOn(d, at: minute);
+    } else {
+      await _addBlockOn(d, picked);
     }
   }
 
@@ -2074,11 +2078,11 @@ class _WeekViewState extends State<WeekView> {
     if (mounted) setState(() => _bandBusy = false);
   }
 
-  Future<void> _addBlockOn(DateTime d, {int? at}) async {
-    final created = await showScheduleBlockDialog(context,
-        isNew: true, block: ScheduleBlock(startTime: at == null ? '09:00' : _hhmm(at), durationMin: 60, title: ''));
+  /// Nouveau bloc, avec tout ce qu'il porte dès la création : mode, activité, projets, titre.
+  Future<void> _addBlockOn(DateTime d, [ScheduleBlock? draft]) async {
+    final created = await _blockDialog(draft ?? ScheduleBlock(startTime: '09:00', durationMin: 60, title: ''), isNew: true);
     if (created == null || !mounted) return;
-    await widget.sync.upsertScheduleBlock(ymdOf(d), created);
+    await _postBlocks(d, [created], '${created.title} · ${created.startTime}');
   }
 
   Future<void> _prepareDay(DateTime d) async {

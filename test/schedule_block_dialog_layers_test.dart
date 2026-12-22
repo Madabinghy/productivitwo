@@ -21,7 +21,7 @@ void main() {
   ];
   final domains = [Domain(id: 'd1', name: 'Travail')];
 
-  Future<ScheduleBlock?> Function() open(WidgetTester tester, ScheduleBlock block, {bool withLists = true}) {
+  Future<ScheduleBlock?> Function() open(WidgetTester tester, ScheduleBlock block, {bool withLists = true, bool isNew = false}) {
     ScheduleBlock? result;
     var closed = false;
     return () async {
@@ -35,6 +35,7 @@ void main() {
                 onPressed: () async {
                   result = await showScheduleBlockDialog(ctx,
                       block: block,
+                      isNew: isNew,
                       activities: withLists ? activities : null,
                       projects: withLists ? projects : null,
                       domains: domains);
@@ -90,6 +91,31 @@ void main() {
     expect(block.extraTargets, hasLength(1));
     // Le titre posé par l'app a suivi les couches.
     expect(block.title, 'Deep work · Préparer la séance + 1');
+  });
+
+  testWidgets('à la création : mode, activité et projet tout de suite, le titre se remplit', (tester) async {
+    final block = ScheduleBlock(startTime: '19:00', durationMin: 60, title: '');
+    await open(tester, block, isNew: true)();
+    FilledButton add() => tester.widget(find.widgetWithText(FilledButton, 'Ajouter'));
+    expect(add().onPressed, isNull, reason: 'rien de choisi, pas de titre');
+    await tester.tap(find.byKey(const ValueKey('block-mode-deep')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Deep work'), findsOneWidget);
+    // Se raviser : le titre de l'app s'efface.
+    await tester.tap(find.byKey(const ValueKey('block-mode-deep')));
+    await tester.pumpAndSettle();
+    expect(add().onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('block-mode-deep')));
+    await tester.pumpAndSettle();
+    await pick(tester, 'block-activity', 'Interventions');
+    await pick(tester, 'block-project', 'Maths 6e');
+    await pick(tester, 'block-task-0', 'Corriger les copies');
+    await tester.ensureVisible(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    expect(BlockLayers.of(block), const BlockLayers(timeBlock: 'deep', activityId: 'a1', targets: [BlockTarget(projectId: 'p1', taskId: 't2')]));
+    expect((block.title, block.category, block.startTime), ('Deep work · Corriger les copies', 'project', '19:00'));
   });
 
   testWidgets('retirer la cible principale : la suivante prend sa place', (tester) async {
