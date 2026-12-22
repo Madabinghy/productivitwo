@@ -53,7 +53,7 @@ import { generateWeeklyReport, mondayOf } from "./weekly_report";
 import { summarizeObjectives } from "./objectives";
 import { titleAdvice } from "./title_style";
 import { blockAdvice, activityLoad, activityLoadLabel } from "./block_style";
-import { normalizeExtraTargets, extraTargetLinks } from "./block_targets";
+import { normalizeExtraTargets, extraTargetLinks, patchBlockTargets, MAX_BLOCK_TARGETS } from "./block_targets";
 import { migrateTaskFocusDates, migrateOwnFocusDates, focusedActions } from "./focus_dates";
 import {
   summarizeTrajectory, objectiveStartYmd, isReadingDue, parseMetric, parseReadings, upsertReading, latestReading,
@@ -3402,9 +3402,13 @@ async function executeUpdateBlock(
     skipReason?: string; delete?: boolean;
     moveTo?: { date: string; startTime: string };
     projectId?: string; taskId?: string; activityId?: string; actionId?: string;
+    extraTargets?: unknown;
   }
 ): Promise<string> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return `Date invalide : ${date}. Format attendu : YYYY-MM-DD`;
+  if (updates.extraTargets !== undefined && !Array.isArray(updates.extraTargets)) {
+    return "extraTargets : liste attendue ([{projectId, taskId?, actionId?}], [] = retirer les cibles suivantes).";
+  }
   if (updates.delete === true) updates = { ...updates, status: "deleted" };
   const ref = db.doc(`users/${uid}/daily_schedules/${date}`);
   const snap = await ref.get();
@@ -3519,16 +3523,34 @@ async function executeUpdateBlock(
   for (const k of ["projectId", "taskId", "activityId", "actionId"] as const) {
     if (updates[k] !== undefined) patch[k] = updates[k] ? updates[k] : null;
   }
+  const targets = patchBlockTargets(blocks[idx], updates);
+  if (targets) {
+    const { ignored: _ignored, ...links } = targets;
+    Object.assign(patch, links);
+  }
   if (!Object.keys(patch).length) return "Rien à modifier.";
 
   const before = String(blocks[idx].title ?? blockId);
   blocks[idx] = { ...blocks[idx], ...patch };
+  // Comme l'app : le champ n'existe que s'il porte des cibles.
+  if (targets && !targets.extraTargets.length) delete blocks[idx].extraTargets;
   await ref.update({ blocks });
+  const targetsNote = targets
+    ? ` Cibles du bloc : ${[
+        ...(targets.projectId
+          ? [`projet:${targets.projectId}${targets.taskId ? ` tâche:${targets.taskId}` : ""}${targets.actionId ? ` action:${targets.actionId}` : ""}`]
+          : []),
+        ...extraTargetLinks(targets.extraTargets),
+      ].join(" · ") || "aucune"}.` +
+      (targets.ignored
+        ? ` ⚠️ ${targets.ignored} cible(s) écartée(s) : en double, sans projectId, ou au-delà de ${MAX_BLOCK_TARGETS} au total.`
+        : "")
+    : "";
   const after = String(blocks[idx].title);
   const what = Object.keys(patch).filter((k) => k !== "doneAt").join(", ");
   return before !== after
-    ? `✅ Bloc « ${before} » → « ${after} » (${what}).`
-    : `✅ Bloc « ${before} » mis à jour (${what}).`;
+    ? `✅ Bloc « ${before} » → « ${after} » (${what}).${targetsNote}`
+    : `✅ Bloc « ${before} » mis à jour (${what}).${targetsNote}`;
 }
 
 async function executeGetAssistantMessages(uid: string): Promise<string> {

@@ -1,4 +1,15 @@
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendFcmPush = sendFcmPush;
 exports.executeSetMode = executeSetMode;
@@ -3096,6 +3107,9 @@ async function executeUpdateBlock(uid, date, blockId, updates) {
     var _a, _b, _c, _d, _e;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
         return `Date invalide : ${date}. Format attendu : YYYY-MM-DD`;
+    if (updates.extraTargets !== undefined && !Array.isArray(updates.extraTargets)) {
+        return "extraTargets : liste attendue ([{projectId, taskId?, actionId?}], [] = retirer les cibles suivantes).";
+    }
     if (updates.delete === true)
         updates = Object.assign(Object.assign({}, updates), { status: "deleted" });
     const ref = db_1.db.doc(`users/${uid}/daily_schedules/${date}`);
@@ -3205,16 +3219,35 @@ async function executeUpdateBlock(uid, date, blockId, updates) {
         if (updates[k] !== undefined)
             patch[k] = updates[k] ? updates[k] : null;
     }
+    const targets = (0, block_targets_1.patchBlockTargets)(blocks[idx], updates);
+    if (targets) {
+        const { ignored: _ignored } = targets, links = __rest(targets, ["ignored"]);
+        Object.assign(patch, links);
+    }
     if (!Object.keys(patch).length)
         return "Rien à modifier.";
     const before = String((_e = blocks[idx].title) !== null && _e !== void 0 ? _e : blockId);
     blocks[idx] = Object.assign(Object.assign({}, blocks[idx]), patch);
+    // Comme l'app : le champ n'existe que s'il porte des cibles.
+    if (targets && !targets.extraTargets.length)
+        delete blocks[idx].extraTargets;
     await ref.update({ blocks });
+    const targetsNote = targets
+        ? ` Cibles du bloc : ${[
+            ...(targets.projectId
+                ? [`projet:${targets.projectId}${targets.taskId ? ` tâche:${targets.taskId}` : ""}${targets.actionId ? ` action:${targets.actionId}` : ""}`]
+                : []),
+            ...(0, block_targets_1.extraTargetLinks)(targets.extraTargets),
+        ].join(" · ") || "aucune"}.` +
+            (targets.ignored
+                ? ` ⚠️ ${targets.ignored} cible(s) écartée(s) : en double, sans projectId, ou au-delà de ${block_targets_1.MAX_BLOCK_TARGETS} au total.`
+                : "")
+        : "";
     const after = String(blocks[idx].title);
     const what = Object.keys(patch).filter((k) => k !== "doneAt").join(", ");
     return before !== after
-        ? `✅ Bloc « ${before} » → « ${after} » (${what}).`
-        : `✅ Bloc « ${before} » mis à jour (${what}).`;
+        ? `✅ Bloc « ${before} » → « ${after} » (${what}).${targetsNote}`
+        : `✅ Bloc « ${before} » mis à jour (${what}).${targetsNote}`;
 }
 async function executeGetAssistantMessages(uid) {
     const [pendingSnap, shownSnap] = await Promise.all([
