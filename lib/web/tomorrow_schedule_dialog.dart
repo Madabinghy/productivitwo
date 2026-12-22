@@ -30,12 +30,13 @@ Future<void> showTomorrowScheduleDialog(
   FirestoreSync sync, {
   List<Project> projects = const [],
   List<Activity> activities = const [],
+  List<Domain> domains = const [],
   int dayStartMin = kDefaultDayStartMin,
 }) =>
     showDesktopDialog<void>(context,
         maxWidth: 660,
         builder: (_) => _TomorrowScheduleDialog(
-            sync: sync, projects: projects, activities: activities, dayStartMin: dayStartMin));
+            sync: sync, projects: projects, activities: activities, domains: domains, dayStartMin: dayStartMin));
 
 const _kMonths = [
   'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
@@ -47,8 +48,9 @@ class _TomorrowScheduleDialog extends StatefulWidget {
   final int dayStartMin;
   final List<Project> projects;
   final List<Activity> activities;
+  final List<Domain> domains;
   const _TomorrowScheduleDialog(
-      {required this.sync, this.dayStartMin = kDefaultDayStartMin, required this.projects, required this.activities});
+      {required this.sync, this.dayStartMin = kDefaultDayStartMin, required this.projects, required this.activities, required this.domains});
 
   @override
   State<_TomorrowScheduleDialog> createState() => _TomorrowScheduleDialogState();
@@ -120,10 +122,13 @@ class _TomorrowScheduleDialogState extends State<_TomorrowScheduleDialog> {
     final blocks = _blocks ?? const <ScheduleBlock>[];
     final start = firstFreeSlot(blocks, 30, window: _window) ??
         math.min(blocks.fold<int>(_window.startMin, (m, b) => math.max(m, blockEndMin(b))), 23 * 60 + 30);
-    final created = await showScheduleBlockDialog(
+    final created = await showNewBlockDialog(
       context,
-      isNew: true,
-      block: ScheduleBlock(startTime: minToClock(start), durationMin: 30, title: ''),
+      startTime: minToClock(start),
+      durationMin: 30,
+      activities: widget.activities,
+      projects: widget.projects,
+      domains: widget.domains,
     );
     if (created == null || !mounted) return;
     await widget.sync.upsertScheduleBlock(_date, created);
