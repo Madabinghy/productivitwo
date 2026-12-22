@@ -217,7 +217,7 @@ void main() {
     await t.pump();
     final hero = t.getRect(find.byKey(const Key('hours-hero')));
     expect(hero.width, closeTo(344, .5));
-    expect(hero.height, lessThanOrEqualTo(215));
+    expect(hero.height, lessThanOrEqualTo(362));
     expect(hero.bottom, lessThan(box(t, 'PROGRAMME').top));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(text('rank-tile-level'), '7 JOURS · RANG 18 SUR 25');

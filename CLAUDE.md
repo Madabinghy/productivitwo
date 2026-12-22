@@ -2999,6 +2999,15 @@ garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
   aussi DIRECTEMENT au tap sur le titre du rang de la carte (« 7 JOURS · RANG 15 SUR 25 » + son nom, `rank-tile-title`, demande user 2026-12-22). Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
   `SHOT_DIR=<dossier>` y dépose deux captures).
 
+**La semaine dans la carte des 7 jours** (2026-12-22, maquette validée « La semaine sous le widget des 7 jours », version A + la règle
+gardée dessous, demande user) : dans `WeekHoursHero`, entre la jauge et la règle du jour (`day-rule`), `RankWeekChart`
+(`rank_plan_sheet.dart`) = la stratégie du LUNDI au DIMANCHE, toujours sept colonnes (`hero-day-<i>` ; jours passés = ce qui a été fait,
+en vert ou ambre pâle, sans T). Calcul = `rankBand` du web (`weekFactsNow`, gardé avec la jauge comme `dayRuleNow`). Toucher un jour = son
+détail dessous (`hero-said`, `hero-detail`) ; « Ma semaine › » (`hero-week`) = « Monter de rang » ouvert sur ce jour. Colonne partagée avec
+la feuille : `RankDayColumn`. Programme relu au plus toutes les 10 min ou quand celui du jour bouge. La ligne « Demain · mardi dernier… »
+est retirée (`DayRuleTomorrow`, `weightOf`). Rien pendant Le minimum. La carte fait environ 355 px (210 avant) : la dernière rangée de tuiles
+passe sous les boutons flottants ou demande de défiler (à l'essai).
+
 **Planifier une journée depuis la stratégie** (2026-12-22, maquette validée « Planifier depuis la stratégie », lot 1 sur 3) : bouton
 « Planifier mardi › » (`rank-plan-open-day`) sous le jour touché de « Monter de rang » → `showDayPlanner` (`widgets/day_planner_screen.dart`,
 plein écran) : ‹ › jours, « 6 h sur 9 h 43 visées · il manque 3 h 43 » en direct (`postedActiveMin`, aujourd'hui = fait + ce qui reste posé), la

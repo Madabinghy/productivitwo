@@ -13,6 +13,7 @@ class WeekFacts {
   const WeekFacts({required this.rule, required this.active});
 }
 
+/// [known] : la règle du jour déjà calculée.
 WeekFacts weekFacts({
   required List<Session> sessions,
   required List<Activity> activities,
@@ -20,9 +21,17 @@ WeekFacts weekFacts({
   required List<DateTime> dates,
   Set<String> leisureIds = const {},
   int dayStartMin = 0,
+  DayRule? known,
 }) {
-  final level = rankLevelOf(weekHours(sessions: sessions, activities: activities, leisureIds: leisureIds, now: now).activeMin);
-  final rule = dayRule(sessions: sessions, activities: activities, now: now, level: level, leisureIds: leisureIds, dayStartMin: dayStartMin);
+  final rule = known ??
+      dayRule(
+        sessions: sessions,
+        activities: activities,
+        now: now,
+        level: rankLevelOf(weekHours(sessions: sessions, activities: activities, leisureIds: leisureIds, now: now).activeMin),
+        leisureIds: leisureIds,
+        dayStartMin: dayStartMin,
+      );
   final first = dates.first;
   // Un jour passé affiché a besoin des 6 jours d'avant (son rang) et du même jour de la semaine d'avant.
   final days = <DateTime>[];

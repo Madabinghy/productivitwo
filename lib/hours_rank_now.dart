@@ -4,6 +4,7 @@ import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/minimum.dart' show minimumOn;
 import 'package:productivitwo_v1/utils/rank_history.dart';
+import 'package:productivitwo_v1/utils/rank_band.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
@@ -101,6 +102,19 @@ DayRule dayRuleNow(AppLogic logic, WeekHours h, {DateTime? now}) => _rules[h] ??
       level: rankLevelOf(h.activeMin),
       leisureIds: leisureActivityIds,
       dayStartMin: logic.dayStartMin,
+    );
+
+final _facts = Expando<WeekFacts>();
+
+/// Les heures actives de la semaine [dates] (celle de [dayRuleNow]) ; gardées avec la jauge [h], comme la règle du jour.
+WeekFacts weekFactsNow(AppLogic logic, WeekHours h, List<DateTime> dates, {DateTime? now}) => _facts[h] ??= weekFacts(
+      sessions: logic.state.sessions,
+      activities: logic.state.activities,
+      now: now ?? DateTime.now(),
+      dates: dates,
+      leisureIds: leisureActivityIds,
+      dayStartMin: logic.dayStartMin,
+      known: dayRuleNow(logic, h, now: now),
     );
 
 /// Les mois de l'historique des rangs, tels que l'app les a affichés, et les heures actives de chaque jour.

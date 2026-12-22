@@ -143,6 +143,22 @@ void main() {
     expect(postedActiveMin(s, const {}, fromMin: 24 * 60 + 30), 0);
   });
 
+  testWidgets('la carte en milieu de semaine : les jours passés disent ce qui a été fait', (t) async {
+    final wed = DateTime(2026, 12, 23, 12);
+    final all = [...sessions, Session(id: 'u', activityId: 'a', startAt: DateTime(2026, 12, 22, 6), endAt: DateTime(2026, 12, 22, 10))];
+    final logic = AppLogic(AppState(domains: [], activities: acts, sessions: all, habitProgress: []), () {})
+      ..metaLoaded = true
+      ..dayStartMin = 300;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: WeekHoursHero(logic: logic, hours: weekHours(sessions: all, activities: acts, now: wed), now: wed))));
+    String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
+    expect(find.byType(RankDayColumn), findsNWidgets(7));
+    await t.tap(find.byKey(const ValueKey('hero-day-1')));
+    await t.pump();
+    expect(text('hero-said'), 'mardi : 4 h faites');
+    expect(text('hero-level-1'), '${((past.reduce((a, b) => a + b) - past[0] + done) - past[1] + 240) ~/ 240}');
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('la carte puis la stratégie, sur un petit écran', (t) async {
     SharedPreferences.setMockInitialValues({});
     t.view.physicalSize = const Size(780, 2100);
@@ -187,9 +203,25 @@ void main() {
     expect(text('rank-tile-next'), 'encore 2 h 30 pour le rang 16');
     expect(text('day-rule-mark-15'), '✓ 15');
     expect(text('day-rule-need-16'), '11 h 53');
-    expect(text('day-rule-tomorrow'), 'Demain · mardi dernier : 1 h 38 · facile de monter');
-    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(215));
+    // La semaine du lundi au dimanche, entre la jauge et la règle du jour.
+    expect([for (var i = 0; i < 7; i++) t.getRect(find.byKey(ValueKey('hero-day-$i'))).width].every((w) => w > 40), isTrue);
+    expect(t.getRect(find.byKey(const ValueKey('hero-day-0'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const Key('hours-tile'))).bottom - 1));
+    expect(t.getRect(find.byKey(const ValueKey('day-rule'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hero-week'))).bottom - 1));
+    expect(text('hero-said'), startsWith('aujourd\'hui : 9 h 23 sur '));
+    expect(find.byKey(const ValueKey('hero-t-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hero-t-4')), findsNothing);
+    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(362));
     await save('hero');
+    await t.tap(find.byKey(const ValueKey('hero-day-2')));
+    await t.pump();
+    expect(text('hero-said'), startsWith('mercredi : '));
+    expect(t.widget<Text>(find.byKey(const ValueKey('hero-detail'))).textSpan!.toPlainText(), 'semaine passée 5 h 47 · posé 4 h');
+    // « Ma semaine › » ouvre la stratégie sur ce jour-là.
+    await t.tap(find.byKey(const ValueKey('hero-week')));
+    await t.pumpAndSettle();
+    expect(text('rank-plan-picked'), startsWith('Mercredi'));
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
 
     await t.tap(find.byKey(const ValueKey('day-rule')));
     await t.pumpAndSettle();
