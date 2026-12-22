@@ -948,7 +948,7 @@ async function coacheeFiche(uid, email) {
     return { id: doc.id, data: doc.data() };
 }
 exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, async (req, res) => {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     if (req.method === "OPTIONS") {
         res.status(204).send("");
         return;
@@ -970,9 +970,11 @@ exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, a
         uid = decoded.uid;
         // Un email non vérifié ne prouve pas que la fiche est la sienne.
         email = decoded.email_verified === true ? (_b = decoded.email) !== null && _b !== void 0 ? _b : "" : "";
-        anonymous = ((_c = decoded.firebase) === null || _c === void 0 ? void 0 : _c.sign_in_provider) === "anonymous";
+        // Un compte anonyme devenu nommé peut garder ce fournisseur : ce sont ses identités qui font foi.
+        anonymous = ((_c = decoded.firebase) === null || _c === void 0 ? void 0 : _c.sign_in_provider) === "anonymous" &&
+            Object.keys((_e = (_d = decoded.firebase) === null || _d === void 0 ? void 0 : _d.identities) !== null && _e !== void 0 ? _e : {}).length === 0;
     }
-    catch (_h) {
+    catch (_k) {
         res.status(401).json({ error: "Token invalide ou expiré" });
         return;
     }
@@ -992,18 +994,18 @@ exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, a
             if (action === "invitePreview") {
                 res.status(200).json({
                     ok: true, coachName,
-                    consent: (_d = d.consent) !== null && _d !== void 0 ? _d : "pending",
+                    consent: (_f = d.consent) !== null && _f !== void 0 ? _f : "pending",
                     mine: d.coacheeUid === uid,
                     signedIn: !anonymous,
                 });
                 return;
             }
-            const ficheUid = String((_e = d.coacheeUid) !== null && _e !== void 0 ? _e : "") || null;
+            const ficheUid = String((_g = d.coacheeUid) !== null && _g !== void 0 ? _g : "") || null;
             const plan = (0, coach_link_1.planClaim)({
                 accept: accept !== false,
                 uid, anonymous, ficheUid,
                 ficheAccountGone: !!ficheUid && ficheUid !== uid && await accountGone(ficheUid),
-                consent: String((_f = d.consent) !== null && _f !== void 0 ? _f : "pending"),
+                consent: String((_h = d.consent) !== null && _h !== void 0 ? _h : "pending"),
                 sharedDomainCount: sharingOf(d).domainIds.length,
                 otherActive: await hasOtherActiveCoach(snap.id, uid, [email]),
             });
@@ -1050,7 +1052,7 @@ exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, a
             res.status(200).json({
                 linked: true,
                 coachName,
-                consent: (_g = fiche.data.consent) !== null && _g !== void 0 ? _g : "pending",
+                consent: (_j = fiche.data.consent) !== null && _j !== void 0 ? _j : "pending",
                 sharing: sharingOf(fiche.data),
             });
             return;

@@ -1004,7 +1004,9 @@ export const coacheeApi = onRequest(
       uid = decoded.uid;
       // Un email non vérifié ne prouve pas que la fiche est la sienne.
       email = decoded.email_verified === true ? decoded.email ?? "" : "";
-      anonymous = decoded.firebase?.sign_in_provider === "anonymous";
+      // Un compte anonyme devenu nommé peut garder ce fournisseur : ce sont ses identités qui font foi.
+      anonymous = decoded.firebase?.sign_in_provider === "anonymous" &&
+        Object.keys(decoded.firebase?.identities ?? {}).length === 0;
     } catch {
       res.status(401).json({ error: "Token invalide ou expiré" }); return;
     }
