@@ -174,6 +174,10 @@ un bloc ordinaire du programme, même retiré ou sauté (`isCopyOfBlock`, même 
 comme un rendez-vous. Une **copie faite à la main** dans Google (« Dupliquer » un événement poussé par l'app) garde la propriété pwo avec le
 jour d'origine : `isNativeEvent(ev, date)` ne l'ignore que si `pwoDate` est le jour importé, et `syncDayToGcal` ne touche qu'aux événements
 qui tombent vraiment ce jour-là (une copie posée ailleurs n'est plus ramenée ni supprimée) (⚠️ `firebase deploy --only functions`).
+**Un bloc = un événement Google** (2026-12-22, bug user : doublons dans l'agenda) : `syncDay` importe (ce qui réécrit le programme et
+réveille `gcalOnScheduleWrite`) puis pousse ; les deux envois simultanés créaient chacun l'événement. L'événement a maintenant un id FIXE par
+(jour, bloc) (`eventIdFor`, `functions/src/gcal_events.ts`) : une seconde création est refusée par Google (409 → PATCH). Chaque synchro d'un
+jour retire aussi les doubles d'un même `pwoBlockId` créés à moins de 30 s d'écart (`splitDuplicates`) ; une copie faite à la main reste.
 **Google Agenda sur toute la semaine** (2026-11-07, retour user : préparer la semaine prochaine) : le mobile ne synchronise qu'aujourd'hui
 et demain ; la vue relit chaque jour à venir de la semaine affichée (`_syncAgenda` → `gcalSyncDay`, même appel que le ⟳ d'Aujourd'hui) à
 l'ouverture et à chaque changement de semaine, état « agenda Google à jour · HH:MM » cliquable dans l'en-tête (`_agendaStatus`).
