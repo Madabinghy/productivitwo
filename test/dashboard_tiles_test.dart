@@ -199,7 +199,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('carte de la jauge en tête : le rang à gauche (tap = la stratégie), la jauge à droite (tap = les 7 jours)', (t) async {
+  testWidgets('carte de la jauge en tête : le rang à gauche (titre = tous les rangs, dessous = la stratégie), la jauge à droite (tap = les 7 jours)', (t) async {
     t.view.physicalSize = const Size(800, 3200);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -236,6 +236,13 @@ void main() {
         find.byTooltip('Tes 7 derniers jours · 72 h actives · rang 18, Forgeron irrécupérable · maintenant : aucun chrono'
             ' · demain si rien : 71 h · −52 min · demain à fond : 95 h · +23 h 08 · il y a 7 jours : Actif · Coder'),
         findsOneWidget);
+    // Le titre du rang ouvre tous les rangs, le reste la stratégie.
+    await t.tap(find.byKey(const ValueKey('rank-tile-name')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rank-week')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-plan-end')), findsNothing);
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('rank-tile')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('rank-plan-end')), findsOneWidget);

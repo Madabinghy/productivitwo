@@ -2991,8 +2991,8 @@ garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
   demande user) : le temps déjà posé au programme se voit sur chaque jour, un T dont le trait monte avec les blocs (`_PostedT`,
   `rank-plan-t-<i>` ; aujourd'hui il part de ce qui est fait et ne compte que ce qui reste à venir), rien de posé = pas de T ; sous la
   légende « au programme : 25 h 30 sur 58 h 38 à faire » (`postedOverPlan`, `rank-plan-ratio`). « Répartir à parts égales » efface les réglages. Rang visé et jours réglés
-  gardés sur l'appareil (`RankGoalStore`, SharedPreferences `rank_goal`) jusqu'à ce dimanche. « Tous les rangs › » = l'échelle, qui n'est plus
-  le tap direct de la carte. Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
+  gardés sur l'appareil (`RankGoalStore`, SharedPreferences `rank_goal`) jusqu'à ce dimanche. « Tous les rangs › » = l'échelle ; elle s'ouvre
+  aussi DIRECTEMENT au tap sur le titre du rang de la carte (« 7 JOURS · RANG 15 SUR 25 » + son nom, `rank-tile-title`, demande user 2026-12-22). Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
   `SHOT_DIR=<dossier>` y dépose deux captures).
 
 **Planifier une journée depuis la stratégie** (2026-12-22, maquette validée « Planifier depuis la stratégie », lot 1 sur 3) : bouton
