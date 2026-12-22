@@ -120,7 +120,7 @@ workflows:
     max_build_duration: 60
     # Pas de triggering → déclenchement manuel depuis Codemagic uniquement
     environment:
-      flutter: stable
+      flutter: 3.35.6   # même version que la CI et Xcode Cloud
       android_signing:
         - productivitwo_keystore
       groups:
@@ -134,10 +134,14 @@ workflows:
         script: flutter pub get
       - name: Build Android AAB
         script: |
+          # Version = celle du pubspec, la même que sur iPhone. Numéro de build =
+          # pubspec + compteur Codemagic (strictement croissant, exigé par Google Play).
+          PUBSPEC_BUILD=$(sed -n 's/^version: .*+//p' pubspec.yaml)
+          BUILD_NUM=$((PUBSPEC_BUILD + BUILD_NUMBER))
+          echo "Build number : $BUILD_NUM (pubspec $PUBSPEC_BUILD + compteur Codemagic $BUILD_NUMBER)"
           flutter build appbundle --release \
             --no-tree-shake-icons \
-            --build-name=1.0.$BUILD_NUMBER \
-            --build-number=$BUILD_NUMBER 2>&1 | tee /tmp/flutter_build.log
+            --build-number="$BUILD_NUM" 2>&1 | tee /tmp/flutter_build.log
           BUILD_EXIT=${PIPESTATUS[0]}
           if [ $BUILD_EXIT -ne 0 ]; then
             echo "=== ERREURS DE BUILD ==="

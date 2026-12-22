@@ -11,7 +11,7 @@ var __rest = (this && this.__rest) || function (s, e) {
     return t;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.coachAlertsCron = exports.coacheeApi = exports.coachConsent = exports.coachApi = exports.gcalOnScheduleWrite = exports.gcalOauthCallback = exports.gcalApi = exports.resetDemoData = exports.getDemoToken = exports.applyFormationProfile = exports.getVisionAccess = exports.generateFormationAccess = exports.adminProductivitwo = exports.revenueCatWebhook = exports.onboardingChat = exports.structureProject = exports.orionCron = exports.orionBrief = exports.orionRunCount = exports.orionSaveConfig = exports.githubWebhook = exports.orionWebhook = exports.mcpHandler = exports.sendMagicLink = exports.getCustomToken = exports.pushAssistantMessage = exports.weeklyReportCron = exports.weeklyReportNow = exports.generateArtifact = exports.defineDomainChat = exports.proposeDayPlan = exports.whereWeGo = exports.nowAssist = exports.pushGantt = void 0;
+exports.deleteAccount = exports.coachAlertsCron = exports.coacheeApi = exports.coachConsent = exports.coachApi = exports.gcalOnScheduleWrite = exports.gcalOauthCallback = exports.gcalApi = exports.resetDemoData = exports.getDemoToken = exports.applyFormationProfile = exports.getVisionAccess = exports.generateFormationAccess = exports.adminProductivitwo = exports.revenueCatWebhook = exports.onboardingChat = exports.structureProject = exports.orionCron = exports.orionBrief = exports.orionRunCount = exports.orionSaveConfig = exports.githubWebhook = exports.orionWebhook = exports.mcpHandler = exports.sendMagicLink = exports.getCustomToken = exports.pushAssistantMessage = exports.weeklyReportCron = exports.weeklyReportNow = exports.generateArtifact = exports.defineDomainChat = exports.proposeDayPlan = exports.whereWeGo = exports.nowAssist = exports.pushGantt = void 0;
 const routine_split_1 = require("./routine_split");
 const routine_cover_1 = require("./routine_cover");
 const https_1 = require("firebase-functions/v2/https");
@@ -29,6 +29,7 @@ const weekly_report_1 = require("./weekly_report");
 const domain_facts_1 = require("./domain_facts");
 const routine_context_1 = require("./routine_context");
 const gcal_1 = require("./gcal");
+const ai_consent_1 = require("./ai_consent");
 const uuid_1 = require("uuid");
 const db_1 = require("./db");
 const prompts_1 = require("./prompts");
@@ -1369,6 +1370,9 @@ exports.weeklyReportCron = (0, scheduler_1.onSchedule)({ schedule: "0 18 * * 0",
             // Ne regénère pas un rapport déjà présent (idempotent sur la semaine).
             const existing = await db_1.db.doc(`users/${ref.id}/weekly_reports/${weekStart}`).get();
             if (existing.exists)
+                continue;
+            // Rapport rédigé par l'IA sans geste de la personne : seulement si elle a dit oui.
+            if (!(0, ai_consent_1.aiConsentGiven)((await db_1.db.doc(`users/${ref.id}/data/meta`).get()).data()))
                 continue;
             await (0, weekly_report_1.generateWeeklyReport)(ref.id, apiKey, weekStart);
         }
@@ -4827,4 +4831,7 @@ Object.defineProperty(exports, "coachApi", { enumerable: true, get: function () 
 Object.defineProperty(exports, "coachConsent", { enumerable: true, get: function () { return coaching_1.coachConsent; } });
 Object.defineProperty(exports, "coacheeApi", { enumerable: true, get: function () { return coaching_1.coacheeApi; } });
 Object.defineProperty(exports, "coachAlertsCron", { enumerable: true, get: function () { return coaching_1.coachAlertsCron; } });
+// ── Suppression du compte demandée depuis l'app — account_deletion.ts ────────
+var account_deletion_1 = require("./account_deletion");
+Object.defineProperty(exports, "deleteAccount", { enumerable: true, get: function () { return account_deletion_1.deleteAccount; } });
 //# sourceMappingURL=index.js.map

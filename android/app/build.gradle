@@ -67,7 +67,7 @@ android {
 
     defaultConfig {
         applicationId "com.madabinghy.productivitwo"
-        minSdkVersion 23 // requis par le package `alarm`
+        minSdkVersion flutter.minSdkVersion
         multiDexEnabled true
         targetSdkVersion flutter.targetSdkVersion
         versionCode flutterVersionCode.toInteger()

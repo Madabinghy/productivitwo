@@ -330,7 +330,7 @@ class NotificationService {
     await _plugin.cancelAll();
   }
 
-  /// Détails de notification « alarme » (son fort ~30s, plein écran, joue même
+  /// Détails de notification « alarme » (son fort ~30s, joue même
   /// app tuée) pour une [AlarmRingtone] donnée. Chaque sonnerie a son propre
   /// canal Android (le son d'un canal est figé à sa création).
   static NotificationDetails _alarmDetails(AlarmRingtone r, String desc) {
@@ -343,7 +343,6 @@ class NotificationService {
         sound: RawResourceAndroidNotificationSound(r.androidRaw),
         playSound: true,
         audioAttributesUsage: AudioAttributesUsage.alarm,
-        fullScreenIntent: true,
         category: AndroidNotificationCategory.alarm,
       ),
       iOS: DarwinNotificationDetails(sound: r.iosCaf),

@@ -523,6 +523,21 @@ export async function syncDayToGcal(
 
 // ── API app : status / authUrl / setAutoSync / syncDay / disconnect ──────────
 
+/** Révoque l'accès chez Google (au mieux) puis efface la connexion : c'est la
+ *  suppression du doc qui fait foi. */
+export async function disconnectGcal(uid: string): Promise<void> {
+  const snap = await tokensRef(uid).get();
+  const refresh = (snap.data() as Json | undefined)?.refreshToken;
+  if (refresh) {
+    await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: refresh as string }).toString(),
+    }).catch(() => null);
+  }
+  await tokensRef(uid).delete();
+}
+
 export const gcalApi = onRequest(
   { cors: true, invoker: "public", secrets: GCAL_SECRETS },
   async (req, res) => {
@@ -697,17 +712,7 @@ export const gcalApi = onRequest(
         return;
       }
       if (action === "disconnect") {
-        const snap = await tokensRef(uid).get();
-        const refresh = (snap.data() as Json | undefined)?.refreshToken;
-        if (refresh) {
-          // Révocation best-effort — la suppression du doc fait foi.
-          await fetch("https://oauth2.googleapis.com/revoke", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({ token: refresh as string }).toString(),
-          }).catch(() => null);
-        }
-        await tokensRef(uid).delete();
+        await disconnectGcal(uid);
         res.status(200).json({ ok: true });
         return;
       }

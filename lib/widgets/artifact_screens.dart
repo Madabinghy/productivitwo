@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:convert';
 
@@ -105,6 +106,8 @@ class _ArtifactSetupScreenState extends State<ArtifactSetupScreen> {
   }
 
   Future<void> _generate() async {
+    if (!await AiConsent.ensure(context, _sync)) return;
+    if (!mounted) return;
     setState(() {
       _generating = true;
       _error = null;
@@ -359,6 +362,8 @@ class _ArtifactViewScreenState extends State<ArtifactViewScreen> {
   /// ⟳ : régénère LA SUITE depuis les faits — le passé n'est jamais réécrit.
   Future<void> _regenerate() async {
     if (_regenerating) return;
+    if (!await AiConsent.ensure(context, _sync)) return;
+    if (!mounted) return;
     setState(() => _regenerating = true);
     try {
       final token = await _sync.ensureWidgetToken();

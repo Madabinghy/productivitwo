@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
 import 'dart:convert';
@@ -87,6 +88,8 @@ class _DomainSessionScreenState extends State<DomainSessionScreen> {
   // ── Conversation ─────────────────────────────────────────────────────────────
 
   Future<void> _start() async {
+    if (!await AiConsent.ensure(context, _sync)) return;
+    if (!mounted) return;
     setState(() => _stage = _Stage.chat);
     await _send(
       _resumable
