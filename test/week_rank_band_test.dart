@@ -38,10 +38,11 @@ class _FakeSync extends FirestoreSync {
 
 final _acts = [Activity(id: 'k', domainId: 'd1', name: 'Kingdom'), Activity(id: 's', domainId: 'd1', name: 'Sommeil')];
 
-/// 8 h de Kingdom (et la nuit) chaque jour, sur [days] jours avant [today].
-List<Session> _past(DateTime today, int days) => [
+/// 8 h de Kingdom (et la nuit) chaque jour, sur [days] jours avant [today]. [steady] : 9 h, mais 4 h le même jour des
+/// semaines passées — les 7 derniers jours valent alors 54 à 58 h (rang 13 ou 14) quelle que soit l'heure du test.
+List<Session> _past(DateTime today, int days, {bool steady = false}) => [
       for (var k = 1; k <= days; k++) ...[
-        Session(id: 'k$k', activityId: 'k', startAt: DateTime(today.year, today.month, today.day - k, 9), endAt: DateTime(today.year, today.month, today.day - k, 17)),
+        Session(id: 'k$k', activityId: 'k', startAt: DateTime(today.year, today.month, today.day - k, 9), endAt: DateTime(today.year, today.month, today.day - k, !steady ? 17 : k % 7 == 0 ? 13 : 18)),
         Session(id: 's$k', activityId: 's', startAt: DateTime(today.year, today.month, today.day - k, 0), endAt: DateTime(today.year, today.month, today.day - k, 6)),
       ],
     ];
@@ -116,7 +117,7 @@ void main() {
     final key = ymdOf(sunday);
     final sync = _FakeSync({
       key: DailySchedule(date: key, generatedBy: 'user', blocks: [ScheduleBlock(id: 'b1', startTime: '09:00', durationMin: 120, title: 'GDS', activityId: 'k')]),
-    }, _past(today, 30));
+    }, _past(today, 30, steady: true));
     RankGoal? saved;
     late StateSetter refresh;
     var minimum = const <MinimumPeriod>[];
