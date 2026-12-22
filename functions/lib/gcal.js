@@ -7,6 +7,7 @@ exports.isCopyOfBlock = isCopyOfBlock;
 exports.importGcalDay = importGcalDay;
 exports.syncDayToGcal = syncDayToGcal;
 const schedule_dedupe_1 = require("./schedule_dedupe");
+const gcal_events_1 = require("./gcal_events");
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-functions/v2/firestore");
 const firestore_2 = require("firebase-admin/firestore");
@@ -338,7 +339,7 @@ async function importGcalDay(uid, date) {
     return { ok: true, imported, updated, removed };
 }
 async function syncDayToGcal(uid, date) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s;
     const none = { created: 0, updated: 0, deleted: 0 };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
         return Object.assign(Object.assign({ ok: false }, none), { reason: "bad_date" });
@@ -369,7 +370,7 @@ async function syncDayToGcal(uid, date) {
         return Object.assign(Object.assign({ ok: false }, none), { reason: `list_http_${listRes.status}` });
     }
     const listBody = (await listRes.json());
-    const existing = new Map();
+    const byBlock = new Map();
     for (const ev of (_c = listBody.items) !== null && _c !== void 0 ? _c : []) {
         const bid = (_e = (_d = ev.extendedProperties) === null || _d === void 0 ? void 0 : _d.private) === null || _e === void 0 ? void 0 : _e.pwoBlockId;
         // Une copie faite à la main posée un autre jour garde pwoDate : ce n'est plus notre événement, on n'y touche pas.
@@ -379,16 +380,32 @@ async function syncDayToGcal(uid, date) {
             if (local !== date)
                 continue;
         }
-        if (bid && !existing.has(String(bid)))
-            existing.set(String(bid), ev);
+        if (bid)
+            byBlock.set(String(bid), [...((_h = byBlock.get(String(bid))) !== null && _h !== void 0 ? _h : []), ev]);
     }
     let created = 0, updated = 0, deleted = 0;
+    const remove = async (ev) => {
+        const r = await fetch(`${base}/events/${ev.id}`, { method: "DELETE", headers: auth });
+        if (r.ok || r.status === 404 || r.status === 410)
+            deleted++;
+        else
+            console.error("gcal delete failed:", r.status, await r.text());
+    };
+    // Un seul événement par bloc : les doubles nés de deux envois simultanés partent.
+    const existing = new Map();
+    for (const [bid, evs] of byBlock) {
+        const { keep, extra } = (0, gcal_events_1.splitDuplicates)(evs, (0, gcal_events_1.eventIdFor)(date, bid));
+        if (keep)
+            existing.set(bid, keep);
+        for (const ev of extra)
+            await remove(ev);
+    }
     const seen = new Set();
     for (const b of blocks) {
         const id = String(b.id);
         seen.add(id);
         const startMin = hmToMin(String(b.startTime));
-        const dur = Math.max(5, Number((_h = b.durationMin) !== null && _h !== void 0 ? _h : 30));
+        const dur = Math.max(5, Number((_j = b.durationMin) !== null && _j !== void 0 ? _j : 30));
         const start = dateTimeOf(date, startMin);
         const end = dateTimeOf(date, startMin + dur);
         const desired = {
@@ -407,11 +424,24 @@ async function syncDayToGcal(uid, date) {
         };
         const ev = existing.get(id);
         if (ev == null) {
-            const r = await fetch(`${base}/events`, {
+            const insert = (body) => fetch(`${base}/events`, {
                 method: "POST",
                 headers: Object.assign(Object.assign({}, auth), { "Content-Type": "application/json" }),
-                body: JSON.stringify(desired),
+                body: JSON.stringify(body),
             });
+            const fixedId = (0, gcal_events_1.eventIdFor)(date, id);
+            let r = await insert(Object.assign(Object.assign({}, desired), { id: fixedId }));
+            if (r.status === 409) {
+                // Déjà créé par un envoi simultané, ou retiré puis remis au programme : on pose l'état voulu dessus.
+                r = await fetch(`${base}/events/${fixedId}`, {
+                    method: "PATCH",
+                    headers: Object.assign(Object.assign({}, auth), { "Content-Type": "application/json" }),
+                    body: JSON.stringify(Object.assign(Object.assign({}, desired), { status: "confirmed" })),
+                });
+                // Google refuse de le rétablir : nouvel événement, retrouvé ensuite par son bloc.
+                if (r.status === 403 || r.status === 404 || r.status === 410)
+                    r = await insert(desired);
+            }
             if (r.ok)
                 created++;
             else
@@ -421,13 +451,13 @@ async function syncDayToGcal(uid, date) {
             // Avec offset connu : comparaison d'INSTANTS (Google peut renvoyer la
             // même heure sous une autre représentation). Sinon, heure de mur.
             const sameStart = tzOff != null
-                ? Date.parse(String((_k = (_j = ev.start) === null || _j === void 0 ? void 0 : _j.dateTime) !== null && _k !== void 0 ? _k : "")) ===
+                ? Date.parse(String((_l = (_k = ev.start) === null || _k === void 0 ? void 0 : _k.dateTime) !== null && _l !== void 0 ? _l : "")) ===
                     Date.parse(`${start.ymd}T${start.hm}:00${offsetStr(tzOff)}`)
-                : String((_m = (_l = ev.start) === null || _l === void 0 ? void 0 : _l.dateTime) !== null && _m !== void 0 ? _m : "").startsWith(`${start.ymd}T${start.hm}`);
+                : String((_o = (_m = ev.start) === null || _m === void 0 ? void 0 : _m.dateTime) !== null && _o !== void 0 ? _o : "").startsWith(`${start.ymd}T${start.hm}`);
             const sameEnd = tzOff != null
-                ? Date.parse(String((_p = (_o = ev.end) === null || _o === void 0 ? void 0 : _o.dateTime) !== null && _p !== void 0 ? _p : "")) ===
+                ? Date.parse(String((_q = (_p = ev.end) === null || _p === void 0 ? void 0 : _p.dateTime) !== null && _q !== void 0 ? _q : "")) ===
                     Date.parse(`${end.ymd}T${end.hm}:00${offsetStr(tzOff)}`)
-                : String((_r = (_q = ev.end) === null || _q === void 0 ? void 0 : _q.dateTime) !== null && _r !== void 0 ? _r : "").startsWith(`${end.ymd}T${end.hm}`);
+                : String((_s = (_r = ev.end) === null || _r === void 0 ? void 0 : _r.dateTime) !== null && _s !== void 0 ? _s : "").startsWith(`${end.ymd}T${end.hm}`);
             if (ev.summary !== desired.summary || !sameStart || !sameEnd) {
                 const r = await fetch(`${base}/events/${ev.id}`, {
                     method: "PATCH",
@@ -443,13 +473,8 @@ async function syncDayToGcal(uid, date) {
     }
     // Blocs supprimés/sautés du programme → leurs événements partent aussi.
     for (const [bid, ev] of existing) {
-        if (seen.has(bid))
-            continue;
-        const r = await fetch(`${base}/events/${ev.id}`, { method: "DELETE", headers: auth });
-        if (r.ok || r.status === 404 || r.status === 410)
-            deleted++;
-        else
-            console.error("gcal delete failed:", r.status, await r.text());
+        if (!seen.has(bid))
+            await remove(ev);
     }
     return { ok: true, created, updated, deleted };
 }

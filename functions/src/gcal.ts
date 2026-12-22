@@ -1,4 +1,5 @@
 import { dropPlainDuplicates, mirrorDirection, relinkMirrors, sameSlot } from "./schedule_dedupe";
+import { eventIdFor, splitDuplicates } from "./gcal_events";
 import { onRequest } from "firebase-functions/v2/https";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { FieldValue } from "firebase-admin/firestore";
@@ -423,7 +424,7 @@ export async function syncDayToGcal(
     return { ok: false, ...none, reason: `list_http_${listRes.status}` };
   }
   const listBody = (await listRes.json()) as Json;
-  const existing = new Map<string, Json>();
+  const byBlock = new Map<string, Json[]>();
   for (const ev of (listBody.items as Json[]) ?? []) {
     const bid = ev.extendedProperties?.private?.pwoBlockId;
     // Une copie faite à la main posée un autre jour garde pwoDate : ce n'est plus notre événement, on n'y touche pas.
@@ -432,10 +433,22 @@ export async function syncDayToGcal(
       const local = new Date(Date.parse(startIso) + tzOff * 60_000).toISOString().slice(0, 10);
       if (local !== date) continue;
     }
-    if (bid && !existing.has(String(bid))) existing.set(String(bid), ev);
+    if (bid) byBlock.set(String(bid), [...(byBlock.get(String(bid)) ?? []), ev]);
   }
 
   let created = 0, updated = 0, deleted = 0;
+  const remove = async (ev: Json) => {
+    const r = await fetch(`${base}/events/${ev.id}`, { method: "DELETE", headers: auth });
+    if (r.ok || r.status === 404 || r.status === 410) deleted++;
+    else console.error("gcal delete failed:", r.status, await r.text());
+  };
+  // Un seul événement par bloc : les doubles nés de deux envois simultanés partent.
+  const existing = new Map<string, Json>();
+  for (const [bid, evs] of byBlock) {
+    const { keep, extra } = splitDuplicates(evs, eventIdFor(date, bid));
+    if (keep) existing.set(bid, keep);
+    for (const ev of extra) await remove(ev);
+  }
   const seen = new Set<string>();
   for (const b of blocks) {
     const id = String(b.id);
@@ -460,11 +473,23 @@ export async function syncDayToGcal(
     };
     const ev = existing.get(id);
     if (ev == null) {
-      const r = await fetch(`${base}/events`, {
+      const insert = (body: Json) => fetch(`${base}/events`, {
         method: "POST",
         headers: { ...auth, "Content-Type": "application/json" },
-        body: JSON.stringify(desired),
+        body: JSON.stringify(body),
       });
+      const fixedId = eventIdFor(date, id);
+      let r = await insert({ ...desired, id: fixedId });
+      if (r.status === 409) {
+        // Déjà créé par un envoi simultané, ou retiré puis remis au programme : on pose l'état voulu dessus.
+        r = await fetch(`${base}/events/${fixedId}`, {
+          method: "PATCH",
+          headers: { ...auth, "Content-Type": "application/json" },
+          body: JSON.stringify({ ...desired, status: "confirmed" }),
+        });
+        // Google refuse de le rétablir : nouvel événement, retrouvé ensuite par son bloc.
+        if (r.status === 403 || r.status === 404 || r.status === 410) r = await insert(desired);
+      }
       if (r.ok) created++;
       else console.error("gcal insert failed:", r.status, await r.text());
     } else {
@@ -491,10 +516,7 @@ export async function syncDayToGcal(
   }
   // Blocs supprimés/sautés du programme → leurs événements partent aussi.
   for (const [bid, ev] of existing) {
-    if (seen.has(bid)) continue;
-    const r = await fetch(`${base}/events/${ev.id}`, { method: "DELETE", headers: auth });
-    if (r.ok || r.status === 404 || r.status === 410) deleted++;
-    else console.error("gcal delete failed:", r.status, await r.text());
+    if (!seen.has(bid)) await remove(ev);
   }
   return { ok: true, created, updated, deleted };
 }
