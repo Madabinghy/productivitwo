@@ -3,10 +3,17 @@
  */
 
 /** Titre selon l'expéditeur : un coach signe de son nom, ORION reste ORION. */
-export function pushTitleFor(sender: "coach" | "orion" | undefined, characterName?: string): string {
+export type PushSender = "coach" | "coach_alert" | "orion";
+
+export function pushTitleFor(sender: PushSender | undefined, characterName?: string): string {
   const name = (characterName ?? "").trim();
-  if (sender === "coach") return `🎓 ${name || "Ton coach"}`;
+  if (sender === "coach" || sender === "coach_alert") return `🎓 ${name || "Ton coach"}`;
   return `◉ ${name || "ORION"}`;
+}
+
+/** Données du push. Le `type` ne change pas : une app d'avant ouvre toujours Orion. */
+export function pushData(sender: PushSender | undefined): Record<string, string> {
+  return { type: "orion_message", sender: sender ?? "orion" };
 }
 
 /** Un message daté d'un jour à venir ne part pas tout de suite (il s'affiche le jour venu dans l'app). */

@@ -4,7 +4,7 @@ import { parseFamilies, familiesText, FAMILY_LABEL } from "./meal_families";
 import { mealOptionsText, parseMoment, planMeals, type MealsDoc, type PlanMealInput } from "./meal_plan_mcp";
 import type { AisleState } from "./pantry";
 import { existingItem, findItems, groceriesText, groceryKey, mondayOfYmd, newGroceryItem, planReceipt, resolveDomain, type GroceryItemDoc, type GroceryMemoryDoc, type ReceiptLineInput } from "./groceries";
-import { pushAllowed, pushTitleFor, shouldPushNow, todayParis } from "./push_rules";
+import { pushAllowed, pushTitleFor, pushData, type PushSender, shouldPushNow, todayParis } from "./push_rules";
 import { normalizeMomentShares, normalizeSplitMoments, splitLabel } from "./routine_split";
 import { rhythmPatch } from "./routine_cover";
 import { fillAgainstExisting, isSettledBlock, splitAgainstMirrors, nextFreeSlot, traceUnlisted, DaySession } from "./schedule_dedupe";
@@ -416,8 +416,9 @@ async function executePushAssistantMessage(
     priority?: number;
     action?: { type: string; label?: string; payload?: Record<string, unknown> };
     requiresReply?: boolean;
-    /** Expéditeur pour le titre du push : un coach signe de son nom. */
-    sender?: "coach" | "orion";
+    /** `coach` = message d'un coach à son client (montré en tête d'Aujourd'hui, ouvre « Mon coach ») ;
+     *  `coach_alert` = alerte de l'Espace coach au coach lui-même. */
+    sender?: PushSender;
   }
 ): Promise<string> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(args.targetDate)) {
@@ -451,12 +452,13 @@ async function executePushAssistantMessage(
     createdAt: FieldValue.serverTimestamp(),
     createdBy: "claude",
     shownAt: null,
+    sender: args.sender ?? "orion",
   });
 
   // Notification push FCM — fire and forget ; jamais avant le jour visé
   // (le message s'affiche ce jour-là dans l'app).
   if (shouldPushNow(args.targetDate, todayParis())) {
-    sendOrionPushNotification(uid, args.text, pushTitleFor(args.sender, args.characterName)).catch(() => {});
+    sendOrionPushNotification(uid, args.text, pushTitleFor(args.sender, args.characterName), pushData(args.sender)).catch(() => {});
   }
 
   return (
@@ -490,7 +492,9 @@ export async function sendFcmPush(
   });
 }
 
-async function sendOrionPushNotification(uid: string, text: string, title: string): Promise<void> {
+async function sendOrionPushNotification(
+  uid: string, text: string, title: string, data: Record<string, string>
+): Promise<void> {
   const configSnap = await db.collection(`users/${uid}/orion_config`).doc("main").get();
   if (!configSnap.exists) return;
   // Interrupteur « Messages ORION / coach » (Paramètres › Notifications).
@@ -506,9 +510,7 @@ async function sendOrionPushNotification(uid: string, text: string, title: strin
       title,
       body: preview,
     },
-    data: {
-      type: "orion_message",
-    },
+    data,
     apns: {
       payload: {
         aps: {

@@ -57,6 +57,7 @@ class NotificationService {
   static const kPayloadReview = 'review';
   static const kPayloadToday = 'today';
   static const kPayloadOrion = 'orion';
+  static const kPayloadCoach = 'coach';
 
   /// Le plugin, initialisé une seule fois (FCM l'utilise pour ses affichages).
   static Future<FlutterLocalNotificationsPlugin> plugin() async {

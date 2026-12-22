@@ -700,7 +700,7 @@ export const coachAlertsCron = onSchedule(
           condition: { type: "always" },
           characterName: "Espace coach",
           expiresAfterDays: 3,
-          sender: "coach",
+          sender: "coach_alert",
         });
         await coachingRef(doc.id).set(
           { lastAlertAt: new Date().toISOString() }, { merge: true });

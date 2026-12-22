@@ -19,6 +19,7 @@ import 'package:productivitwo_v1/utils/intervention_builder.dart';
 import 'package:productivitwo_v1/utils/folder_merge.dart';
 import 'package:productivitwo_v1/gold_economy.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/coach_messages.dart';
 import 'package:productivitwo_v1/utils/elan_logic.dart' show dedupeMoodMarks;
 import 'package:productivitwo_v1/battle_sim.dart';
 import 'package:productivitwo_v1/territory.dart';
@@ -3581,6 +3582,29 @@ class FirestoreSync {
       'context': context,
       'createdAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Messages envoyés par le coach (2026-12-22), sans tri ni filtre : `utils/coach_messages.dart`.
+  Stream<List<CoachMessage>> streamCoachMessages() {
+    if (uid == null) return const Stream.empty();
+    DateTime? at(Object? v) => v is Timestamp ? v.toDate() : null;
+    return _col('assistant_messages').where('sender', isEqualTo: 'coach').snapshots().map((snap) => [
+          for (final d in snap.docs)
+            if (d.data() case final Map m)
+              CoachMessage(
+                id: d.id,
+                text: (m['text'] ?? '') as String,
+                coachName: (m['characterName'] ?? 'Ton coach') as String,
+                targetDate: (m['targetDate'] ?? '') as String,
+                createdAt: at(m['createdAt']),
+                readAt: at(m['readAt']),
+              ),
+        ]);
+  }
+
+  Future<void> markCoachMessageRead(String id) async {
+    if (uid == null) return;
+    await _col('assistant_messages').doc(id).update({'readAt': Timestamp.now()});
   }
 
   Stream<List<CaptureItem>> streamCaptures() {

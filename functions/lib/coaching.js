@@ -670,7 +670,7 @@ exports.coachAlertsCron = (0, scheduler_1.onSchedule)({ schedule: "0 7 * * *", t
                 condition: { type: "always" },
                 characterName: "Espace coach",
                 expiresAfterDays: 3,
-                sender: "coach",
+                sender: "coach_alert",
             });
             await coachingRef(doc.id).set({ lastAlertAt: new Date().toISOString() }, { merge: true });
         }

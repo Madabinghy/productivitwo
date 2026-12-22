@@ -1359,6 +1359,15 @@ deux. Granularité « statuts » : ni minutes, ni valeur relevée (`done` / `tar
 Chronos supprimés exclus (`liveSessionDocs`), chrono ouvert compté sous 16 h. Blocs du jour : projet d'un domaine fermé écarté, bloc sans domaine =
 « Créneau personnel » (`blocksForCoach`). Affichage : `lib/web/coach_contract_view.dart` ; rapport de pré-séance `contractReportLines`.
 
+## Messages du coach (2026-12-22, pilote coaching, lot 3 sur 3)
+
+Un message du coach (`coachApi` `message`) reste un doc `assistant_messages`, reconnu par `sender: "coach"` (`PushSender`, `push_rules.ts` ;
+`coach_alert` = alerte de l'Espace coach au coach, laissée à Orion). Sur le téléphone : `CoachMessageCard` au-dessus du tableau d'Aujourd'hui
+(avec `CoachStepCard`), sans aucun module à allumer, tant que `readAt` est null (30 jours) ; « J'ai lu » ou l'ouverture de « Mon coach »
+(`CoachMessagesSection`, SES MESSAGES) le pose. Logique pure `utils/coach_messages.dart`. Tap sur la notification = « Mon coach »
+(`kPayloadCoach`, `FcmService.onCoachNotificationTap`) ; le `type` du push reste `orion_message` pour les anciennes versions. Orion mobile
+n'affiche ni n'archive plus ces messages ; le web les montre toujours dans les messages de l'assistant.
+
 ## Revue du dimanche (2026-11-01, maquette validée « Revue du dimanche »)
 
 Dix minutes le dimanche : ce qui a tenu, ce qui a avancé, ce qui a coûté (trancher), puis poser la semaine suivante. **Lot 1

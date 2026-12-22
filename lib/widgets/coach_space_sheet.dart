@@ -9,6 +9,7 @@ import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/coach_invite.dart';
 import 'package:productivitwo_v1/widgets/apple_sign_in_button.dart';
+import 'package:productivitwo_v1/widgets/coach_messages.dart';
 import 'package:productivitwo_v1/widgets/email_sign_in_tile.dart';
 
 /// « Mon coach » (Espace Coach V1.1, côté coaché) — mobile ET web.
@@ -614,6 +615,7 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
                         ],
                       ),
                     ),
+                    const CoachMessagesSection(),
                     const SizedBox(height: 18),
                     _sharedList(cs),
                   ] else if (_consent == 'pending')
@@ -626,6 +628,7 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
                           fontSize: 14, color: cs.onSurface.withOpacity(.65)),
                     ),
                     _codeField(cs),
+                    const CoachMessagesSection(),
                   ],
                   const SizedBox(height: 24),
                   Center(

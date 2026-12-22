@@ -90,6 +90,7 @@ import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
+import 'package:productivitwo_v1/widgets/coach_messages.dart';
 import 'package:productivitwo_v1/widgets/coach_step_card.dart';
 import 'package:productivitwo_v1/widgets/module_proposal_card.dart';
 
@@ -800,6 +801,11 @@ class TodayViewState extends State<TodayView> {
                 _header(cs, now, text3),
                 ...[
                 if (!_showTomorrow) ...[
+                  // Ton coach passe avant tout le reste : un message non lu, une étape à finir ; rien le reste du temps.
+                  if (widget.onOpenCoach case final open?) ...[
+                    CoachMessageCard(onOpen: open),
+                    CoachStepCard(onOpen: open),
+                  ],
                   // Le tableau de bord tout en haut (essai, retour user 2026-11-19) : en arrivant sur la page,
                   // on voit d'abord où on en est (jauge des 7 jours, programme, journée parfaite).
                   const SizedBox(height: 10),
@@ -824,7 +830,6 @@ class TodayViewState extends State<TodayView> {
                       }),
                     ),
                   if (_on(AppModule.planning)) ..._weekReviewCards(),
-                  if (widget.onOpenCoach case final open?) CoachStepCard(onOpen: open),
                   if (_moduleProposal() case final card?) card,
                   // L'ancien Miracle Morning passe en moment de la journée (2026-11-21) : une fois.
                   MiraclePassageCard(logic: widget.logic),

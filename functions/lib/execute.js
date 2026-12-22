@@ -433,7 +433,7 @@ function pickRoutineCommitments(raw) {
     });
 }
 async function executePushAssistantMessage(uid, args) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(args.targetDate)) {
         return `Date invalide : ${args.targetDate}. Format attendu : YYYY-MM-DD`;
     }
@@ -463,11 +463,12 @@ async function executePushAssistantMessage(uid, args) {
         createdAt: db_1.FieldValue.serverTimestamp(),
         createdBy: "claude",
         shownAt: null,
+        sender: (_f = args.sender) !== null && _f !== void 0 ? _f : "orion",
     });
     // Notification push FCM — fire and forget ; jamais avant le jour visé
     // (le message s'affiche ce jour-là dans l'app).
     if ((0, push_rules_1.shouldPushNow)(args.targetDate, (0, push_rules_1.todayParis)())) {
-        sendOrionPushNotification(uid, args.text, (0, push_rules_1.pushTitleFor)(args.sender, args.characterName)).catch(() => { });
+        sendOrionPushNotification(uid, args.text, (0, push_rules_1.pushTitleFor)(args.sender, args.characterName), (0, push_rules_1.pushData)(args.sender)).catch(() => { });
     }
     return (`✅ Message assistant programmé pour le ${args.targetDate}.\n` +
         `• Condition : ${args.condition.type}\n` +
@@ -492,7 +493,7 @@ async function sendFcmPush(uid, title, body, data = {}) {
         android: { notification: { channelId: "orion_messages", priority: "high" } },
     });
 }
-async function sendOrionPushNotification(uid, text, title) {
+async function sendOrionPushNotification(uid, text, title, data) {
     var _a;
     const configSnap = await db_1.db.collection(`users/${uid}/orion_config`).doc("main").get();
     if (!configSnap.exists)
@@ -510,9 +511,7 @@ async function sendOrionPushNotification(uid, text, title) {
             title,
             body: preview,
         },
-        data: {
-            type: "orion_message",
-        },
+        data,
         apns: {
             payload: {
                 aps: {

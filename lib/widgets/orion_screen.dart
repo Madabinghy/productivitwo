@@ -154,7 +154,8 @@ class _OrionScreenState extends State<OrionScreen>
       final pendingResponseDocs = pendingSnap.docs.where((doc) {
         final d = doc.data() as Map<String, dynamic>;
         final cond = (d['condition'] as Map?)?.cast<String, dynamic>();
-        return (d['requiresReply'] as bool? ?? false) == false &&
+        return d['sender'] != 'coach' &&
+            (d['requiresReply'] as bool? ?? false) == false &&
             cond?['type'] == 'always' &&
             d['targetDate'] == todayStr;
       }).toList();
@@ -165,7 +166,10 @@ class _OrionScreenState extends State<OrionScreen>
         });
       }
 
-      final allMessages = [...msgsSnap.docs, ...pendingResponseDocs].map((doc) {
+      // Les messages du coach vivent dans « Mon coach » : jamais montrés ni archivés ici.
+      final allMessages = [...msgsSnap.docs, ...pendingResponseDocs]
+          .where((doc) => (doc.data() as Map)['sender'] != 'coach')
+          .map((doc) {
         final d = doc.data() as Map<String, dynamic>;
         return _OrionMessage(
           id: d['id'] as String? ?? doc.id,
