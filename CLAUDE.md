@@ -3011,6 +3011,19 @@ aujourd'hui, la stratégie jour par jour (effort visé · semaine passée · pos
 jamais donnés à Claude (numéros seulement : ils se découvrent dans l'app) ; Le minimum = rang figé, rien à viser. Logique pure
 `functions/src/rank_plan.ts` ↔ `rank_plan.dart`, `hours_rank.dart`, `week_hours.dart`, `life_natures.dart` (**garder alignés**).
 
+**Le rang visé dans « Cette semaine »** (web, 2026-12-22, maquette validée « Rang visé sur le web », lot 3) : entre les jours et la grille,
+un bandeau (`RankBand`, `lib/web/rank_band_view.dart`, `week-rank-band` ; calcul pur `lib/utils/rank_band.dart` : `weekFacts`, `rankBand`)
+aligné sur les colonnes — rang du soir (numéros seulement : les noms se découvrent sur le téléphone), barre de l'effort visé (vert = plus
+que la semaine passée, ambre = moins), pointillé = la semaine passée, T bleu = posé au programme, « 6 h sur 9 h 43 » ; un jour passé
+montre ce qui a été fait. En tête : quatre rangs au choix, effort par jour ou « dimanche : rang 15 », temps posé sur temps à faire,
+« Replier » (`week_band_folded`, par navigateur). Toucher une barre = réglage du jour (± 30 min, semaine passée, « Propose-moi la
+journée » = `proposeEffort`, parts égales). Même stratégie que le téléphone et Claude (`data/meta.rankGoal`, passée par le shell :
+`WeekView(rankGoal:, onRankGoal:)`). Une semaine hors stratégie le dit en une ligne ; Le minimum = « figé ». **Clic dans un créneau vide**
+= « Mardi à 17:00, tu poses quoi ? » à côté du clic (`BlockPicker`, partagé avec l'écran Planifier du téléphone ; « Écrire un titre, une
+tâche › » = l'ancien dialog). La petite jauge « posé sur capacité » de l'en-tête des jours est retirée. Le shell web pose désormais
+`leisureActivityIds` (natures de `data/meta.lifeNatures`) : la détente ne compte plus comme du temps actif sur le web non plus.
+Tests : `test/week_rank_band_test.dart`.
+
 **Historique des rangs** (2026-12-21, maquette validée, demande user : voir sa progression sur les mois) : dans « Tous les rangs », sous TA
 SEMAINE (`RankHistory`, `widgets/rank_history.dart`, `rank-history`). En tête le PLANCHER, le vrai standard : « Ton plancher monte : 8,
 puis 11, puis 14 » (`floorTrend` : le plus bas des trois derniers mois comparables ; mois entamé en route écarté, mois en cours dès 10 jours) ;
@@ -3463,6 +3476,11 @@ actions: [
 ---
 
 ## Backlog mémorisé (demandes user, à faire plus tard)
+
+- **Fusionner la capacité par jour et la cible active** (idée user 2026-12-22, web « Cette semaine », dans un second temps) : deux
+  notions qui ont à peu près la même fonction. Piste : un seul chiffre par jour, la cible active (calculée depuis le rang visé, sinon la
+  capacité) ; la capacité ne sert plus que de limite (un jour à zéro = repos, la stratégie répartit sur les autres). À trancher : la
+  cible compte tout le temps actif, la capacité seulement ce qui est posé au programme.
 
 - **« Ma semaine » = routines d'objectifs** (décidé 2026-10-26) : la carte « Ma semaine » (mobile, web, dashboard coach)
   ne juge que les routines rattachées à un objectif en cours (`engagedRoutineIds`, `utils/engagement_stats.dart`) ; aucune

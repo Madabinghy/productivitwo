@@ -168,12 +168,19 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _BlockPicker(logic: widget.logic, day: _day.day, minute: minute, blocks: _blocks, now: _now),
+      builder: (_) => BlockPicker(
+          activities: widget.logic.state.activities,
+          domains: widget.logic.state.activeDomains,
+          sessions: widget.logic.state.sessions,
+          day: _day.day,
+          minute: minute,
+          blocks: _blocks,
+          now: _now),
     );
     if (!mounted) return;
     if (block is ScheduleBlock) {
       await _write([block], '${block.title} · ${block.startTime}');
-    } else if (block == _BlockPicker.kTitle) {
+    } else if (block == BlockPicker.kTitle) {
       await writeTitle();
     }
   }
@@ -260,19 +267,21 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
 
 /// « Mardi à 17:00, tu poses quoi ? » : heure et durée réglables, Deep work, Petites choses, tes activités les plus
 /// chronométrées, toutes les autres, ou un titre libre. Renvoie le bloc, ou [kTitle].
-class _BlockPicker extends StatefulWidget {
+class BlockPicker extends StatefulWidget {
   static const kTitle = 'title';
-  final AppLogic logic;
+  final List<Activity> activities;
+  final List<Domain> domains;
+  final List<Session> sessions;
   final DateTime day, now;
   final int minute;
   final List<ScheduleBlock> blocks;
-  const _BlockPicker({required this.logic, required this.day, required this.minute, required this.blocks, required this.now});
+  const BlockPicker({super.key, required this.activities, required this.domains, required this.sessions, required this.day, required this.minute, required this.blocks, required this.now});
 
   @override
-  State<_BlockPicker> createState() => _BlockPickerState();
+  State<BlockPicker> createState() => _BlockPickerState();
 }
 
-class _BlockPickerState extends State<_BlockPicker> {
+class _BlockPickerState extends State<BlockPicker> {
   late int _start = widget.minute.clamp(0, 24 * 60 - 15);
 
   /// Null = la durée habituelle de ce qu'on pose.
@@ -298,8 +307,8 @@ class _BlockPickerState extends State<_BlockPicker> {
       Navigator.pop(context, ScheduleBlock(startTime: hmOf(_start), durationMin: _lengthFor(60), title: a.name, category: 'personal', activityId: a.id));
 
   Future<void> _all() async {
-    final acts = [for (final a in widget.logic.state.activities) if (!a.isHabit && !a.deleted) a];
-    final id = await showActivityPicker(context, activities: acts, domains: widget.logic.state.activeDomains, title: 'Quelle activité à ${hmOf(_start)} ?');
+    final acts = [for (final a in widget.activities) if (!a.isHabit && !a.deleted) a];
+    final id = await showActivityPicker(context, activities: acts, domains: widget.domains, title: 'Quelle activité à ${hmOf(_start)} ?');
     final a = acts.where((x) => x.id == id).firstOrNull;
     if (a != null && mounted) _activity(a);
   }
@@ -308,7 +317,7 @@ class _BlockPickerState extends State<_BlockPicker> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final name = planDayName(widget.day);
-    final often = frequentActivities(widget.logic.state.sessions, widget.logic.state.activities, widget.now);
+    final often = frequentActivities(widget.sessions, widget.activities, widget.now);
     Widget choice(String key, String label, VoidCallback go, {Color? color}) => Material(
           color: (color ?? cs.onSurface).withValues(alpha: color == null ? .07 : .2),
           borderRadius: BorderRadius.circular(12),
@@ -363,7 +372,7 @@ class _BlockPickerState extends State<_BlockPicker> {
           ),
         Wrap(children: [
           TextButton(key: const ValueKey('pick-all'), onPressed: _all, child: const Text('Toutes les activités ›')),
-          TextButton(key: const ValueKey('pick-write'), onPressed: () => Navigator.pop(context, _BlockPicker.kTitle), child: const Text('Écrire un titre, une tâche ›')),
+          TextButton(key: const ValueKey('pick-write'), onPressed: () => Navigator.pop(context, BlockPicker.kTitle), child: const Text('Écrire un titre, une tâche ›')),
         ]),
       ]),
     );

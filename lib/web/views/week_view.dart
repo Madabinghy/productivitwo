@@ -25,7 +25,13 @@ import 'package:productivitwo_v1/utils/week_planner.dart';
 import 'package:productivitwo_v1/web/schedule_block_dialog.dart';
 import 'package:productivitwo_v1/web/session_rework_dialog.dart';
 import 'package:productivitwo_v1/utils/session_rework.dart' show sessionTaskIds;
+import 'package:productivitwo_v1/web/rank_band_view.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
+import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/utils/minimum.dart' show MinimumPeriod, minimumOn;
+import 'package:productivitwo_v1/utils/rank_band.dart';
+import 'package:productivitwo_v1/utils/rank_plan.dart';
+import 'package:productivitwo_v1/widgets/day_planner_screen.dart' show BlockPicker;
 import 'package:productivitwo_v1/web/ui_scale.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -61,6 +67,25 @@ String _fmtHm(int min) {
 /// « mar. 7 » — jour court + numéro, pour les infobulles.
 String _dm(DateTime d) => '${_kDayShort[d.weekday - 1].toLowerCase()}. ${d.day}';
 
+/// Pose une carte de 380 px à droite du clic, sans sortir de l'écran.
+class _NearClick extends SingleChildLayoutDelegate {
+  final Offset at;
+  _NearClick(this.at);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints c) =>
+      BoxConstraints(maxWidth: math.min(380, c.maxWidth - 16), maxHeight: math.max(0, c.maxHeight - 16));
+
+  @override
+  Offset getPositionForChild(Size size, Size child) => Offset(
+        (at.dx + 14).clamp(8.0, math.max(8.0, size.width - child.width - 8)).toDouble(),
+        (at.dy - 40).clamp(8.0, math.max(8.0, size.height - child.height - 8)).toDouble(),
+      );
+
+  @override
+  bool shouldRelayout(_NearClick o) => o.at != at;
+}
+
 class WeekView extends StatefulWidget {
   final List<Project> projects;
   final List<Domain> domains;
@@ -75,6 +100,12 @@ class WeekView extends StatefulWidget {
   /// un rendez-vous du même nom qu'un rendez-vous déjà associé prend son activité.
   final Map<String, String> mirrorActivities;
 
+  /// Bandeau « Rang visé » (lot 3, 2026-12-22) : stratégie du compte, partagée avec le mobile et Claude.
+  final bool rankReady;
+  final RankGoal? rankGoal;
+  final List<MinimumPeriod> minimumPeriods;
+  final void Function(RankGoal)? onRankGoal;
+
   const WeekView({
     super.key,
     required this.projects,
@@ -85,6 +116,10 @@ class WeekView extends StatefulWidget {
     this.activities = const [],
     this.objectives = const [],
     this.mirrorActivities = const {},
+    this.rankReady = false,
+    this.rankGoal,
+    this.minimumPeriods = const [],
+    this.onRankGoal,
   });
 
   @override
@@ -113,7 +148,11 @@ class _WeekViewState extends State<WeekView> {
       if (mounted) setState(() {});
     });
     _sessionsSub = widget.sync.streamSessions().listen((v) {
-      if (mounted) setState(() => _sessions = v);
+      if (!mounted) return;
+      setState(() {
+        _sessions = v;
+        _sessionsReady = true;
+      });
     });
     _hitsSub = widget.sync.streamHabitHits().listen((v) {
       if (mounted) setState(() => _hits = v);
@@ -132,6 +171,7 @@ class _WeekViewState extends State<WeekView> {
       if (!mounted) return;
       setState(() {
         _zoom = (p.getDouble(_kZoomKey) ?? 1).clamp(.05, _kZoomMax).toDouble();
+        _bandFolded = p.getBool(_kBandFolded) ?? false;
         final savedOn = p.getString(_kPrefStartSavedOn);
         final savedStart = p.getString(_kPrefStart);
         if (savedOn == ymdOf(_today) && savedStart != null) {
@@ -559,6 +599,7 @@ class _WeekViewState extends State<WeekView> {
           ]),
         ),
         Container(height: 1, color: kBLine),
+        if (widget.onRankGoal != null) _rankBand(),
         Expanded(child: LayoutBuilder(builder: (ctx, box) => _gridBody(box.maxWidth, box.maxHeight, sessionIds))),
       ]),
     );
@@ -569,21 +610,19 @@ class _WeekViewState extends State<WeekView> {
     final isToday = d == _today;
     final past = d.isBefore(_today);
     final open = _openDay == d;
-    final cap = capacityMinFor(_capacity, d);
     final planned = plannedMin(blocks, window: _window);
     final counted = blocks.where((b) => b.gcalEventId == null).toList();
     final doneN = counted.where((b) => b.status == 'done').length;
     final letGo = counted.where(isLetGoBlock).length;
-    final v = cap == 0 ? 0.0 : (planned / cap).clamp(0.0, 1.0);
     final behind = past && counted.isNotEmpty && doneN < counted.length;
-    final name = '${_kDayShort[d.weekday - 1].toLowerCase()}. ${d.day}${isToday ? ' · aujourd’hui' : ''}';
+    final name = '${_kDayShort[d.weekday - 1].toLowerCase()}. ${d.day}${isToday ? ' · auj.' : ''}';
     final sub = past
         ? (counted.isEmpty
             ? 'rien de posé'
             : '$doneN / ${counted.length} faits${letGo > 0 ? ' · $letGo lâché${letGo > 1 ? 's' : ''}' : ''}')
-        : cap == 0
-            ? (planned == 0 ? 'repos' : 'repos · ${_fmtHm(planned)}')
-            : '${_fmtHm(planned)} / ${_fmtHm(cap)}';
+        : planned == 0
+            ? 'rien de posé'
+            : '${_fmtHm(planned)} posées';
     return Tooltip(
       message: 'Ouvrir ${_kDayLong[d.weekday - 1]} ${d.day}',
       waitDuration: const Duration(milliseconds: 600),
@@ -608,20 +647,8 @@ class _WeekViewState extends State<WeekView> {
                   style: TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w700, color: isToday ? kBPrimary : kBText, fontFeatures: _tabular)),
               const SizedBox(height: 4),
-              if (!past) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: SizedBox(
-                    height: 4,
-                    child: Stack(children: [
-                      Container(color: const Color(0x14FFFFFF)),
-                      FractionallySizedBox(widthFactor: v, child: Container(color: v >= 1 ? kBAlert : kBPrimary)),
-                    ]),
-                  ),
-                ),
-                const SizedBox(height: 3),
-              ],
-              Text(sub,
+              // La charge d'un jour à venir se lit dans le bandeau « Rang visé » (T bleu) quand il porte ce jour.
+              if (past || !_bandShows(d)) Text(sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -704,7 +731,7 @@ class _WeekViewState extends State<WeekView> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapUp: past ? null : (e) => _addBlockOn(d, at: slotAt(e.localPosition.dy)),
+            onTapUp: past ? null : (e) => _pickBlockAt(d, slotAt(e.localPosition.dy), e.globalPosition),
             child: Container(
               key: _colKeys[i],
               decoration: BoxDecoration(
@@ -1782,6 +1809,7 @@ class _WeekViewState extends State<WeekView> {
     final live = _dayBlocks(d);
     final cap = capacityMinFor(_capacity, d);
     final planned = plannedMin(live, window: _window);
+    final v = cap == 0 ? 0.0 : (planned / cap).clamp(0.0, 1.0);
     final counted = live.where((b) => b.gcalEventId == null).toList();
     final doneN = counted.where((b) => b.status == 'done').length;
     final past = d.isBefore(_today);
@@ -1799,7 +1827,6 @@ class _WeekViewState extends State<WeekView> {
         }
       }
     }
-    final v = cap == 0 ? 0.0 : (planned / cap).clamp(0.0, 1.0);
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
       decoration: BoxDecoration(
@@ -1912,6 +1939,146 @@ class _WeekViewState extends State<WeekView> {
         ),
       ]),
     );
+  }
+
+  /// Clic dans un créneau vide : « Mardi à 17:00, tu poses quoi ? » à côté du clic (même choix que sur le téléphone).
+  Future<void> _pickBlockAt(DateTime d, int minute, Offset global) async {
+    final at = overlayLocal(context, global);
+    final picked = await showDialog<Object>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (_) => CustomSingleChildLayout(
+        delegate: _NearClick(at),
+        child: Material(
+          key: const ValueKey('week-pick-block'),
+          color: const Color(0xFF173023),
+          elevation: 12,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: BlockPicker(
+              activities: widget.activities,
+              domains: [for (final x in widget.domains) if (!x.deleted) x],
+              sessions: _sessions,
+              day: d,
+              minute: minute,
+              blocks: _dayBlocks(d),
+              now: DateTime.now(),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (picked is ScheduleBlock) {
+      await _postBlocks(d, [picked], '${picked.title} · ${picked.startTime}');
+    } else if (picked == BlockPicker.kTitle) {
+      await _addBlockOn(d, at: minute);
+    }
+  }
+
+  Future<void> _postBlocks(DateTime d, List<ScheduleBlock> blocks, String label) async {
+    final ymd = ymdOf(d);
+    final posted = <String>[];
+    try {
+      for (final b in blocks) {
+        await widget.sync.addScheduleBlock(ymd, b);
+        posted.add(b.id);
+      }
+      _snack(label, actionLabel: 'Annuler', onAction: () async {
+        for (final id in posted) {
+          await widget.sync.updateBlockStatus(ymd, id, 'deleted');
+        }
+      });
+    } catch (_) {
+      _snack('Pas enregistré : vérifie ta connexion et réessaie.');
+    }
+  }
+
+  // ── Bandeau « Rang visé » (2026-12-22, maquette « Rang visé sur le web ») ──
+  // Entre les jours et la grille : rang du soir, effort visé, semaine passée et
+  // temps posé, chaque barre sur sa colonne. Même stratégie que le téléphone.
+
+  static const _kBandFolded = 'week_band_folded';
+  bool _sessionsReady = false, _bandFolded = false, _bandBusy = false;
+  DateTime? _bandDay;
+  WeekFacts? _factsMemo;
+  Object? _factsKey;
+
+  bool get _bandReady => widget.onRankGoal != null && widget.rankReady && _sessionsReady;
+
+  WeekFacts _facts() {
+    final now = DateTime.now();
+    final key = (now.hour * 60 + now.minute, identityHashCode(_sessions), identityHashCode(widget.activities), identityHashCode(leisureActivityIds), _start,
+        widget.dayStartMin);
+    if (_factsMemo == null || key != _factsKey) {
+      _factsKey = key;
+      _factsMemo = weekFacts(
+          sessions: _sessions, activities: widget.activities, now: now, leisureIds: leisureActivityIds, dayStartMin: widget.dayStartMin, dates: _dates);
+    }
+    return _factsMemo!;
+  }
+
+  RankBandData _band() {
+    final facts = _facts();
+    final byId = {for (final a in widget.activities) a.id: a};
+    final nowMin = DateTime.now().difference(_today).inMinutes;
+    return rankBand(
+      facts: facts,
+      dates: _dates,
+      saved: widget.rankGoal,
+      frozen: minimumOn(widget.minimumPeriods, ymdOf(_today)) != null,
+      posted: {
+        for (final d in _dates)
+          if (!d.isBefore(_today))
+            planYmd(d): postedActiveMin(DailySchedule(date: ymdOf(d), generatedBy: 'user', blocks: _dayBlocks(d)), byId, fromMin: d == _today ? nowMin : 0),
+      },
+    );
+  }
+
+  bool _bandShows(DateTime d) => _bandReady && (_band().dayOf(d)?.planned ?? false);
+
+  Widget _rankBand() {
+    if (!_bandReady) return SizedBox(height: _bandFolded ? 92 : 178);
+    final data = _band();
+    void save({int? goal, required Map<String, int> edits}) =>
+        widget.onRankGoal!(RankGoal(sunday: planYmd(data.sunday), goal: goal ?? data.goal, edits: edits));
+    return RankBand(
+      data: data,
+      gutter: _kGutter,
+      folded: _bandFolded,
+      busy: _bandBusy,
+      picked: _bandDay,
+      onFold: () {
+        setState(() => _bandFolded = !_bandFolded);
+        SharedPreferences.getInstance().then((p) => p.setBool(_kBandFolded, _bandFolded)).catchError((_) => false);
+      },
+      onPick: (d) => setState(() => _bandDay = _bandDay == d ? null : d),
+      onGoal: (g) => save(goal: g, edits: const {}),
+      onStep: (d, by) => save(edits: {...data.edits, planYmd(d.day): stepEffort(d.min, by, floor: d.done)}),
+      onEven: () => save(edits: const {}),
+      onPropose: _proposeDay,
+    );
+  }
+
+  Future<void> _proposeDay(BandDay d) async {
+    if (_bandBusy) return;
+    final blocks = proposeEffort(
+      blocks: _dayBlocks(d.day),
+      window: _window,
+      byId: {for (final a in widget.activities) a.id: a},
+      target: d.min,
+      covered: d.covered,
+      fromMin: d.day == _today ? DateTime.now().difference(_today).inMinutes : 0,
+    );
+    if (blocks.isEmpty) {
+      _snack('Plus de créneau libre assez long ce jour-là.');
+      return;
+    }
+    setState(() => _bandBusy = true);
+    final s = blocks.length > 1 ? 's' : '';
+    await _postBlocks(d.day, blocks, '${blocks.length} bloc$s posé$s · ${_fmtHm(blocks.fold(0, (a, b) => a + b.durationMin))}');
+    if (mounted) setState(() => _bandBusy = false);
   }
 
   Future<void> _addBlockOn(DateTime d, {int? at}) async {
@@ -2212,7 +2379,6 @@ class _WeekViewState extends State<WeekView> {
         : '14 jours à partir du ${_start.day} ${_kMonthShort[_start.month - 1]}';
     final isCurrent = _days == 7 ? _start == weekStart(_today) : _start == _today;
     final planned = [for (final d in _dates) plannedMin(_dayBlocks(d), window: _window)].fold<int>(0, (a, b) => a + b);
-    final cap = [for (final d in _dates) capacityMinFor(_capacity, d)].fold<int>(0, (a, b) => a + b);
     final sessionIds = sessionTaskIdsOf(widget.projects);
     final dated = [for (final d in _dates) ..._dayBlocks(d).where((b) => _isDated(b, sessionIds))].length;
     final contract = _isCurrentWeek ? _contract() : null;
@@ -2224,7 +2390,7 @@ class _WeekViewState extends State<WeekView> {
               b.status == 'pending' && b.gcalEventId == null && (d != _today || blockEndMin(b) > now)),
     ].length;
     final summary = [
-      '${_fmtHm(planned)} posées sur ${_fmtHm(cap)}',
+      '${_fmtHm(planned)} posées',
       if (dated > 0) '$dated rendez-vous et séance${dated > 1 ? 's' : ''}',
       if (toDo > 0) '$toDo bloc${toDo > 1 ? 's' : ''} à faire',
       if (toPlace > 0) '$toPlace à placer',

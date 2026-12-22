@@ -139,6 +139,19 @@ List<PlanDay> rankPlan(DayRule r, int goal, {Map<String, int> edits = const {}})
   return out;
 }
 
+/// Quatre rangs autour du sien ; celui qu'on vise y est toujours, même si le rang a bougé depuis.
+List<int> goalChoices(int level, int goal) {
+  var lo = math.min(math.max(1, level), goal);
+  lo = math.min(math.max(lo, goal - 3), kRankMax - 3);
+  return [for (var l = lo; l < lo + 4; l++) l];
+}
+
+/// Le rang visé tant que rien n'est choisi : le suivant.
+int defaultGoal(int level) => math.min(math.max(1, level + 1), kRankMax);
+
+/// Le cran de 30 min suivant dans le sens de [by], jamais sous [floor] (ce qui est déjà fait).
+int stepEffort(int min, int by, {int floor = 0}) => (by > 0 ? (min ~/ 30 + 1) * 30 : ((min + 29) ~/ 30 - 1) * 30).clamp(floor, kPlanDayMax);
+
 /// Ce qui est posé au programme face à ce qu'il reste à faire d'ici le dimanche visé : `(posé, à faire)`.
 (int, int) postedOverPlan(DayRule r, List<PlanDay> plan, Map<String, int> posted) => (
       plan.fold(0, (a, d) => a + (posted[planYmd(d.day)] ?? 0)),
