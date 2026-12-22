@@ -42,6 +42,10 @@ import type { ActionPatch } from "./action_patch";
 import { db, FieldValue } from "./db";
 import { v4 as uuidv4 } from "uuid";
 import { auditSessions, formatAudit, wallMs, toWallIso, RawSession, liveSessionDocs } from "./sessions_audit";
+import {
+  dayRule, goalOf, leisureIds, parseRankGoal, planGoalChange, postedActiveMin, rankDayLines, rankPlanText, wallNow,
+  RANK_MAX, type DayRule, type GoalChange, type PlanActivity, type PlanBlock, type PlanDomain, type PlanSession, type RankGoal,
+} from "./rank_plan";
 import * as admin from "firebase-admin";
 import { createHash } from "crypto";
 import type { ProjectTask, PushGanttBody, ProjectPayload, StrategicObjectivePayload } from "./types";
@@ -3208,6 +3212,62 @@ async function executeSetMode(uid: string, kind: string): Promise<string> {
   return `✓ Mode « ${MODE_LABELS[mode]} » posé. ${res}`;
 }
 
+/** « Monter de rang » : la règle du jour, la stratégie enregistrée et le temps posé au programme. */
+async function loadRankPlan(uid: string): Promise<{ rule: DayRule; saved: RankGoal | null; goal: RankGoal; chosen: boolean; posted: Record<string, number>; frozen: boolean }> {
+  const now = new Date();
+  const since = new Date(now.getTime() - 10 * 86_400_000).toISOString();
+  const [metaSnap, sessionsSnap, actsSnap, domsSnap] = await Promise.all([
+    db.doc(`users/${uid}/data/meta`).get(),
+    db.collection(`users/${uid}/sessions`).where("startAt", ">=", since).get(),
+    db.collection(`users/${uid}/activities`).get(),
+    db.collection(`users/${uid}/domains`).get(),
+  ]);
+  const meta = (metaSnap.data() ?? {}) as Record<string, unknown>;
+  const offsetMin = typeof meta.tzOffsetMin === "number" ? meta.tzOffsetMin : null;
+  const dayStartMin = typeof meta.dayStartMin === "number" ? meta.dayStartMin : DEFAULT_DAY_START_MIN;
+  const activities = actsSnap.docs.map((d) => ({ ...d.data(), id: d.id }) as PlanActivity);
+  const leisure = leisureIds(domsSnap.docs.map((d) => ({ ...d.data(), id: d.id }) as PlanDomain), activities, meta.lifeNatures);
+  const rule = dayRule({
+    sessions: liveSessionDocs(sessionsSnap).map((d) => d.data() as PlanSession), activities, leisure, now, offsetMin, dayStartMin,
+  });
+  const saved = parseRankGoal(meta.rankGoal);
+  const { goal, chosen } = goalOf(rule, saved);
+  const names = new Map(activities.map((a) => [a.id, a.name]));
+  // Aujourd'hui : seulement ce qui reste à venir, le fait est déjà compté par les chronos.
+  const nowMin = Math.floor((wallNow(now, offsetMin) - Date.parse(`${rule.today}T00:00:00Z`)) / 60_000);
+  const progs = await db.collection(`users/${uid}/daily_schedules`)
+    .where(admin.firestore.FieldPath.documentId(), ">=", rule.today)
+    .where(admin.firestore.FieldPath.documentId(), "<=", goal.sunday).get();
+  const posted: Record<string, number> = {};
+  for (const d of progs.docs) {
+    posted[d.id] = postedActiveMin((d.data().blocks ?? []) as PlanBlock[], names, leisure, d.id === rule.today ? nowMin : 0);
+  }
+  const periods = Array.isArray(meta.minimumPeriods) ? (meta.minimumPeriods as Array<{ from?: string; to?: string | null }>) : [];
+  const frozen = periods.some((p) => typeof p?.from === "string" && p.from <= rule.today && (!p.to || p.to >= rule.today));
+  return { rule, saved, goal, chosen, posted, frozen };
+}
+
+/** get_rank_plan : lecture ; `goal` = simulation, rien n'est écrit. */
+async function executeGetRankPlan(uid: string, goal?: number): Promise<string> {
+  if (goal !== undefined && !(Number.isInteger(goal) && goal >= 1 && goal <= RANK_MAX)) return `goal : un rang entier de 1 à ${RANK_MAX}.`;
+  const p = await loadRankPlan(uid);
+  if (goal === undefined || goal === p.goal.goal) return rankPlanText(p);
+  return rankPlanText({ ...p, goal: { ...p.goal, goal, edits: {} }, preview: true });
+}
+
+/** set_rank_goal : le rang visé et les jours réglés, comme « Monter de rang » dans l'app. */
+async function executeSetRankGoal(uid: string, change: GoalChange): Promise<string> {
+  const p = await loadRankPlan(uid);
+  if (p.frozen) return rankPlanText(p);
+  const next = planGoalChange(p.rule, p.saved, change);
+  if ("error" in next) return next.error;
+  const ref = db.doc(`users/${uid}/data/meta`);
+  // Le champ est remplacé en entier : une fusion garderait les jours effacés.
+  if ((await ref.get()).exists) await ref.update({ rankGoal: next });
+  else await ref.set({ rankGoal: next });
+  return `✓ Stratégie enregistrée, visible dans l'app.\n\n${rankPlanText({ ...p, goal: next, chosen: true })}`;
+}
+
 /** rest_domain : veille d'un domaine jusqu'à une date incluse, ou levée. */
 async function executeRestDomain(uid: string, p: { domainId: string; until?: string; clear?: boolean }): Promise<string> {
   if (!p.domainId) return "domainId requis.";
@@ -3727,11 +3787,12 @@ async function executePlanDay(
     ? floorHm
     : `${String(startHour).padStart(2, "0")}h`;
 
-  const [userContext, existingSchedule, autoPlanEnabled, timeBlock] = await Promise.all([
+  const [userContext, existingSchedule, autoPlanEnabled, timeBlock, rankLines] = await Promise.all([
     executeGetUserContext(uid),
     executeGetDaySchedule(uid, date),
     readAutoPlan(uid),
     planDayTimeBlock(uid),
+    loadRankPlan(uid).then((p) => rankDayLines(p, date), () => [] as string[]),
   ]);
 
   const projectsSnap = await db.collection(`users/${uid}/projects`)
@@ -3793,6 +3854,7 @@ async function executePlanDay(
     ``,
     `── PROGRAMME EXISTANT ──`,
     existingSchedule,
+    ...rankLines,
     ``,
     `── PROJETS ACTIFS (${projectDetails.length}) ──`,
     projectDetails.length > 0 ? projectDetails.join("\n\n---\n\n") : "Aucun projet actif.",
@@ -5626,6 +5688,8 @@ export {
   executeAddActivityAction,
   executeLogRoutineHit,
   executeLogMood,
+  executeGetRankPlan,
+  executeSetRankGoal,
   executeListBadges,
   executeHuntBadge,
   executeMarkBlockDone,

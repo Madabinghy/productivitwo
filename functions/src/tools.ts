@@ -1404,6 +1404,47 @@ const LOG_MOOD_TOOL = {
   },
 };
 
+const GET_RANK_PLAN_TOOL = {
+  name: "get_rank_plan",
+  description:
+    "« Monter de rang » : le rang du moment (un rang = 4 h ACTIVES sur les 7 derniers jours), ce qu'il faut aujourd'hui pour le garder " +
+    "ou gagner le suivant, et la stratégie jusqu'au dimanche visé — par jour : effort actif visé, le même jour la semaine passée, déjà " +
+    "posé au programme, rang du soir. À appeler quand l'utilisateur parle de son rang, de l'effort de sa semaine, ou avant de l'aider à " +
+    "remplir ses journées (ensuite schedule_day mode:\"fill\"). `goal` = simuler un autre rang SANS l'enregistrer. " +
+    "Cite les rangs par leur numéro seulement : leurs noms se découvrent dans l'app.",
+  inputSchema: {
+    type: "object",
+    properties: { goal: { type: "number", description: "Rang à simuler, 1 à 25 ; absent = la stratégie de l'utilisateur" } },
+  },
+};
+
+const SET_RANK_GOAL_TOOL = {
+  name: "set_rank_goal",
+  description:
+    "Enregistre la stratégie « Monter de rang » (la même que dans l'app) : rang visé le dimanche, et effort actif réglé pour certains " +
+    "jours. Seulement quand l'utilisateur le demande ou l'accepte. Changer de rang remet les jours à parts égales. Ne pose AUCUN bloc : " +
+    "pour le programme, schedule_day. Rend la stratégie mise à jour.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      goal: { type: "number", description: "Rang visé, 1 à 25" },
+      days: {
+        type: "array",
+        description: "Jours à régler à la main, d'aujourd'hui au dimanche visé",
+        items: {
+          type: "object",
+          required: ["date", "minutes"],
+          properties: {
+            date: { type: "string", description: "YYYY-MM-DD" },
+            minutes: { type: ["number", "null"], description: "Minutes actives visées ce jour (0 à 1020) ; null = revenir à la part égale" },
+          },
+        },
+      },
+      even: { type: "boolean", description: "true = effacer les jours réglés à la main, tout à parts égales" },
+    },
+  },
+};
+
 const SET_MODE_TOOL = {
   name: "set_mode",
   description:
@@ -1908,6 +1949,8 @@ ESTIMATE_ACCURACY_TOOL,
 LOG_ROUTINE_HIT_TOOL,
 LOG_MOOD_TOOL,
 SET_MODE_TOOL,
+GET_RANK_PLAN_TOOL,
+SET_RANK_GOAL_TOOL,
 REST_DOMAIN_TOOL,
 LIST_BADGES_TOOL,
 HUNT_BADGE_TOOL,

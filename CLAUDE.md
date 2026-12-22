@@ -3004,6 +3004,13 @@ changement fait ailleurs — et `data/meta.lifeNatures {<domaine>: nature}` (nat
 sur l'appareil, le compte gagne ; un domaine sans choix reste deviné par son nom, `guessNature`). Passage une fois de ce qui vivait sur
 l'appareil : `_shareDeviceChoices` (main.dart). Les deux sont dans `kBackupMetaKeys`. Le web ne les affiche pas encore (lot 3).
 
+**Monter de rang côté Claude** (2026-12-22, outils MCP, déployés au merge) : `get_rank_plan(goal?)` = rang du moment, ce qu'il faut
+aujourd'hui, la stratégie jour par jour (effort visé · semaine passée · posé au programme · rang du soir) ; `goal` = simulation sans écrire.
+`set_rank_goal(goal?, days?: [{date, minutes | null}], even?)` écrit `data/meta.rankGoal`, à la demande seulement, sans poser de bloc
+(`schedule_day` pour ça). `plan_day` porte « EFFORT VISÉ » pour un jour d'une stratégie CHOISIE (80 % au plus). Les noms des rangs ne sont
+jamais donnés à Claude (numéros seulement : ils se découvrent dans l'app) ; Le minimum = rang figé, rien à viser. Logique pure
+`functions/src/rank_plan.ts` ↔ `rank_plan.dart`, `hours_rank.dart`, `week_hours.dart`, `life_natures.dart` (**garder alignés**).
+
 **Historique des rangs** (2026-12-21, maquette validée, demande user : voir sa progression sur les mois) : dans « Tous les rangs », sous TA
 SEMAINE (`RankHistory`, `widgets/rank_history.dart`, `rank-history`). En tête le PLANCHER, le vrai standard : « Ton plancher monte : 8,
 puis 11, puis 14 » (`floorTrend` : le plus bas des trois derniers mois comparables ; mois entamé en route écarté, mois en cours dès 10 jours) ;

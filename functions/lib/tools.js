@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MIGRATE_FOCUS_DATES_TOOL = exports.UPDATE_ACTIONS_TOOL = exports.WEEKLY_REVIEW_TOOL = exports.PLAN_PREP_TOOL = exports.DELETE_INTERVENTION_TOOL = exports.UPDATE_INTERVENTION_TOOL = exports.ADD_INTERVENTION_TOOL = exports.UPDATE_ACTION_TOOL = exports.MANAGE_CONTEXTS_TOOL = exports.ADD_ACTIVITY_ACTION_TOOL = exports.LINK_ACTION_TO_ACTIVITY_TOOL = exports.MARK_CHECKLIST_ITEM_TOOL = exports.MARK_ACTION_DONE_TOOL = exports.UPDATE_TASK_TOOL = exports.ADD_TASK_TOOL = exports.PUSH_GANTT_MCP_TOOL = exports.GET_PROJECT_TOOL = exports.LIST_PROJECTS_TOOL = exports.DELETE_PROJECT_TOOL = exports.ARCHIVE_PROJECT_TOOL = exports.GET_DAY_BLOCKS_TOOL = exports.DELETE_ROUTINE_TOOL = exports.UPDATE_ACTIVITY_TOOL = exports.DELETE_TASK_TOOL = exports.UPDATE_TASK_STATUS_TOOL = exports.UPDATE_PROJECT_TOOL = exports.DELETE_ACTIVITY_TOOL = exports.RESTORE_ITEM_TOOL = exports.GET_ARCHIVES_TOOL = exports.DELETE_DOCUMENT_TOOL = exports.GET_DOCUMENTS_TOOL = exports.SAVE_DOCUMENT_TOOL = exports.GET_DOCUMENT_TEMPLATE_TOOL = exports.DELETE_DOMAIN_TOOL = exports.PUSH_ASSISTANT_MESSAGE_TOOL = exports.UPDATE_DOMAIN_TOOL = exports.CREATE_DOMAIN_TOOL = exports.CREATE_ACTIVITY_TOOL = exports.CREATE_ROUTINE_TOOL = exports.PROPOSE_CHANGE_TOOL = exports.SWEEP_INBOX_TOOL = exports.UPDATE_SESSION_TOOL = exports.DELETE_SESSIONS_TOOL = exports.LIST_SESSIONS_TOOL = exports.COMPUTE_TIME_BUDGET_TOOL = exports.SET_ACTIVITY_TARGETS_TOOL = exports.UPDATE_ACTIVITY_GOAL_TOOL = exports.GET_USER_CONTEXT_TOOL = exports.DELETE_ASSISTANT_MESSAGE_TOOL = exports.GET_ASSISTANT_MESSAGES_TOOL = void 0;
-exports.UPDATE_SESSION_TEMPLATE_TOOL = exports.CREATE_SESSION_TEMPLATE_TOOL = exports.LIST_SESSION_TEMPLATES_TOOL = exports.ADD_EVENT_TOOL = exports.ADD_PREP_BLOCK_TOOL = exports.SAVE_OBJECTIVE_TOOL = exports.LOG_OBJECTIVE_READING_TOOL = exports.LIST_OBJECTIVES_TOOL = exports.SAVE_DOMAIN_DEFINITION_TOOL = exports.SCHEDULE_DAY_TOOL = exports.GET_DAY_SCHEDULE_TOOL = exports.SYNC_CALENDAR_TOOL = exports.PLAN_WEEK_TOOL = exports.PLAN_DAY_TOOL = exports.UPDATE_EXPENSE_TOOL = exports.UPDATE_RECEIPT_TOOL = exports.DELETE_EXPENSES_TOOL = exports.LIST_EXPENSES_TOOL = exports.MANAGE_AISLES_TOOL = exports.PLAN_MEALS_TOOL = exports.GET_MEAL_OPTIONS_TOOL = exports.UPDATE_PANTRY_TOOL = exports.GET_PANTRY_TOOL = exports.RECORD_RECEIPT_TOOL = exports.CHECK_SHOPPING_ITEM_TOOL = exports.ADD_SHOPPING_ITEM_TOOL = exports.GET_SHOPPING_LIST_TOOL = exports.GENERATE_WEEKLY_REPORT_TOOL = exports.UPDATE_BLOCK_TOOL = exports.MARK_BLOCK_DONE_TOOL = exports.HUNT_BADGE_TOOL = exports.LIST_BADGES_TOOL = exports.REST_DOMAIN_TOOL = exports.SET_MODE_TOOL = exports.LOG_MOOD_TOOL = exports.LOG_ROUTINE_HIT_TOOL = exports.ESTIMATE_ACCURACY_TOOL = exports.MIGRATE_INTERVENTIONS_TOOL = exports.MANAGE_INTERVENTION_TEMPLATES_TOOL = void 0;
+exports.UPDATE_SESSION_TEMPLATE_TOOL = exports.CREATE_SESSION_TEMPLATE_TOOL = exports.LIST_SESSION_TEMPLATES_TOOL = exports.ADD_EVENT_TOOL = exports.ADD_PREP_BLOCK_TOOL = exports.SAVE_OBJECTIVE_TOOL = exports.LOG_OBJECTIVE_READING_TOOL = exports.LIST_OBJECTIVES_TOOL = exports.SAVE_DOMAIN_DEFINITION_TOOL = exports.SCHEDULE_DAY_TOOL = exports.GET_DAY_SCHEDULE_TOOL = exports.SYNC_CALENDAR_TOOL = exports.PLAN_WEEK_TOOL = exports.PLAN_DAY_TOOL = exports.UPDATE_EXPENSE_TOOL = exports.UPDATE_RECEIPT_TOOL = exports.DELETE_EXPENSES_TOOL = exports.LIST_EXPENSES_TOOL = exports.MANAGE_AISLES_TOOL = exports.PLAN_MEALS_TOOL = exports.GET_MEAL_OPTIONS_TOOL = exports.UPDATE_PANTRY_TOOL = exports.GET_PANTRY_TOOL = exports.RECORD_RECEIPT_TOOL = exports.CHECK_SHOPPING_ITEM_TOOL = exports.ADD_SHOPPING_ITEM_TOOL = exports.GET_SHOPPING_LIST_TOOL = exports.GENERATE_WEEKLY_REPORT_TOOL = exports.UPDATE_BLOCK_TOOL = exports.MARK_BLOCK_DONE_TOOL = exports.HUNT_BADGE_TOOL = exports.LIST_BADGES_TOOL = exports.REST_DOMAIN_TOOL = exports.SET_RANK_GOAL_TOOL = exports.GET_RANK_PLAN_TOOL = exports.SET_MODE_TOOL = exports.LOG_MOOD_TOOL = exports.LOG_ROUTINE_HIT_TOOL = exports.ESTIMATE_ACCURACY_TOOL = exports.MIGRATE_INTERVENTIONS_TOOL = exports.MANAGE_INTERVENTION_TEMPLATES_TOOL = void 0;
 const title_style_1 = require("./title_style");
 const block_style_1 = require("./block_style");
 // Une sous-action de tâche Gantt : soit un simple titre (string), soit un
@@ -1334,6 +1334,45 @@ const LOG_MOOD_TOOL = {
     },
 };
 exports.LOG_MOOD_TOOL = LOG_MOOD_TOOL;
+const GET_RANK_PLAN_TOOL = {
+    name: "get_rank_plan",
+    description: "« Monter de rang » : le rang du moment (un rang = 4 h ACTIVES sur les 7 derniers jours), ce qu'il faut aujourd'hui pour le garder " +
+        "ou gagner le suivant, et la stratégie jusqu'au dimanche visé — par jour : effort actif visé, le même jour la semaine passée, déjà " +
+        "posé au programme, rang du soir. À appeler quand l'utilisateur parle de son rang, de l'effort de sa semaine, ou avant de l'aider à " +
+        "remplir ses journées (ensuite schedule_day mode:\"fill\"). `goal` = simuler un autre rang SANS l'enregistrer. " +
+        "Cite les rangs par leur numéro seulement : leurs noms se découvrent dans l'app.",
+    inputSchema: {
+        type: "object",
+        properties: { goal: { type: "number", description: "Rang à simuler, 1 à 25 ; absent = la stratégie de l'utilisateur" } },
+    },
+};
+exports.GET_RANK_PLAN_TOOL = GET_RANK_PLAN_TOOL;
+const SET_RANK_GOAL_TOOL = {
+    name: "set_rank_goal",
+    description: "Enregistre la stratégie « Monter de rang » (la même que dans l'app) : rang visé le dimanche, et effort actif réglé pour certains " +
+        "jours. Seulement quand l'utilisateur le demande ou l'accepte. Changer de rang remet les jours à parts égales. Ne pose AUCUN bloc : " +
+        "pour le programme, schedule_day. Rend la stratégie mise à jour.",
+    inputSchema: {
+        type: "object",
+        properties: {
+            goal: { type: "number", description: "Rang visé, 1 à 25" },
+            days: {
+                type: "array",
+                description: "Jours à régler à la main, d'aujourd'hui au dimanche visé",
+                items: {
+                    type: "object",
+                    required: ["date", "minutes"],
+                    properties: {
+                        date: { type: "string", description: "YYYY-MM-DD" },
+                        minutes: { type: ["number", "null"], description: "Minutes actives visées ce jour (0 à 1020) ; null = revenir à la part égale" },
+                    },
+                },
+            },
+            even: { type: "boolean", description: "true = effacer les jours réglés à la main, tout à parts égales" },
+        },
+    },
+};
+exports.SET_RANK_GOAL_TOOL = SET_RANK_GOAL_TOOL;
 const SET_MODE_TOOL = {
     name: "set_mode",
     description: "Pose le MODE du jour (modes et coups, 2026-10) : low = Flemme · normal · high = En forme. Zéro double saisie : " +
