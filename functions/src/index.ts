@@ -1,3 +1,4 @@
+import type { GoalChange } from "./rank_plan";
 import { splitLabel } from "./routine_split";
 import { RoutineCover, catchUpNote, catchUpOf, coverNote, isCatchUpRoutine, isRollingRoutine, livedYmdOfTs, routineCover } from "./routine_cover";
 import { onRequest } from "firebase-functions/v2/https";
@@ -41,7 +42,7 @@ import {
   LINK_ACTION_TO_ACTIVITY_TOOL, ADD_ACTIVITY_ACTION_TOOL, MANAGE_CONTEXTS_TOOL, UPDATE_ACTION_TOOL, ESTIMATE_ACCURACY_TOOL,
   ADD_INTERVENTION_TOOL, UPDATE_INTERVENTION_TOOL, DELETE_INTERVENTION_TOOL, MANAGE_INTERVENTION_TEMPLATES_TOOL, MIGRATE_INTERVENTIONS_TOOL,
   PLAN_PREP_TOOL, WEEKLY_REVIEW_TOOL, UPDATE_ACTIONS_TOOL, MIGRATE_FOCUS_DATES_TOOL,
-  LOG_ROUTINE_HIT_TOOL, LOG_MOOD_TOOL, SET_MODE_TOOL, REST_DOMAIN_TOOL, LIST_BADGES_TOOL, HUNT_BADGE_TOOL, MARK_BLOCK_DONE_TOOL, UPDATE_BLOCK_TOOL,
+  LOG_ROUTINE_HIT_TOOL, LOG_MOOD_TOOL, SET_MODE_TOOL, GET_RANK_PLAN_TOOL, SET_RANK_GOAL_TOOL, REST_DOMAIN_TOOL, LIST_BADGES_TOOL, HUNT_BADGE_TOOL, MARK_BLOCK_DONE_TOOL, UPDATE_BLOCK_TOOL,
   GENERATE_WEEKLY_REPORT_TOOL,
   LIST_SESSION_TEMPLATES_TOOL, CREATE_SESSION_TEMPLATE_TOOL,
   UPDATE_SESSION_TEMPLATE_TOOL,
@@ -64,7 +65,7 @@ import {
   executeAddIntervention, executeUpdateIntervention, executeDeleteIntervention, executeManageInterventionTemplates, executeMigrateInterventions, executeMigrateFocusDates,
   executePlanPrep, executeWeeklyReview, executeUpdateActions,
   executeListSessions, executeDeleteSessions, executeUpdateSession,
-  executeLogRoutineHit, executeLogMood, executeSetMode, executeRestDomain, executeListBadges, executeHuntBadge, executeMarkBlockDone, executeUpdateBlock,
+  executeLogRoutineHit, executeLogMood, executeSetMode, executeGetRankPlan, executeSetRankGoal, executeRestDomain, executeListBadges, executeHuntBadge, executeMarkBlockDone, executeUpdateBlock,
   executeGetDaySchedule, executeScheduleDay, executeAddPrepBlock, executeAddEvent,
   executeSaveDomainDefinition,
   executeListObjectives, executeSaveObjective, executeLogObjectiveReading,
@@ -1711,7 +1712,7 @@ export const mcpHandler = onRequest({ cors: true, invoker: "public", secrets: ["
             ADD_INTERVENTION_TOOL, UPDATE_INTERVENTION_TOOL, DELETE_INTERVENTION_TOOL, MANAGE_INTERVENTION_TEMPLATES_TOOL, MIGRATE_INTERVENTIONS_TOOL,
             PLAN_PREP_TOOL, WEEKLY_REVIEW_TOOL, UPDATE_ACTIONS_TOOL, MIGRATE_FOCUS_DATES_TOOL,
             ESTIMATE_ACCURACY_TOOL,
-            LOG_ROUTINE_HIT_TOOL, LOG_MOOD_TOOL, SET_MODE_TOOL, REST_DOMAIN_TOOL, LIST_BADGES_TOOL, HUNT_BADGE_TOOL, MARK_BLOCK_DONE_TOOL, UPDATE_BLOCK_TOOL,
+            LOG_ROUTINE_HIT_TOOL, LOG_MOOD_TOOL, SET_MODE_TOOL, GET_RANK_PLAN_TOOL, SET_RANK_GOAL_TOOL, REST_DOMAIN_TOOL, LIST_BADGES_TOOL, HUNT_BADGE_TOOL, MARK_BLOCK_DONE_TOOL, UPDATE_BLOCK_TOOL,
             GENERATE_WEEKLY_REPORT_TOOL,
             LIST_SESSION_TEMPLATES_TOOL, CREATE_SESSION_TEMPLATE_TOOL,
             UPDATE_SESSION_TEMPLATE_TOOL,
@@ -2001,6 +2002,10 @@ export const mcpHandler = onRequest({ cors: true, invoker: "public", secrets: ["
           });
         } else if (toolName === "set_mode") {
           text = await executeSetMode(uid, args.kind as string);
+        } else if (toolName === "get_rank_plan") {
+          text = await executeGetRankPlan(uid, args.goal as number | undefined);
+        } else if (toolName === "set_rank_goal") {
+          text = await executeSetRankGoal(uid, args as GoalChange);
         } else if (toolName === "rest_domain") {
           text = await executeRestDomain(uid, {
             domainId: args.domainId as string,

@@ -1666,7 +1666,7 @@ exports.mcpHandler = (0, https_1.onRequest)({ cors: true, invoker: "public", sec
                         tools_1.ADD_INTERVENTION_TOOL, tools_1.UPDATE_INTERVENTION_TOOL, tools_1.DELETE_INTERVENTION_TOOL, tools_1.MANAGE_INTERVENTION_TEMPLATES_TOOL, tools_1.MIGRATE_INTERVENTIONS_TOOL,
                         tools_1.PLAN_PREP_TOOL, tools_1.WEEKLY_REVIEW_TOOL, tools_1.UPDATE_ACTIONS_TOOL, tools_1.MIGRATE_FOCUS_DATES_TOOL,
                         tools_1.ESTIMATE_ACCURACY_TOOL,
-                        tools_1.LOG_ROUTINE_HIT_TOOL, tools_1.LOG_MOOD_TOOL, tools_1.SET_MODE_TOOL, tools_1.REST_DOMAIN_TOOL, tools_1.LIST_BADGES_TOOL, tools_1.HUNT_BADGE_TOOL, tools_1.MARK_BLOCK_DONE_TOOL, tools_1.UPDATE_BLOCK_TOOL,
+                        tools_1.LOG_ROUTINE_HIT_TOOL, tools_1.LOG_MOOD_TOOL, tools_1.SET_MODE_TOOL, tools_1.GET_RANK_PLAN_TOOL, tools_1.SET_RANK_GOAL_TOOL, tools_1.REST_DOMAIN_TOOL, tools_1.LIST_BADGES_TOOL, tools_1.HUNT_BADGE_TOOL, tools_1.MARK_BLOCK_DONE_TOOL, tools_1.UPDATE_BLOCK_TOOL,
                         tools_1.GENERATE_WEEKLY_REPORT_TOOL,
                         tools_1.LIST_SESSION_TEMPLATES_TOOL, tools_1.CREATE_SESSION_TEMPLATE_TOOL,
                         tools_1.UPDATE_SESSION_TEMPLATE_TOOL,
@@ -2004,6 +2004,12 @@ exports.mcpHandler = (0, https_1.onRequest)({ cors: true, invoker: "public", sec
                 }
                 else if (toolName === "set_mode") {
                     text = await (0, execute_1.executeSetMode)(uid, args.kind);
+                }
+                else if (toolName === "get_rank_plan") {
+                    text = await (0, execute_1.executeGetRankPlan)(uid, args.goal);
+                }
+                else if (toolName === "set_rank_goal") {
+                    text = await (0, execute_1.executeSetRankGoal)(uid, args);
                 }
                 else if (toolName === "rest_domain") {
                     text = await (0, execute_1.executeRestDomain)(uid, {

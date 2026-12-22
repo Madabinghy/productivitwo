@@ -68,6 +68,8 @@ exports.executeLinkActionToActivity = executeLinkActionToActivity;
 exports.executeAddActivityAction = executeAddActivityAction;
 exports.executeLogRoutineHit = executeLogRoutineHit;
 exports.executeLogMood = executeLogMood;
+exports.executeGetRankPlan = executeGetRankPlan;
+exports.executeSetRankGoal = executeSetRankGoal;
 exports.executeListBadges = executeListBadges;
 exports.executeHuntBadge = executeHuntBadge;
 exports.executeMarkBlockDone = executeMarkBlockDone;
@@ -128,6 +130,7 @@ const estimates_1 = require("./estimates");
 const db_1 = require("./db");
 const uuid_1 = require("uuid");
 const sessions_audit_1 = require("./sessions_audit");
+const rank_plan_1 = require("./rank_plan");
 const admin = require("firebase-admin");
 const crypto_1 = require("crypto");
 const weekly_report_1 = require("./weekly_report");
@@ -2902,6 +2905,66 @@ async function executeSetMode(uid, kind) {
     const res = await executeLogMood(uid, { kind: "elan", value: (0, mode_1.modeElanValue)(mode) });
     return `✓ Mode « ${mode_1.MODE_LABELS[mode]} » posé. ${res}`;
 }
+/** « Monter de rang » : la règle du jour, la stratégie enregistrée et le temps posé au programme. */
+async function loadRankPlan(uid) {
+    var _a, _b;
+    const now = new Date();
+    const since = new Date(now.getTime() - 10 * 86400000).toISOString();
+    const [metaSnap, sessionsSnap, actsSnap, domsSnap] = await Promise.all([
+        db_1.db.doc(`users/${uid}/data/meta`).get(),
+        db_1.db.collection(`users/${uid}/sessions`).where("startAt", ">=", since).get(),
+        db_1.db.collection(`users/${uid}/activities`).get(),
+        db_1.db.collection(`users/${uid}/domains`).get(),
+    ]);
+    const meta = ((_a = metaSnap.data()) !== null && _a !== void 0 ? _a : {});
+    const offsetMin = typeof meta.tzOffsetMin === "number" ? meta.tzOffsetMin : null;
+    const dayStartMin = typeof meta.dayStartMin === "number" ? meta.dayStartMin : elan_1.DEFAULT_DAY_START_MIN;
+    const activities = actsSnap.docs.map((d) => (Object.assign(Object.assign({}, d.data()), { id: d.id })));
+    const leisure = (0, rank_plan_1.leisureIds)(domsSnap.docs.map((d) => (Object.assign(Object.assign({}, d.data()), { id: d.id }))), activities, meta.lifeNatures);
+    const rule = (0, rank_plan_1.dayRule)({
+        sessions: (0, sessions_audit_1.liveSessionDocs)(sessionsSnap).map((d) => d.data()), activities, leisure, now, offsetMin, dayStartMin,
+    });
+    const saved = (0, rank_plan_1.parseRankGoal)(meta.rankGoal);
+    const { goal, chosen } = (0, rank_plan_1.goalOf)(rule, saved);
+    const names = new Map(activities.map((a) => [a.id, a.name]));
+    // Aujourd'hui : seulement ce qui reste à venir, le fait est déjà compté par les chronos.
+    const nowMin = Math.floor(((0, rank_plan_1.wallNow)(now, offsetMin) - Date.parse(`${rule.today}T00:00:00Z`)) / 60000);
+    const progs = await db_1.db.collection(`users/${uid}/daily_schedules`)
+        .where(admin.firestore.FieldPath.documentId(), ">=", rule.today)
+        .where(admin.firestore.FieldPath.documentId(), "<=", goal.sunday).get();
+    const posted = {};
+    for (const d of progs.docs) {
+        posted[d.id] = (0, rank_plan_1.postedActiveMin)(((_b = d.data().blocks) !== null && _b !== void 0 ? _b : []), names, leisure, d.id === rule.today ? nowMin : 0);
+    }
+    const periods = Array.isArray(meta.minimumPeriods) ? meta.minimumPeriods : [];
+    const frozen = periods.some((p) => typeof (p === null || p === void 0 ? void 0 : p.from) === "string" && p.from <= rule.today && (!p.to || p.to >= rule.today));
+    return { rule, saved, goal, chosen, posted, frozen };
+}
+/** get_rank_plan : lecture ; `goal` = simulation, rien n'est écrit. */
+async function executeGetRankPlan(uid, goal) {
+    if (goal !== undefined && !(Number.isInteger(goal) && goal >= 1 && goal <= rank_plan_1.RANK_MAX))
+        return `goal : un rang entier de 1 à ${rank_plan_1.RANK_MAX}.`;
+    const p = await loadRankPlan(uid);
+    if (goal === undefined || goal === p.goal.goal)
+        return (0, rank_plan_1.rankPlanText)(p);
+    return (0, rank_plan_1.rankPlanText)(Object.assign(Object.assign({}, p), { goal: Object.assign(Object.assign({}, p.goal), { goal, edits: {} }), preview: true }));
+}
+/** set_rank_goal : le rang visé et les jours réglés, comme « Monter de rang » dans l'app. */
+async function executeSetRankGoal(uid, change) {
+    const p = await loadRankPlan(uid);
+    if (p.frozen)
+        return (0, rank_plan_1.rankPlanText)(p);
+    const next = (0, rank_plan_1.planGoalChange)(p.rule, p.saved, change);
+    if ("error" in next)
+        return next.error;
+    const ref = db_1.db.doc(`users/${uid}/data/meta`);
+    // Le champ est remplacé en entier : une fusion garderait les jours effacés.
+    if ((await ref.get()).exists)
+        await ref.update({ rankGoal: next });
+    else
+        await ref.set({ rankGoal: next });
+    return `✓ Stratégie enregistrée, visible dans l'app.\n\n${(0, rank_plan_1.rankPlanText)(Object.assign(Object.assign({}, p), { goal: next, chosen: true }))}`;
+}
 /** rest_domain : veille d'un domaine jusqu'à une date incluse, ou levée. */
 async function executeRestDomain(uid, p) {
     var _a, _b;
@@ -3379,11 +3442,12 @@ async function executePlanDay(uid, args) {
     const startLabel = floorHm && floorHm > `${String(startHour).padStart(2, "0")}:00`
         ? floorHm
         : `${String(startHour).padStart(2, "0")}h`;
-    const [userContext, existingSchedule, autoPlanEnabled, timeBlock] = await Promise.all([
+    const [userContext, existingSchedule, autoPlanEnabled, timeBlock, rankLines] = await Promise.all([
         executeGetUserContext(uid),
         executeGetDaySchedule(uid, date),
         readAutoPlan(uid),
         planDayTimeBlock(uid),
+        loadRankPlan(uid).then((p) => (0, rank_plan_1.rankDayLines)(p, date), () => []),
     ]);
     const projectsSnap = await db_1.db.collection(`users/${uid}/projects`)
         .where("status", "==", "active").get();
@@ -3442,6 +3506,7 @@ async function executePlanDay(uid, args) {
         ``,
         `── PROGRAMME EXISTANT ──`,
         existingSchedule,
+        ...rankLines,
         ``,
         `── PROJETS ACTIFS (${projectDetails.length}) ──`,
         projectDetails.length > 0 ? projectDetails.join("\n\n---\n\n") : "Aucun projet actif.",
