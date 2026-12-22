@@ -10,6 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/utils/life_natures.dart' show DomainNature, leisureIdsOf, parseNatures;
+import 'package:productivitwo_v1/utils/minimum.dart' show MinimumPeriod, parseMinimumPeriods;
+import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
 import 'package:productivitwo_v1/utils/actions_logic.dart' show focusDayStartMin, overdueActionCount;
 import 'package:productivitwo_v1/web/help_sheet.dart';
 import 'package:productivitwo_v1/web/assistant_engine.dart';
@@ -99,6 +103,11 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
 
   /// Mémoire « titre de rendez-vous → activité » (`data/meta.mirrorActivities`).
   Map<String, String> _mirrorActivities = const {};
+  // « Monter de rang » (bandeau de Cette semaine) : stratégie, natures de domaine et périodes au minimum du compte.
+  RankGoal? _rankGoal;
+  Map<String, DomainNature> _natures = const {};
+  List<MinimumPeriod> _minimum = const [];
+  bool _metaReady = false;
   bool? _autoPlan;
   // Mode du jour (Modes et coups lot 5) = dernier pointage d'élan de la journée vécue.
   StreamSubscription<List<MoodMark>>? _moodSub;
@@ -139,6 +148,15 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
       final raw = m['mirrorActivities'];
       final memory = raw is Map ? {for (final e in raw.entries) e.key.toString(): e.value.toString()} : const <String, String>{};
       if (mounted && !mapEquals(memory, _mirrorActivities)) setState(() => _mirrorActivities = memory);
+      if (!mounted) return;
+      setState(() {
+        _rankGoal = RankGoal.from(m['rankGoal']);
+        final natures = m['lifeNatures'];
+        _natures = natures is Map ? parseNatures(Map<String, dynamic>.from(natures)) : const {};
+        _minimum = parseMinimumPeriods(m['minimumPeriods']);
+        _metaReady = true;
+        _refreshLeisure();
+      });
     });
     _autoPlanSub = _sync.streamAutoPlan().listen((v) {
       if (mounted) setState(() => _autoPlan = v);
@@ -157,6 +175,8 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
     _authSub?.cancel();
     super.dispose();
   }
+
+  void _refreshLeisure() => leisureActivityIds = leisureIdsOf(_domains, _activities, _natures);
 
   Future<void> _load() async {
     try {
@@ -193,6 +213,7 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
             .where((o) => o.status == 'active')
             .toList();
         _activities = results[5] as List<Activity>;
+        _refreshLeisure();
         _recentSessions = results[6] as List<Session>;
         _recentHits = results[7] as List<HabitHit>;
         _documentsByProject = byProject;
@@ -412,6 +433,13 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
               activities: _activities,
               objectives: _objectives,
               mirrorActivities: _mirrorActivities,
+              rankReady: _metaReady && _activities.isNotEmpty,
+              rankGoal: _rankGoal,
+              minimumPeriods: _minimum,
+              onRankGoal: (g) {
+                setState(() => _rankGoal = g);
+                _sync.replaceMetaField('rankGoal', g.toJson());
+              },
             ),
             ProjectsView(
               projects: _projects,

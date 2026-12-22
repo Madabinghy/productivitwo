@@ -167,17 +167,12 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
   late final DayRule _rule = dayRuleNow(widget.logic, widget.h, now: widget.now);
   late final String _sunday = planYmd(planSunday(_rule.today));
 
-  /// Quatre rangs autour du sien ; celui qu'on vise y est toujours, même si le rang a bougé depuis.
-  List<int> get _choices {
-    var lo = math.min(math.max(1, _rule.level), _goal);
-    lo = math.min(math.max(lo, _goal - 3), kRankMax - 3);
-    return [for (var l = lo; l < lo + 4; l++) l];
-  }
+  List<int> get _choices => goalChoices(_rule.level, _goal);
 
   /// Le rang visé et les jours réglés du compte (`logic.rankGoal`) : relus à chaque dessin, donc aussi quand le web ou
   /// Claude les change. Un rang visé pour un dimanche passé ne compte plus.
   RankGoal? get _saved => widget.logic.rankGoal?.sunday == _sunday ? widget.logic.rankGoal : null;
-  int get _goal => _saved?.goal ?? math.min(math.max(1, _rule.level + 1), kRankMax);
+  int get _goal => _saved?.goal ?? defaultGoal(_rule.level);
   Map<String, int> get _edits => _saved?.edits ?? const {};
   Map<String, int> _posted = const {};
   int _picked = 0;
@@ -219,10 +214,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
   }
 
   void _step(PlanDay d, int by) {
-    final min = _picked == 0 ? _rule.done : 0;
-    // Au pas de 30 min : le cran suivant dans le sens demandé.
-    final next = by > 0 ? (d.min ~/ 30 + 1) * 30 : ((d.min + 29) ~/ 30 - 1) * 30;
-    _set(edits: {..._edits, planYmd(d.day): next.clamp(min, kPlanDayMax)});
+    _set(edits: {..._edits, planYmd(d.day): stepEffort(d.min, by, floor: _picked == 0 ? _rule.done : 0)});
   }
 
   @override
@@ -307,9 +299,9 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
                           right: 0,
                           bottom: i == 0 ? hh(_rule.done) : 0,
                           height: math.max(5, hh(postedTop(i)) - (i == 0 ? hh(_rule.done) : 0)),
-                          child: const CustomPaint(painter: _PostedT()),
+                          child: const CustomPaint(painter: PostedT()),
                         ),
-                      Positioned(left: 1, right: 1, bottom: hh(d.lastWeek), height: 2, child: CustomPaint(painter: _Dashes(cs.onSurface))),
+                      Positioned(left: 1, right: 1, bottom: hh(d.lastWeek), height: 2, child: CustomPaint(painter: RankDashes(cs.onSurface))),
                     ]),
                   ),
                   const SizedBox(height: 5),
@@ -372,12 +364,12 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
       Wrap(spacing: 14, runSpacing: 4, children: [
         key(box(kHoursActive), 'tu montes'),
         key(box(kHoursLoss), 'tu descends'),
-        key(SizedBox(width: 16, height: 2, child: CustomPaint(painter: _Dashes(cs.onSurface))), 'la semaine passée'),
+        key(SizedBox(width: 16, height: 2, child: CustomPaint(painter: RankDashes(cs.onSurface))), 'la semaine passée'),
       ]),
       if (postedSum > 0) ...[
         const SizedBox(height: 8),
         Row(children: [
-          const SizedBox(width: 14, height: 13, child: CustomPaint(painter: _PostedT())),
+          const SizedBox(width: 14, height: 13, child: CustomPaint(painter: PostedT())),
           const SizedBox(width: 6),
           Expanded(
             child: Text('au programme : ${spanExact(postedSum)} sur ${spanExact(toDo)} à faire',
@@ -434,8 +426,8 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
 
 /// Le T du temps déjà posé au programme : son trait monte avec les blocs, sa barre dit où on en est de l'effort visé.
 /// Bordé de sombre pour rester lisible sur le vert et l'ambre.
-class _PostedT extends CustomPainter {
-  const _PostedT();
+class PostedT extends CustomPainter {
+  const PostedT();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -451,12 +443,12 @@ class _PostedT extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PostedT o) => false;
+  bool shouldRepaint(covariant PostedT o) => false;
 }
 
-class _Dashes extends CustomPainter {
+class RankDashes extends CustomPainter {
   final Color color;
-  _Dashes(this.color);
+  RankDashes(this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -469,5 +461,5 @@ class _Dashes extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _Dashes o) => o.color != color;
+  bool shouldRepaint(covariant RankDashes o) => o.color != color;
 }
