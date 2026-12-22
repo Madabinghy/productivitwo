@@ -1531,7 +1531,7 @@ const MARK_BLOCK_DONE_TOOL = {
 const UPDATE_BLOCK_TOOL = {
   name: "update_block",
   description:
-    "Retouche UN bloc du programme horaire (titre, heure, durée, catégorie, liens projet / tâche / activité / action) " +
+    "Retouche UN bloc du programme horaire (titre, heure, durée, catégorie, liens projet / tâche / activité / action, cibles suivantes extraTargets) " +
     "sans toucher au reste du programme. Préfère cet outil à schedule_day pour renommer ou déplacer un seul bloc. " +
     "Récupère blockId via get_day_schedule. Pour marquer fait : mark_block_done ; un bloc passé NON fait qui bloque un créneau : " +
     "status \"skipped\" (+ skipReason) ou delete:true ; pour le déplacer en un appel : moveTo {date, startTime}. " +
@@ -1558,10 +1558,23 @@ const UPDATE_BLOCK_TOOL = {
           startTime: { type: "string", description: "HH:mm" },
         },
       },
-      projectId:   { type: "string", description: "chaîne vide = retirer le lien" },
+      projectId:   { type: "string", description: "cible principale ; chaîne vide = retirer le lien (si le bloc a des cibles suivantes, la première devient la principale)" },
       taskId:      { type: "string", description: "chaîne vide = retirer le lien" },
       activityId:  { type: "string", description: "chaîne vide = retirer le lien" },
       actionId:    { type: "string", description: "chaîne vide = retirer le lien" },
+      extraTargets: {
+        type: "array",
+        description: "Cibles SUIVANTES du bloc (5 au plus), après la principale projectId / taskId / actionId. REMPLACE toute la liste : pour en ajouter, retirer, modifier ou réordonner une, relis le bloc (get_day_schedule, « aussi projet:… ») et renvoie la liste complète voulue. [] = les retirer toutes. Absent = elles ne bougent pas.",
+        items: {
+          type: "object",
+          properties: {
+            projectId: { type: "string", description: "id du projet" },
+            taskId: { type: "string", description: "id de la tâche ou séance (absent = tout le projet)" },
+            actionId: { type: "string", description: "action par laquelle commencer (facultatif, avec taskId)" },
+          },
+          required: ["projectId"],
+        },
+      },
     },
   },
 };

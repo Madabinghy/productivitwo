@@ -1957,8 +1957,10 @@ ouvertes de chaque tâche visée, l'action du bloc d'abord, un projet entier = s
 `activeTargetOf(block, projects)` (`utils/block_work.dart`) = la cible DU MOMENT, la première dans l'ordre du bloc où il reste à
 faire → MAINTENANT (« Projet › Tâche · 2 / 3 ») et les widgets iOS (`widgetBlock` : contexte, action, étape et ids de la cible du
 moment, donc « Étape faite » agit sur elle) ; Enchaîner (`chainItemsOf`) déroule la tâche principale puis les suivantes ; le détail
-d'un bloc d'Aujourd'hui web (`_extraTargetWork`) liste chaque cible suivante avec son travail cochable. **Pas fait** : côté serveur,
-`update_block` et `delete_task` ne voient que la cible principale.
+d'un bloc d'Aujourd'hui web (`_extraTargetWork`) liste chaque cible suivante avec son travail cochable. **`update_block` les modifie
+toutes** (2026-12-22, déployé au merge) : `extraTargets` REMPLACE les cibles suivantes (`[]` = les retirer, absent = elles restent) ; la
+principale retirée (`projectId: ""`), la suivante prend sa place, comme dans l'app (`patchBlockTargets`, `block_targets.ts`) ; doublons et
+dépassement (6 au total) écartés et dits dans la réponse. **Pas fait** : côté serveur, `delete_task` ne voit que la cible principale.
 
 **Rendez-vous associés à une activité** (2026-11-16, retour user : une fois le minimum d'« Interventions » posé, la ligne quittait
 « À placer » et on ne pouvait plus associer les rendez-vous restants) : sous les groupes de « À placer », section repliée **AUTRES
