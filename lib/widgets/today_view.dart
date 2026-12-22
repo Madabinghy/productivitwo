@@ -90,6 +90,7 @@ import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
+import 'package:productivitwo_v1/widgets/coach_step_card.dart';
 import 'package:productivitwo_v1/widgets/module_proposal_card.dart';
 
 /// Onglet « Aujourd'hui » : carte MAINTENANT (bloc en cours + chrono) en tête,
@@ -122,6 +123,9 @@ class TodayView extends StatefulWidget {
   final void Function(Project project, ProjectTask task)? onOpenTask;
   /// Tuiles du tableau de bord (lot 3) : ouvrir l'onglet Actions / Projets.
   final VoidCallback? onOpenActions;
+
+  /// Ouvre « Mon coach » (carte de l'étape qui reste avec son coach).
+  final VoidCallback? onOpenCoach;
   final VoidCallback? onOpenProjects;
   final void Function(Activity activity, int minutes)? onStartTimed;
   /// Modes et coups (lot 2) : lancer un bloc avec un minuteur (« 10 min, malgré tout »).
@@ -143,6 +147,7 @@ class TodayView extends StatefulWidget {
       this.onStopTimer,
       this.onStopCountdown,
       this.onOpenRoutines,
+      this.onOpenCoach,
       this.onOpenActivities,
       this.onOpenTask,
       this.onOpenActions,
@@ -819,6 +824,7 @@ class TodayViewState extends State<TodayView> {
                       }),
                     ),
                   if (_on(AppModule.planning)) ..._weekReviewCards(),
+                  if (widget.onOpenCoach case final open?) CoachStepCard(onOpen: open),
                   if (_moduleProposal() case final card?) card,
                   // L'ancien Miracle Morning passe en moment de la journée (2026-11-21) : une fois.
                   MiraclePassageCard(logic: widget.logic),
