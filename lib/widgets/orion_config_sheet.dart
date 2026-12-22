@@ -1,3 +1,4 @@
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -101,6 +102,8 @@ class _OrionConfigSheetState extends State<OrionConfigSheet> {
       return;
     }
 
+    if (!await AiConsent.ensure(context, widget.sync)) return;
+    if (!mounted) return;
     setState(() { _saving = true; _error = null; });
     try {
       final resp = await http.post(

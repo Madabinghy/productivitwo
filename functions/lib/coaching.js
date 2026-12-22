@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.coacheeApi = exports.coachConsent = exports.coachAlertsCron = exports.coachApi = void 0;
+exports.revokeAllCoacheeLinks = revokeAllCoacheeLinks;
 const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const firestore_1 = require("firebase-admin/firestore");
@@ -840,6 +841,27 @@ async function coacheeFiche(uid, email) {
         await doc.ref.set({ coacheeUid: uid }, { merge: true });
     }
     return { id: doc.id, data: doc.data() };
+}
+/** Compte supprimé : coupe TOUS les liens coach de la personne (par uid et par
+ *  email). La fiche reste au coach, sans plus aucun accès à des données. */
+async function revokeAllCoacheeLinks(uid, email) {
+    const coaching = db_1.db.collection("coaching");
+    const found = await Promise.all([
+        coaching.where("coacheeUid", "==", uid).get(),
+        ...(email ? [coaching.where("email", "==", email).get()] : []),
+    ]);
+    const docs = new Map(found.flatMap((s) => s.docs).map((d) => [d.id, d]));
+    for (const doc of docs.values()) {
+        const data = doc.data();
+        await doc.ref.set({
+            coacheeUid: firestore_1.FieldValue.delete(),
+            consent: "revoked",
+            consentAt: firestore_1.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        if (data.consent === "granted") {
+            await logConsentEvent(doc.id, "revoked", sharingOf(data));
+        }
+    }
 }
 exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, async (req, res) => {
     var _a, _b, _c, _d;

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:productivitwo_v1/ai_consent.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
@@ -99,6 +100,7 @@ class _WhereWeGoScreenState extends State<WhereWeGoScreen> {
   /// Narratif tactique : 1 appel/jour max, caché côté serveur (hash de faits).
   /// Échec réseau ou réponse vide → les lignes déterministes restent.
   Future<void> _fetchNarrative(DateTime now) async {
+    if (!await AiConsent.ensure(context, _sync, auto: true)) return;
     try {
       final token = await _sync.ensureWidgetToken();
       final raw = token.rawToken;

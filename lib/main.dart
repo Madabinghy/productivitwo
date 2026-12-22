@@ -7,6 +7,8 @@ import 'package:productivitwo_v1/widgets/dishes_sheet.dart' show kMealAccent;
 import 'package:productivitwo_v1/widgets/sport_sheet.dart' show showSportSheet, kSportAccent;
 import 'dart:convert';
 import 'dart:io';
+import 'package:productivitwo_v1/ai_consent.dart';
+import 'package:productivitwo_v1/widgets/delete_account.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:collection/collection.dart';
@@ -2947,7 +2949,7 @@ class _AppRootState extends State<AppRoot>
         loopAudio: true,
         vibrate: true,
         warningNotificationOnKill: Platform.isIOS,
-        androidFullScreenIntent: true,
+        androidFullScreenIntent: false,
         volumeSettings: VolumeSettings.fade(
           volume: 0.9,
           fadeDuration: const Duration(seconds: 3),
@@ -5512,6 +5514,7 @@ class _AppRootState extends State<AppRoot>
               ),
               // Petits sons de l'interface (coche, +1, « Touché », rang) : réglage de l'appareil.
               const UiSoundsSetting(),
+              AiConsentSetting(sync: _sync),
               // Notifications — déplacé ici depuis le bas de l'onglet Stats.
               // Programmation automatique : la routine Claude du matin lit ce
               // réglage (data/meta.autoPlan) avant d'écrire le programme.
@@ -5931,8 +5934,8 @@ class _AppRootState extends State<AppRoot>
                     builder: (ctx) => AlertDialog(
                       title: const Text('Supprimer mon compte'),
                       content: const Text(
-                        'Toutes vos données seront supprimées définitivement '
-                        '(activités, routines, sessions, objectifs).\n\n'
+                        'Ton compte et toutes tes données seront supprimés définitivement, '
+                        'et le lien avec ton coach coupé.\n\n'
                         'Cette action est irréversible.',
                       ),
                       actions: [
@@ -5951,23 +5954,7 @@ class _AppRootState extends State<AppRoot>
                     ),
                   );
                   if (confirm == true) {
-                    // Spinner pendant la suppression
-                    if (context.mounted) {
-                      showDialog(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => const PopScope(
-                          canPop: false,
-                          child: Center(
-                            child: CircularProgressIndicator(),
-                          ),
-                        ),
-                      );
-                    }
-                    try { await _sync.deleteAccount(); } catch (_) {}
-                    await store.wipe();
-                    await ProManager.deactivate();
-                    exit(0);
+                    if (context.mounted) await deleteAccountAndExit(context, _sync, store);
                   }
                 },
               ),
