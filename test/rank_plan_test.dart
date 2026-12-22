@@ -189,6 +189,8 @@ void main() {
     await t.pump();
     expect(text('rank-plan-picked'), 'Vendredi · 9 h 30');
     expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 16'));
+    expect(find.text('Planifier vendredi ›'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('rank-plan-reset')));
     await t.tap(find.byKey(const ValueKey('rank-plan-reset')));
     await t.pump();
     expect(text('rank-plan-end'), startsWith('Dimanche soir : rang 17'));
