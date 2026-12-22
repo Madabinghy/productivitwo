@@ -51,6 +51,8 @@ const List<String> kBackupMetaKeys = [
   'hardDays',
   'projectSides',
   'hoursRankTop',
+  'rankGoal',
+  'lifeNatures',
   'minimumPeriods',
   'acquired',
   'acquireAsked',

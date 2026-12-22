@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -129,21 +130,21 @@ class DayRuleTomorrow extends StatelessWidget {
   }
 }
 
-/// La stratégie, gardée sur l'appareil.
+/// La stratégie vivait sur l'appareil jusqu'au 2026-12-22 : elle passe une fois dans le compte (main.dart).
 class RankGoalStore {
   static const _key = 'rank_goal';
-  static Future<RankGoal?> load() async {
+
+  /// Rend le rang visé resté sur l'appareil et l'oublie ; null s'il n'y en a pas.
+  static Future<RankGoal?> take() async {
     try {
-      return RankGoal.decode((await SharedPreferences.getInstance()).getString(_key));
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_key);
+      if (raw == null) return null;
+      await p.remove(_key);
+      return RankGoal.from(jsonDecode(raw));
     } catch (_) {
       return null;
     }
-  }
-
-  static Future<void> save(RankGoal g) async {
-    try {
-      await (await SharedPreferences.getInstance()).setString(_key, g.encode());
-    } catch (_) {}
   }
 }
 
@@ -173,23 +174,29 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
     return [for (var l = lo; l < lo + 4; l++) l];
   }
 
-  late int _goal = math.min(math.max(1, _rule.level + 1), kRankMax);
-  Map<String, int> _edits = {};
+  /// Le rang visé et les jours réglés du compte (`logic.rankGoal`) : relus à chaque dessin, donc aussi quand le web ou
+  /// Claude les change. Un rang visé pour un dimanche passé ne compte plus.
+  RankGoal? get _saved => widget.logic.rankGoal?.sunday == _sunday ? widget.logic.rankGoal : null;
+  int get _goal => _saved?.goal ?? math.min(math.max(1, _rule.level + 1), kRankMax);
+  Map<String, int> get _edits => _saved?.edits ?? const {};
   Map<String, int> _posted = const {};
   int _picked = 0;
-  bool _touched = false;
 
   @override
   void initState() {
     super.initState();
-    RankGoalStore.load().then((g) {
-      if (!mounted || _touched || g == null || g.sunday != _sunday) return;
-      setState(() {
-        _goal = g.goal;
-        _edits = {...g.edits};
-      });
-    });
+    widget.logic.listenable.addListener(_onLogic);
     _loadPosted();
+  }
+
+  @override
+  void dispose() {
+    widget.logic.listenable.removeListener(_onLogic);
+    super.dispose();
+  }
+
+  void _onLogic() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadPosted() async {
@@ -206,17 +213,16 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
     } catch (_) {}
   }
 
-  void _set(VoidCallback change) {
-    _touched = true;
-    setState(change);
-    RankGoalStore.save(RankGoal(sunday: _sunday, goal: _goal, edits: _edits));
+  void _set({int? goal, required Map<String, int> edits}) {
+    widget.logic.saveRankGoal(RankGoal(sunday: _sunday, goal: goal ?? _goal, edits: edits));
+    if (mounted) setState(() {});
   }
 
   void _step(PlanDay d, int by) {
     final min = _picked == 0 ? _rule.done : 0;
     // Au pas de 30 min : le cran suivant dans le sens demandé.
     final next = by > 0 ? (d.min ~/ 30 + 1) * 30 : ((d.min + 29) ~/ 30 - 1) * 30;
-    _set(() => _edits[planYmd(d.day)] = next.clamp(min, kPlanDayMax));
+    _set(edits: {..._edits, planYmd(d.day): next.clamp(min, kPlanDayMax)});
   }
 
   @override
@@ -344,10 +350,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
                   child: InkWell(
                     key: ValueKey('rank-goal-$l'),
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => _set(() {
-                      _goal = l;
-                      _edits = {};
-                    }),
+                    onTap: () => _set(goal: l, edits: const {}),
                     child: SizedBox(
                       height: 44,
                       child: Center(child: Text('$l', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: l == _goal ? const Color(0xFF1C1503) : cs.onSurface))),
@@ -422,7 +425,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
       if (_edits.isNotEmpty)
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton(key: const ValueKey('rank-plan-reset'), onPressed: () => _set(() => _edits = {}), child: const Text('Répartir à parts égales')),
+          child: TextButton(key: const ValueKey('rank-plan-reset'), onPressed: () => _set(edits: const {}), child: const Text('Répartir à parts égales')),
         ),
       links,
     ]);

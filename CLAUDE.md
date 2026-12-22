@@ -2998,6 +2998,12 @@ compte pas pour Cap tenu (posé par le mode Planification seulement). Lots suiva
 avec le web, puis le bandeau d'effort au-dessus de la grille de Cette semaine. Tests : `test/day_planner_test.dart` (frise remplacée,
 `DayPlannerIo`).
 
+**Rang visé et natures de domaine dans le compte** (2026-12-22, lot 2) : `data/meta.rankGoal {sunday, goal, edits}` (`RankGoal`,
+`AppLogic.rankGoal` / `saveRankGoal`, champ REMPLACÉ en entier) — la feuille « Monter de rang » le relit à chaque dessin, donc suit un
+changement fait ailleurs — et `data/meta.lifeNatures {<domaine>: nature}` (natures choisies à la main ; `LifeNatureStore` garde une copie
+sur l'appareil, le compte gagne ; un domaine sans choix reste deviné par son nom, `guessNature`). Passage une fois de ce qui vivait sur
+l'appareil : `_shareDeviceChoices` (main.dart). Les deux sont dans `kBackupMetaKeys`. Le web ne les affiche pas encore (lot 3).
+
 **Historique des rangs** (2026-12-21, maquette validée, demande user : voir sa progression sur les mois) : dans « Tous les rangs », sous TA
 SEMAINE (`RankHistory`, `widgets/rank_history.dart`, `rank-history`). En tête le PLANCHER, le vrai standard : « Ton plancher monte : 8,
 puis 11, puis 14 » (`floorTrend` : le plus bas des trois derniers mois comparables ; mois entamé en route écarté, mois en cours dès 10 jours) ;
