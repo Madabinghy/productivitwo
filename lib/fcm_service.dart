@@ -25,6 +25,9 @@ class FcmService {
   // Appelé quand une notif ORION est tapée (app en arrière-plan ou terminée)
   static void Function()? onOrionNotificationTap;
 
+  /// Message du coach → « Mon coach ».
+  static void Function()? onCoachNotificationTap;
+
   static bool get _supported =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -94,7 +97,11 @@ class FcmService {
 
     final type = message.data['type'] as String?;
     final url = message.data['url'] as String?;
-    final payload = (type == 'github_pr' && url != null) ? url : NotificationService.kPayloadOrion;
+    final payload = (type == 'github_pr' && url != null)
+        ? url
+        : message.data['sender'] == 'coach'
+            ? NotificationService.kPayloadCoach
+            : NotificationService.kPayloadOrion;
 
     final localNotifs = await NotificationService.plugin();
     await localNotifs.show(
@@ -120,7 +127,9 @@ class FcmService {
 
   static void _handleTap(RemoteMessage message) {
     final type = message.data['type'] as String?;
-    if (type == 'orion_message') {
+    if (message.data['sender'] == 'coach') {
+      onCoachNotificationTap?.call();
+    } else if (type == 'orion_message') {
       onOrionNotificationTap?.call();
     } else if (type == 'github_pr') {
       final url = message.data['url'] as String?;

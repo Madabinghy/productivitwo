@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pushTitleFor, shouldPushNow, pushAllowed } from "../lib/push_rules.js";
+import { pushTitleFor, shouldPushNow, pushAllowed, pushData } from "../lib/push_rules.js";
 
 test("pushTitleFor : coach signe, ORION par défaut", () => {
   assert.equal(pushTitleFor("coach", "Marie"), "🎓 Marie");
@@ -19,4 +19,11 @@ test("pushAllowed : absent = oui, false = non", () => {
   assert.equal(pushAllowed(undefined), true);
   assert.equal(pushAllowed({}), true);
   assert.equal(pushAllowed({ pushEnabled: false }), false);
+});
+
+test("push d'un coach : même type (anciennes versions), expéditeur en plus ; l'alerte au coach garde Orion", () => {
+  assert.deepEqual(pushData("coach"), { type: "orion_message", sender: "coach" });
+  assert.equal(pushData(undefined).sender, "orion");
+  assert.equal(pushData("coach_alert").sender, "coach_alert");
+  assert.equal(pushTitleFor("coach_alert", "Espace coach"), "🎓 Espace coach");
 });

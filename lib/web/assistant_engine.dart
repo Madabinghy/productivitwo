@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:productivitwo_v1/models.dart';
 
 // ── Modèles ───────────────────────────────────────────────────────────────────
@@ -115,6 +116,8 @@ class AssistantEngine {
 
     for (final doc in snap.docs) {
       final data = doc.data();
+      // Sur le téléphone, un message du coach a sa carte en tête d'Aujourd'hui.
+      if (!kIsWeb && data['sender'] == 'coach') continue;
       final targetDate = data['targetDate'] as String?;
       if (targetDate == null) continue;
       if (targetDate.compareTo(todayStr) > 0) continue; // pas encore

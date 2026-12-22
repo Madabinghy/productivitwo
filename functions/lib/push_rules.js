@@ -4,15 +4,19 @@
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.pushTitleFor = pushTitleFor;
+exports.pushData = pushData;
 exports.shouldPushNow = shouldPushNow;
 exports.pushAllowed = pushAllowed;
 exports.todayParis = todayParis;
-/** Titre selon l'expéditeur : un coach signe de son nom, ORION reste ORION. */
 function pushTitleFor(sender, characterName) {
     const name = (characterName !== null && characterName !== void 0 ? characterName : "").trim();
-    if (sender === "coach")
+    if (sender === "coach" || sender === "coach_alert")
         return `🎓 ${name || "Ton coach"}`;
     return `◉ ${name || "ORION"}`;
+}
+/** Données du push. Le `type` ne change pas : une app d'avant ouvre toujours Orion. */
+function pushData(sender) {
+    return { type: "orion_message", sender: sender !== null && sender !== void 0 ? sender : "orion" };
 }
 /** Un message daté d'un jour à venir ne part pas tout de suite (il s'affiche le jour venu dans l'app). */
 function shouldPushNow(targetDate, todayYmd) {

@@ -2251,6 +2251,8 @@ class _AppRootState extends State<AppRoot>
         };
     if (p == NotificationService.kPayloadOrion) {
       OrionScreen.show(ctx, _sync);
+    } else if (p == NotificationService.kPayloadCoach) {
+      _openCoachSpace();
     } else if (p.startsWith('http')) {
       FcmService.openUrl(p);
     } else if (p == NotificationService.kPayloadReview) {
@@ -2846,6 +2848,9 @@ class _AppRootState extends State<AppRoot>
       if (uid != null) {
         FcmService.onOrionNotificationTap = () {
           if (mounted) OrionScreen.show(context, _sync);
+        };
+        FcmService.onCoachNotificationTap = () {
+          if (mounted) _openCoachSpace();
         };
         unawaited(FcmService.init(uid));
         _sync.registerOrionSubscription();
