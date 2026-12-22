@@ -144,7 +144,7 @@ rendez-vous agenda et séances en or, `_isDated` —, « + n blocs ») ; tap = p
 (`showScheduleBlockDialog`) et « Préparer avec Claude » (`planDayPrompt`). **Rail** (lot 2, `_rail`, `_kRail`, comme Aujourd'hui) : Contrat
 (`weekSummary` de la semaine en cours : engagements fait / attendu, en retard en ambre) · Montre suisse (`paceOn` sur 7 jours
 glissants, reste à faire par activité) · Dates (rendez-vous agenda, séances, échéances et jalons de tâches ouvertes de la fenêtre,
-`_datedItems`) · Capacité (retirée le 2026-12-22, voir « Capacité et cible réunies ») ; pastilles d'attention (`_railBadge`), un panneau de 380 px à la fois (`_railPanel`,
+`_datedItems`) · Capacité (retirée le 2026-12-22, voir « Plus de capacité par jour ») ; pastilles d'attention (`_railBadge`), un panneau de 380 px à la fois (`_railPanel`,
 `_railKey`, ferme le panneau d'un jour) ; calculs mis en cache à la minute (`_refreshRail`). `WeekView` reçoit `activities` et
 `objectives` du shell et suit sessions et hits (`streamSessions`, `streamHabitHits`). **En-tête allégé** (lot 3) : une phrase (« 31 h posées sur 45 h ·
 2 rendez-vous et séances · 3 tâches en retard · 4 à caser · contrat 6 / 9 au rythme »), 7 / 14 jours et « Planifier avec Claude » ;
@@ -3024,19 +3024,13 @@ tâche › » = l'ancien dialog). La petite jauge « posé sur capacité » de l
 `leisureActivityIds` (natures de `data/meta.lifeNatures`) : la détente ne compte plus comme du temps actif sur le web non plus.
 Tests : `test/week_rank_band_test.dart`.
 
-**Capacité et cible réunies** (2026-12-22, maquette validée) : UN seul chiffre par jour, l'effort visé. La capacité par jour
-(`data/meta.weekCapacityMin`, son dialog, son bouton du rail, « journée bloquée », `autoPlace`) est RETIRÉE et n'est plus lue ; ses heures ne sont
-pas reprises (elles comptaient le temps posé, pas le temps actif). À la place, une **limite facultative** par jour de semaine :
-`data/meta.dayLimits {mon..sun: minutes}` (0 = repos, absent = libre ; champ REMPLACÉ en entier, dans `kBackupMetaKeys`), lue avec la
-journée active `dayWindow` par `DayLimits` (`utils/week_capacity.dart`). Un jour libre monte jusqu'à la longueur de la journée active.
-`evenEffort(limits:)` / `rankPlan(limits:)` = le plus petit effort commun qui suffit quand chaque jour s'arrête à sa limite : ce qu'un jour ne
-prend pas passe sur les autres. Un jour réglé à la main passe avant sa limite et ne change pas les autres ; toucher à la limite d'un jour
-efface ce réglage. `reachableLevel` < rang visé → « Avec tes limites, la semaine monte au rang n, pas au m » + « Viser le rang n ». Se règle
-sur le WEB (Cette semaine → « Mes limites », `DayLimitsPanel`, − / + d'une heure sous chaque colonne, journée active par demi-heures) ;
-respecté par l'iPhone (`logic.dayLimits`, feuille « Monter de rang » : « repos », « limite : 6 h, chaque semaine ») et par Claude
-(`get_rank_plan`, `plan_day` : JOUR DE REPOS / LIMITE DU JOUR même sans rang choisi ; `rank_plan.ts` ↔ `rank_plan.dart`, **garder alignés**).
-« Planifier » une tâche (Plan d'action web, `dayLoad`) : jour plein quand le temps actif posé atteint l'effort visé d'un rang CHOISI
-(`chosenEfforts`), sinon la limite, sinon seuls les créneaux libres comptent. `planWeekPrompt` envoie l'effort visé, les limites et les repos.
+**Plus de capacité par jour** (2026-12-22, décision user) : UN seul chiffre par jour, l'effort visé. La capacité (`data/meta.weekCapacityMin`,
+son dialog, « journée bloquée », `autoPlace`) est retirée et n'est plus lue. Des limites par jour de semaine (`data/meta.dayLimits`, « Mes
+limites ») ont été en ligne quelques heures puis RETIRÉES (« ça complexifie pour rien ») : ne pas les réintroduire ; pour un jour particulier,
+on règle sa barre dans le bandeau. Reste la **journée active** (`data/meta.dayWindow`, bouton « Journée » du rail de Cette semaine,
+`DayWindowBar`, par demi-heures) : entre quelles heures proposer des blocs. « Planifier » une tâche (Plan d'action web, `dayLoad`) : jour
+plein quand le temps actif posé atteint l'effort visé d'un rang CHOISI (`chosenEfforts`), sinon seuls les créneaux libres comptent.
+`planWeekPrompt` envoie l'effort visé jour par jour.
 
 **Historique des rangs** (2026-12-21, maquette validée, demande user : voir sa progression sur les mois) : dans « Tous les rangs », sous TA
 SEMAINE (`RankHistory`, `widgets/rank_history.dart`, `rank-history`). En tête le PLANCHER, le vrai standard : « Ton plancher monte : 8,

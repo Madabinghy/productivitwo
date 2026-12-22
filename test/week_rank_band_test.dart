@@ -120,7 +120,7 @@ void main() {
     RankGoal? saved;
     late StateSetter refresh;
     var minimum = const <MinimumPeriod>[];
-    var limits = const DayLimits();
+    var window = kDefaultDayWindow;
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
@@ -138,8 +138,8 @@ void main() {
             rankGoal: saved,
             minimumPeriods: minimum,
             onRankGoal: (g) => set(() => saved = g),
-            limits: limits,
-            onLimits: (l) => set(() => limits = l),
+            window: window,
+            onWindow: (w) => set(() => window = w),
           );
         }),
       ),
@@ -196,56 +196,20 @@ void main() {
     await settle();
     expect(saved!.edits, isEmpty);
 
-    // Mes limites : le dimanche en repos, les autres jours prennent le relais.
+    // La journée active se règle depuis la colonne de droite, par demi-heures.
     await tester.tap(k('week-rank-strip-close'));
+    await tester.tap(k('week-window-open'));
     await settle();
-    await tester.tap(k('week-limits-open'));
-    await settle();
-    expect(text('week-limit-sun'), 'libre');
-    final even = text('week-rank-end');
-    while (limits.perDay['sun'] != 0) {
-      await tester.tap(k('week-limit-less-sun'));
-      await tester.pump();
-    }
-    await settle();
-    expect(text('week-limit-sun'), 'repos');
-    expect(text('week-rank-min-$key'), 'repos');
-    expect(text('week-rank-level-$key'), '16');
-    expect(text('week-rank-end'), allOf(startsWith('jusqu’à'), isNot(even)));
-    expect(find.text('repos'), findsNWidgets(2));
-    if (dir != null) {
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('$dir/limits.png'));
-    }
-    // Trop de limites : hors d'atteinte, on propose le mieux possible.
-    refresh(() => limits = const DayLimits(perDay: {'mon': 0, 'tue': 0, 'wed': 0, 'thu': 0, 'fri': 0, 'sat': 0, 'sun': 0}));
-    await settle();
-    expect(k('week-rank-out-of-reach'), findsOneWidget);
-    refresh(() => limits = const DayLimits(perDay: {'mon': 300, 'tue': 300, 'wed': 300, 'thu': 300, 'fri': 300, 'sat': 300, 'sun': 0}));
-    await settle();
-    if (dir != null) {
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('$dir/out.png'));
-    }
-    await tester.tap(k('week-rank-best'));
-    await settle();
-    expect(saved!.goal, lessThan(16));
-    expect(k('week-rank-out-of-reach'), findsNothing);
-    // La journée active se règle au même endroit, par demi-heures.
     await tester.tap(k('week-window-start-less'));
     await settle();
-    expect(limits.window.startMin, 7 * 60 + 30);
-    expect(limits.perDay['sat'], 300);
-    // Tout tient encore sur un petit écran d'ordinateur.
-    tester.view.physicalSize = const Size(1180, 720);
-    await settle();
-    expect(tester.takeException(), isNull);
+    expect(window, const DayWindow(7 * 60 + 30, 22 * 60));
+    expect(text('week-window-start'), '7:30');
     if (dir != null) {
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('$dir/limits_small.png'));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('$dir/window.png'));
     }
-    tester.view.physicalSize = const Size(1700, 1100);
-    await tester.tap(k('week-limits-close'));
-    refresh(() => limits = const DayLimits());
+    await tester.tap(k('week-window-close'));
     await settle();
-    expect(k('week-limits'), findsNothing);
+    expect(k('week-window'), findsNothing);
 
     // Un clic dans la grille, à droite du bloc posé : le choix s'ouvre à côté.
     sync.added.clear();

@@ -106,9 +106,9 @@ class WeekView extends StatefulWidget {
   final List<MinimumPeriod> minimumPeriods;
   final void Function(RankGoal)? onRankGoal;
 
-  /// Limites par jour de semaine et journée active (`data/meta.dayLimits`, `dayWindow`).
-  final DayLimits limits;
-  final void Function(DayLimits)? onLimits;
+  /// Journée active (`data/meta.dayWindow`) : entre quelles heures proposer des blocs.
+  final DayWindow window;
+  final void Function(DayWindow)? onWindow;
 
   const WeekView({
     super.key,
@@ -124,8 +124,8 @@ class WeekView extends StatefulWidget {
     this.rankGoal,
     this.minimumPeriods = const [],
     this.onRankGoal,
-    this.limits = const DayLimits(),
-    this.onLimits,
+    this.window = kDefaultDayWindow,
+    this.onWindow,
   });
 
   @override
@@ -137,8 +137,8 @@ class _WeekViewState extends State<WeekView> {
   late DateTime _start; // lundi (7 j) ou jour de départ (14 j)
   final Map<String, List<ScheduleBlock>> _byDay = {};
   final List<StreamSubscription<DailySchedule?>> _subs = [];
-  DayWindow get _window => widget.limits.window;
-  bool _limitsOpen = false;
+  DayWindow get _window => widget.window;
+  bool _windowOpen = false;
 
   DateTime get _today => livedDate(DateTime.now(), widget.dayStartMin);
   List<DateTime> get _dates => windowDates(_start, _days);
@@ -384,23 +384,9 @@ class _WeekViewState extends State<WeekView> {
     if (choice == 'remove') await _removeBlock(date, b, undoable: true);
   }
 
-  /// Une limite se règle depuis « Mes limites » ; elle remplace un réglage à la main de ce jour dans la stratégie.
-  void _stepLimit(DateTime d, int by) {
-    final band = _bandReady ? _band() : null;
-    final day = band?.dayOf(d);
-    final next = widget.limits.step(weekDayKey(d), by, current: (day?.planned ?? false) ? day!.min : widget.limits.window.spanMin);
-    if (next.sameAs(widget.limits)) return;
-    widget.onLimits?.call(next);
-    if (band == null || !band.edits.keys.any((k) => weekDayKey(DateTime.parse(k)) == weekDayKey(d))) return;
-    widget.onRankGoal?.call(RankGoal(sunday: planYmd(band.sunday), goal: band.goal, edits: {
-      for (final e in band.edits.entries)
-        if (weekDayKey(DateTime.parse(e.key)) != weekDayKey(d)) e.key: e.value,
-    }));
-  }
-
   /// « Planifier la semaine avec Claude » : ouvre LE Claude de l'utilisateur
   /// avec la demande écrite (plan_week sur la fenêtre affichée, retards,
-  /// effort visé, limites). Il valide dans la conversation ; rien ne passe par ORION.
+  /// effort visé). Il valide dans la conversation ; rien ne passe par ORION.
   Future<void> _planWithClaude() async {
     final overdue = [
       for (final wt in _tasks)
@@ -413,8 +399,7 @@ class _WeekViewState extends State<WeekView> {
         start: _start,
         days: _days,
         overdue: overdue.take(8).toList(),
-        limits: widget.limits,
-        rank: aims.isEmpty ? null : (goal: band!.goal, sunday: band.sunday, days: [for (final d in aims) (day: d.day, min: d.min, rest: d.rest)]));
+        rank: aims.isEmpty ? null : (goal: band!.goal, sunday: band.sunday, days: [for (final d in aims) (day: d.day, min: d.min)]));
     final ok = await launchUrl(claudeNewUri(prompt), mode: LaunchMode.externalApplication);
     if (!ok) _snack('Impossible d\'ouvrir Claude dans le navigateur.');
   }
@@ -605,15 +590,8 @@ class _WeekViewState extends State<WeekView> {
         ),
         Container(height: 1, color: kBLine),
         if (widget.onRankGoal != null) _rankBand(),
-        if (_limitsOpen)
-          DayLimitsPanel(
-            limits: widget.limits,
-            dates: _dates,
-            gutter: _kGutter,
-            onStep: _stepLimit,
-            onWindow: (w) => widget.onLimits?.call(DayLimits(perDay: widget.limits.perDay, window: w)),
-            onClose: () => setState(() => _limitsOpen = false),
-          ),
+        if (_windowOpen)
+          DayWindowBar(window: _window, onWindow: (w) => widget.onWindow?.call(w), onClose: () => setState(() => _windowOpen = false)),
         Expanded(child: LayoutBuilder(builder: (ctx, box) => _gridBody(box.maxWidth, box.maxHeight, sessionIds))),
       ]),
     );
@@ -1863,7 +1841,7 @@ class _WeekViewState extends State<WeekView> {
           ),
         ]),
         Text(
-            '${_fmtHm(planned)} posées${aimed == null ? '' : aimed.rest ? ' · jour de repos' : ' · effort visé ${_fmtHm(aimed.min)}'}'
+            '${_fmtHm(planned)} posées${aimed == null ? '' : ' · effort visé ${_fmtHm(aimed.min)}'}'
             '${counted.isEmpty ? '' : ' · $doneN bloc${doneN > 1 ? 's' : ''} fait${doneN > 1 ? 's' : ''} sur ${counted.length}'}',
             style: const TextStyle(fontSize: 13, color: kBText3, fontFeatures: _tabular)),
         const SizedBox(height: 8),
@@ -2042,7 +2020,6 @@ class _WeekViewState extends State<WeekView> {
       facts: facts,
       dates: _dates,
       saved: widget.rankGoal,
-      limits: widget.limits,
       frozen: minimumOn(widget.minimumPeriods, ymdOf(_today)) != null,
       posted: {
         for (final d in _dates)
@@ -2202,6 +2179,8 @@ class _WeekViewState extends State<WeekView> {
           }, key: ValueKey('week-rail-${r.key}')),
           const SizedBox(height: 8),
         ],
+        if (widget.onWindow != null)
+          _railButton('Journée', Icons.schedule_outlined, on: _windowOpen, onTap: () => setState(() => _windowOpen = !_windowOpen), key: const ValueKey('week-window-open')),
       ]);
 
   Widget _railButton(String label, IconData icon,
@@ -2442,13 +2421,11 @@ class _WeekViewState extends State<WeekView> {
     final controls = <Widget>[
       _agendaStatus(),
       _zoomControls(),
-      if (widget.onLimits != null)
-        _pillButton('Mes limites', key: const ValueKey('week-limits-open'), on: _limitsOpen, icon: Icons.tune_outlined, onTap: () => setState(() => _limitsOpen = !_limitsOpen)),
       _pillButton('Planifier avec Claude', primary: true, icon: Icons.auto_awesome, onTap: _planWithClaude),
     ];
-    // Sous ~1250 px, les commandes passent sous le titre au lieu de l'écraser.
+    // Sous ~1100 px, les commandes passent sous le titre au lieu de l'écraser.
     return LayoutBuilder(builder: (ctx, box) {
-      if (box.maxWidth < 1250) {
+      if (box.maxWidth < 1100) {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           titleBlock,
           const SizedBox(height: 8),

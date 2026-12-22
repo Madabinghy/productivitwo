@@ -52,7 +52,6 @@ import 'package:productivitwo_v1/utils/miracle_morning.dart';
 import 'package:productivitwo_v1/utils/leisure.dart';
 import 'package:productivitwo_v1/utils/life_natures.dart' show leisureIdsOf;
 import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
-import 'package:productivitwo_v1/utils/week_capacity.dart' show DayLimits;
 import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/module_journey.dart';
@@ -2680,9 +2679,6 @@ class AppLogic implements HuntStore {
 
   /// Le rang visé et les jours réglés de « Monter de rang » (`data/meta.rankGoal`, `utils/rank_plan.dart`).
   RankGoal? rankGoal;
-
-  /// Limites d'effort par jour et journée active (`data/meta.dayLimits`, `dayWindow`), réglées sur le web.
-  DayLimits dayLimits = const DayLimits();
 
   void saveRankGoal(RankGoal g) {
     rankGoal = g;

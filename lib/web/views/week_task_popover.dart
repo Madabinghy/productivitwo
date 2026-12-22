@@ -39,8 +39,8 @@ Future<void> showWeekTaskPopover(
   // Créneau proposé pour un jour et une durée (recalculé à chaque changement).
   required ({int start, bool full}) Function(DateTime day, int durationMin) propose,
   // Charge du jour (lot 2 de l'audit) : affichée sous le jour, et « journée
-  // pleine » quand la durée ne tient plus dans l'effort visé ou la limite du
-  // jour (`capMin` null = jour libre).
+  // pleine » quand la durée ne tient plus dans l'effort visé du
+  // jour (`capMin` null = seuls les créneaux libres comptent).
   ({int loadMin, int? capMin, bool fits}) Function(DateTime day, int durationMin)? load,
   // Premier jour à venir où la durée tient (proposé quand le jour est plein).
   DateTime? Function(int durationMin)? firstFitting,

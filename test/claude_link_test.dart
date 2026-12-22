@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/claude_link.dart';
-import 'package:productivitwo_v1/utils/week_capacity.dart';
 
 void main() {
   automationTests();
@@ -55,30 +54,20 @@ void automationTests() {
     expect(claudeNewUri(native.first.prompt).queryParameters['q'], native.first.prompt);
   });
 
-  test('planWeekPrompt : plan_week daté, effort visé, limites, repos et retards cités', () {
-    String prompt({DayLimits limits = const DayLimits(), bool aimed = false}) => planWeekPrompt(
+  test('planWeekPrompt : plan_week daté, effort visé et retards cités', () {
+    String prompt({bool aimed = true}) => planWeekPrompt(
           start: DateTime(2026, 12, 21),
           days: 7,
           overdue: [(task: 'Fiche S3', project: 'BTS SIO', due: DateTime(2026, 12, 1))],
-          limits: limits,
-          rank: !aimed
-              ? null
-              : (goal: 17, sunday: DateTime(2026, 12, 27), days: [
-                  (day: DateTime(2026, 12, 26), min: 360, rest: false),
-                  (day: DateTime(2026, 12, 27), min: 0, rest: true),
-                ]),
+          rank: aimed ? (goal: 17, sunday: DateTime(2026, 12, 27), days: [(day: DateTime(2026, 12, 26), min: 583)]) : null,
         );
-    final p = prompt(limits: const DayLimits(perDay: {'sat': 360, 'sun': 0}), aimed: true);
+    final p = prompt();
     expect(p, contains('plan_week(startDate: "2026-12-21")'));
     expect(p, contains('7 jours'));
-    expect(p, contains('rang 17 le dimanche 27/12) : samedi 26/12 6 h ;'));
-    expect(p, contains('samedi 6 h au plus'));
-    expect(p, contains('Jours de repos : dimanche'));
+    expect(p, contains('rang 17 le dimanche 27/12) : samedi 26/12 9 h 43 ;'));
     expect(p, contains('« Fiche S3 » (BTS SIO, échéance 01/12)'));
     expect(p, contains('schedule_day'));
-    expect(p, isNot(contains('capacité')));
-    expect(prompt(aimed: true), contains('Repos cette fois : dimanche 27/12'));
-    expect(prompt(), isNot(contains('limites')));
+    expect(prompt(aimed: false), isNot(contains('Effort actif')));
   });
 
   test('planDayPrompt : plan_day sur la date, agenda protégé, blocs posés gardés', () {

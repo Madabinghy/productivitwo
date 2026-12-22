@@ -10,7 +10,6 @@ import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/life_natures.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
-import 'package:productivitwo_v1/utils/week_capacity.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart';
@@ -101,25 +100,6 @@ void main() {
     expect(fri, hasLength(10));
     expect(fri[7].lastWeekPlanned, isTrue);
     expect(fri[7].lastWeek, fri[0].min);
-  });
-
-  test('limites : ce qu’un jour ne prend pas passe sur les autres, mêmes chiffres que le serveur', () {
-    final r = DayRule(today: DateTime(2026, 12, 21), past: List.filled(7, 480), done: 120, leftMin: 600, level: 14);
-    const sat = DayLimits(perDay: {'sat': 360, 'sun': 0});
-    final plan = rankPlan(r, 14, limits: sat);
-    expect([for (final d in plan) d.min], [600, 600, 600, 600, 600, 360, 0]);
-    expect([for (final d in plan) d.limited], [false, false, false, false, false, true, false]);
-    expect((plan.last.rest, plan.last.level), (true, 14));
-    // Un jour réglé à la main passe avant sa limite et ne bouge pas les autres.
-    final own = rankPlan(r, 14, limits: sat, edits: {'2026-12-27': 240});
-    expect((own.last.min, own.last.rest, own[1].min), (240, false, 600));
-    // Libre = la journée active au plus ; au-delà, le rang est hors d'atteinte.
-    expect(evenEffort(r, 25, limits: sat), 14 * 60);
-    expect(reachableLevel(r, 25, limits: sat), (14 * 5 + 6) ~/ 4);
-    // Une limite au-dessus de l'effort ne change rien ; un effort nul n'est pas un repos.
-    expect(evenEffort(r, 14, limits: const DayLimits(perDay: {'sat': 720})), 480);
-    final done = DayRule(today: DateTime(2026, 12, 24), past: List.filled(7, 900), done: 0, leftMin: 600, level: 20);
-    expect(rankPlan(done, 5).last.rest, isFalse);
   });
 
   test('caser une tâche : l’effort ne compte que pour un rang choisi', () {
@@ -215,18 +195,6 @@ void main() {
     await t.pumpAndSettle();
     expect(text('rank-plan-sunday'), 'RANG VISÉ LE DIM. 27');
     expect(text('rank-plan-end'), 'Dimanche soir : rang 16 · Forgeron occasionnel');
-    // Une limite posée sur le web est respectée ici : dimanche en repos.
-    logic.dayLimits = const DayLimits(perDay: {'sun': 0});
-    logic.onChange();
-    await t.pump();
-    expect(text('rank-plan-min-6'), 'repos');
-    await t.tap(find.byKey(const ValueKey('rank-plan-day-6')));
-    await t.pump();
-    expect(text('rank-plan-limit'), 'jour de repos, chaque semaine');
-    logic.dayLimits = const DayLimits();
-    logic.onChange();
-    await t.tap(find.byKey(const ValueKey('rank-plan-day-0')));
-    await t.pump();
     await t.tap(find.byKey(const ValueKey('rank-goal-17')));
     await t.pump();
     expect(text('rank-plan-avg'), '9 h 43 actives par jour d\'ici dimanche');

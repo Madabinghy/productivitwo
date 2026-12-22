@@ -42,7 +42,6 @@ const List<String> kBackupMetaKeys = [
   'dayStartMin',
   'momentWindows',
   'dayWindow',
-  'dayLimits',
   'autoPlan',
   'budgetWindowDays',
   'restDomains',
