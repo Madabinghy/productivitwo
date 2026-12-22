@@ -1,6 +1,5 @@
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/today_logic.dart';
-import 'package:productivitwo_v1/utils/week_capacity.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
 
 /// « Réorganiser avec Claude » : on ouvre LE Claude de l'utilisateur
@@ -75,32 +74,18 @@ String planWeekPrompt({
   required DateTime start,
   required int days,
   required List<({String task, String project, DateTime due})> overdue,
-  DayLimits limits = const DayLimits(),
-  ({int goal, DateTime sunday, List<({DateTime day, int min, bool rest})> days})? rank,
+  ({int goal, DateTime sunday, List<({DateTime day, int min})> days})? rank,
 }) {
   String ymd(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   String dm(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
-  const names = {
-    'mon': 'lundi', 'tue': 'mardi', 'wed': 'mercredi', 'thu': 'jeudi',
-    'fri': 'vendredi', 'sat': 'samedi', 'sun': 'dimanche',
-  };
-  final rests = [for (final k in kWeekDayKeys) if (limits.perDay[k] == 0) names[k]!];
-  final caps = [for (final k in kWeekDayKeys) if ((limits.perDay[k] ?? 0) > 0) '${names[k]} ${spanExact(limits.perDay[k]!)}'];
-  final aims = [
-    if (rank != null)
-      for (final d in rank.days)
-        if (!d.rest) '${names[weekDayKey(d.day)]} ${dm(d.day)} ${spanExact(d.min)}',
-  ];
-  final offs = [if (rank != null) for (final d in rank.days) if (d.rest) '${names[weekDayKey(d.day)]} ${dm(d.day)}'];
-  final effort = [
-    if (aims.isNotEmpty)
-      'Effort actif que je vise (rang ${rank!.goal} le dimanche ${dm(rank.sunday)}) : ${aims.join(', ')} ; ne programme pas plus de 80 % de cet effort. ',
-    if (caps.isNotEmpty) 'Mes limites, en temps actif : ${caps.join(', ')} au plus. ',
-    if (rests.isNotEmpty) 'Jours de repos : ${rests.join(', ')}, n\'y pose pas de travail. ',
-    if (rests.isEmpty && offs.isNotEmpty) 'Repos cette fois : ${offs.join(', ')}, n\'y pose pas de travail. ',
-  ].join();
+  const names = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  final effort = rank == null
+      ? ''
+      : 'Effort actif que je vise (rang ${rank.goal} le dimanche ${dm(rank.sunday)}) : '
+          '${rank.days.map((d) => '${names[d.day.weekday - 1]} ${dm(d.day)} ${spanExact(d.min)}').join(', ')} ; '
+          'ne programme pas plus de 80 % de cet effort. ';
   final late = overdue.isEmpty
       ? ''
       : ' Tâches en retard à caser en priorité : ${overdue.map((o) => '« ${o.task} » (${o.project}, échéance ${dm(o.due)})').join(', ')}.'

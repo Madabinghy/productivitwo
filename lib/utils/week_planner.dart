@@ -206,7 +206,7 @@ int remainingToPlaceMin(ProjectTask t, List<ScheduleBlock> scheduled) {
 String minToClock(int min) =>
     '${(min ~/ 60).toString().padLeft(2, '0')}:${(min % 60).toString().padLeft(2, '0')}';
 
-/// Un jour pour « Planifier » une tâche : minutes déjà prises, ce que le jour peut prendre (null = libre, 0 = repos) et
+/// Un jour pour « Planifier » une tâche : minutes déjà prises, ce que le jour peut prendre (null = seuls les créneaux comptent) et
 /// si un bloc de [durationMin] y tient (place sous le maximum, créneau libre). Un jour passé ne tient jamais.
 ({int loadMin, int? capMin, bool fits}) dayLoad(
   DateTime day,

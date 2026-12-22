@@ -6,7 +6,7 @@ import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
 import 'package:productivitwo_v1/utils/planning.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock, isBasicNeedName;
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
-import 'package:productivitwo_v1/utils/week_capacity.dart' show DayLimits, DayWindow;
+import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 /// Garder ou gagner un rang (maquette validée 2026-12-21 « Monter de rang »). Une journée vécue remplace le même jour
@@ -96,61 +96,36 @@ class PlanDay {
 
   /// Les 7 jours, au soir de ce jour.
   final int total;
-
-  /// Jour de repos ; effort arrêté par la limite du jour.
-  final bool rest, limited;
-  const PlanDay({
-    required this.day,
-    required this.min,
-    required this.lastWeek,
-    required this.lastWeekPlanned,
-    required this.total,
-    this.rest = false,
-    this.limited = false,
-  });
+  const PlanDay({required this.day, required this.min, required this.lastWeek, required this.lastWeekPlanned, required this.total});
   int get delta => min - lastWeek;
   int get level => rankLevelOf(total);
 }
 
 String planYmd(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
 
-/// Le plus haut effort proposé un jour : sa limite, sinon la journée active ([kPlanDayMax] sans réglage).
-int _capOf(DayLimits? limits, DateTime d) => math.min(limits?.maxFor(d) ?? kPlanDayMax, kPlanDayMax);
-
-/// L'effort commun à tous les jours pour finir le dimanche visé au rang [goal] : le plus petit qui suffit quand chaque
-/// jour s'arrête à sa limite ([limits]) — ce qu'un jour ne prend pas passe donc sur les autres. Une journée déjà
-/// au-dessus allège les autres. Hors d'atteinte = le maximum.
-int evenEffort(DayRule r, int goal, {DayLimits? limits}) {
+/// L'effort de chaque jour, réparti à parts égales pour finir le dimanche visé au rang [goal]. Même effort tous les
+/// jours restants ; une journée déjà au-dessus allège les autres. Plafonné à [kPlanDayMax].
+int evenEffort(DayRule r, int goal) {
   final n = (planSunday(r.today).difference(r.today).inHours + 12) ~/ 24 + 1; // jours, aujourd'hui compris
-  // Les 7 jours qui comptent ce dimanche-là : ceux du plan, et les jours déjà passés qui y sont encore.
-  final need = rankFloorMin(goal) - (n >= 7 ? 0 : r.past.sublist(n).fold(0, (a, b) => a + b));
-  final caps = [for (var i = math.max(0, n - 7); i < n; i++) (i, _capOf(limits, _day(r.today, i)))];
-  int sum(int e) => caps.fold(0, (a, c) => a + math.max(math.min(e, c.$2), c.$1 == 0 ? r.done : 0));
-  final top = caps.fold(0, (m, c) => math.max(m, c.$2));
-  var lo = 0, hi = top;
-  while (lo < hi) {
-    final mid = (lo + hi) ~/ 2;
-    if (sum(mid) >= need) {
-      hi = mid;
-    } else {
-      lo = mid + 1;
-    }
-  }
-  return lo;
+  // Les jours déjà passés qui comptent encore ce dimanche-là.
+  final fixed = n >= 7 ? 0 : r.past.sublist(n).fold(0, (a, b) => a + b);
+  final need = rankFloorMin(goal) - fixed;
+  int up(int m, int k) => math.max(0, (m + k - 1) ~/ k);
+  final window = math.min(n, 7);
+  var e = up(need, window);
+  if (n <= 7 && e < r.done) e = window == 1 ? r.done : up(need - r.done, window - 1);
+  return math.min(e, kPlanDayMax);
 }
 
-/// Un jour réglé à la main ([edits]) passe avant sa limite et ne change pas les autres.
-List<PlanDay> rankPlan(DayRule r, int goal, {Map<String, int> edits = const {}, DayLimits? limits}) {
+List<PlanDay> rankPlan(DayRule r, int goal, {Map<String, int> edits = const {}}) {
   final sunday = planSunday(r.today);
-  final e = evenEffort(r, goal, limits: limits);
+  final e = evenEffort(r, goal);
   final all = [...r.past];
   final out = <PlanDay>[];
   for (var i = 0;; i++) {
     final d = _day(r.today, i);
     if (d.isAfter(sunday)) break;
-    final edit = edits[planYmd(d)];
-    final limit = limits?.of(d);
-    var m = edit ?? math.min(e, _capOf(limits, d));
+    var m = edits[planYmd(d)] ?? e;
     if (i == 0) m = math.max(m, r.done);
     all.add(m);
     out.add(PlanDay(
@@ -159,20 +134,15 @@ List<PlanDay> rankPlan(DayRule r, int goal, {Map<String, int> edits = const {}, 
       lastWeek: all[all.length - 8],
       lastWeekPlanned: i >= 7,
       total: all.sublist(all.length - 7).fold(0, (a, b) => a + b),
-      rest: m == 0 && (edit ?? limit) == 0,
-      limited: edit == null && limit != null && limit > 0 && m == limit,
     ));
   }
   return out;
 }
 
-/// Le rang du dimanche visé sans aucun jour réglé à la main : sous [goal] = les limites le rendent hors d'atteinte.
-int reachableLevel(DayRule r, int goal, {DayLimits? limits}) => rankPlan(r, goal, limits: limits).last.level;
-
-/// Ce que l'effort visé laisse poser, jour par jour (`caser une tâche`) ; vide sans rang CHOISI pour ce dimanche.
-Map<String, int> chosenEfforts(DayRule r, RankGoal? saved, {DayLimits? limits}) => saved?.sunday != planYmd(planSunday(r.today))
+/// Ce que l'effort visé laisse poser, jour par jour (« Planifier » une tâche) ; vide sans rang CHOISI pour ce dimanche.
+Map<String, int> chosenEfforts(DayRule r, RankGoal? saved) => saved?.sunday != planYmd(planSunday(r.today))
     ? const {}
-    : {for (final d in rankPlan(r, saved!.goal, edits: saved.edits, limits: limits)) planYmd(d.day): d.min};
+    : {for (final d in rankPlan(r, saved!.goal, edits: saved.edits)) planYmd(d.day): d.min};
 
 /// Quatre rangs autour du sien ; celui qu'on vise y est toujours, même si le rang a bougé depuis.
 List<int> goalChoices(int level, int goal) {

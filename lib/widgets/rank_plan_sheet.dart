@@ -240,9 +240,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
         links,
       ]);
     }
-    final limits = widget.logic.dayLimits;
-    final plan = rankPlan(_rule, _goal, edits: _edits, limits: limits);
-    final best = reachableLevel(_rule, _goal, limits: limits);
+    final plan = rankPlan(_rule, _goal, edits: _edits);
     final end = plan.last;
     final last7 = plan.length > 7 ? plan.sublist(plan.length - 7) : plan;
     final avg = last7.fold(0, (a, d) => a + d.min) ~/ last7.length;
@@ -270,7 +268,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
       return Expanded(
         child: Semantics(
           button: true,
-          label: '${planDayName(d.day)}, ${d.rest ? 'repos' : '${spanExact(d.min)} prévues'}, ${lastWeekLabel(d.day, d.lastWeek, planned: d.lastWeekPlanned)}, rang ${d.level} le soir${postedTop(i) > 0 ? ', ${spanExact(_posted[planYmd(d.day)]!)} au programme' : ''}',
+          label: '${planDayName(d.day)}, ${spanExact(d.min)} prévues, ${lastWeekLabel(d.day, d.lastWeek, planned: d.lastWeekPlanned)}, rang ${d.level} le soir${postedTop(i) > 0 ? ', ${spanExact(_posted[planYmd(d.day)]!)} au programme' : ''}',
           child: InkWell(
             key: ValueKey('rank-plan-day-$i'),
             borderRadius: BorderRadius.circular(10),
@@ -309,7 +307,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
                   const SizedBox(height: 5),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(d.rest ? 'repos' : '${d.min ~/ 60}h${'${d.min % 60}'.padLeft(2, '0')}', key: ValueKey('rank-plan-min-$i'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    child: Text('${d.min ~/ 60}h${'${d.min % 60}'.padLeft(2, '0')}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                   FittedBox(fit: BoxFit.scaleDown, child: Text(i == 0 ? 'auj.' : '${planDayName(d.day).substring(0, 3)}.', style: TextStyle(fontSize: 11.5, color: mute))),
                 ]),
@@ -360,11 +358,6 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
       const SizedBox(height: 2),
       Text('Dimanche soir : ${named(end.level)}',
           key: const ValueKey('rank-plan-end'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: end.level >= _goal ? kHoursActive : kHoursLoss)),
-      if (best < _goal)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text('Avec tes limites, la semaine monte au rang $best, pas au $_goal.', key: const ValueKey('rank-plan-out'), style: const TextStyle(fontSize: 13.5, color: kHoursLoss)),
-        ),
       const SizedBox(height: 14),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (var i = 0; i < plan.length; i++) column(i)]),
       const SizedBox(height: 10),
@@ -394,14 +387,12 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${p == 0 ? 'Aujourd\'hui' : '${planDayName(sel.day)[0].toUpperCase()}${planDayName(sel.day).substring(1)}'} · ${sel.rest ? 'repos' : spanExact(sel.min)}',
+              Text('${p == 0 ? 'Aujourd\'hui' : '${planDayName(sel.day)[0].toUpperCase()}${planDayName(sel.day).substring(1)}'} · ${spanExact(sel.min)}',
                   key: const ValueKey('rank-plan-picked'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
               Text(lastWeekLabel(sel.day, sel.lastWeek, planned: sel.lastWeekPlanned), key: const ValueKey('rank-plan-last'), style: TextStyle(fontSize: 13, color: mute)),
               Text(sel.delta == 0 ? 'pareil : ton total ne bouge pas' : '${sel.delta > 0 ? '+' : '−'}${spanExact(sel.delta.abs())} sur tes 7 jours',
                   key: const ValueKey('rank-plan-delta'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: sel.delta >= 0 ? kHoursActive : kHoursLoss)),
-              if (limits.of(sel.day) case final int l)
-                Text(l == 0 ? 'jour de repos, chaque semaine' : 'limite : ${spanExact(l)}, chaque semaine', key: const ValueKey('rank-plan-limit'), style: TextStyle(fontSize: 13, color: mute)),
               if (p == 0) Text('déjà fait : ${spanExact(_rule.done)}', style: TextStyle(fontSize: 13, color: mute)),
               if (posted > 0) Text('${p == 0 ? 'encore posé' : 'déjà posé'} au programme : ${spanExact(posted)}', key: const ValueKey('rank-plan-posted'), style: TextStyle(fontSize: 13, color: mute)),
             ]),

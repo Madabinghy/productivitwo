@@ -66,8 +66,8 @@ class ProjectPlanView extends StatefulWidget {
   final VoidCallback onChanged;
   final void Function(String projectId) onOpenLibrary;
 
-  /// Ce qu'un jour peut prendre (« Planifier » une tâche) : l'effort visé du rang choisi, sinon la limite du jour.
-  final DayLimits limits;
+  /// Ce qu'un jour peut prendre (« Planifier » une tâche) : l'effort visé du rang choisi, sinon les seuls créneaux libres.
+  final DayWindow window;
   final Map<String, int> efforts;
   final int doneToday;
 
@@ -84,7 +84,7 @@ class ProjectPlanView extends StatefulWidget {
     required this.onClose,
     required this.onChanged,
     required this.onOpenLibrary,
-    this.limits = const DayLimits(),
+    this.window = kDefaultDayWindow,
     this.efforts = const {},
     this.doneToday = 0,
   });
@@ -100,7 +100,7 @@ class _ProjectPlanViewState extends State<ProjectPlanView> {
   bool _phasesInit = false;
   final Map<String, List<ScheduleBlock>> _byDay = {};
   final List<StreamSubscription<DailySchedule?>> _subs = [];
-  DayWindow get _window => widget.limits.window;
+  DayWindow get _window => widget.window;
 
   // Dossier (client) : vue fusionnée de ses sous-projets, recomposée à chaque
   // rafraîchissement des projets ; enregistrée pour que FirestoreSync
@@ -395,7 +395,7 @@ class _ProjectPlanViewState extends State<ProjectPlanView> {
       return dayLoad(d, blocks, dur,
           loadMin: postedActiveMin(DailySchedule(date: ymdOf(d), generatedBy: 'user', blocks: blocks), byId, fromMin: isToday ? nowMin : 0) +
               (isToday ? widget.doneToday : 0),
-          capMin: widget.efforts[ymdOf(d)] ?? widget.limits.of(d),
+          capMin: widget.efforts[ymdOf(d)],
           today: _today,
           window: _window);
     }
