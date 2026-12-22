@@ -122,13 +122,14 @@ jobs:
           channel: stable
           cache: true
 
-      # firebase-tools doit tourner sous Node 20 (comme le job functions). Sans
+      # firebase-tools doit tourner sous Node 22 (comme le job functions ;
+      # firebase-tools 16 refuse Node 20 depuis le 21/12/2026). Sans
       # ça, npx prend le Node par défaut du runner (passé à Node 24), où gaxios
       # se prend des "Premature close" sur l'échange de token OAuth
       # (oauth2/v4/token) → "Failed to authenticate". Cf. incident du 25/06/2026.
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: flutter pub get
         run: flutter pub get
@@ -172,7 +173,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: functions/package-lock.json
 
@@ -218,7 +219,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Deploy firestore rules + indexes
         run: |
