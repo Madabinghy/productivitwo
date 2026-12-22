@@ -1,14 +1,15 @@
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'package:productivitwo_v1/utils/game_rules.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart';
-import 'dart:convert';
-
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/coach_link_api.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/coach_invite.dart';
+import 'package:productivitwo_v1/widgets/apple_sign_in_button.dart';
+import 'package:productivitwo_v1/widgets/email_sign_in_tile.dart';
 
 /// « Mon coach » (Espace Coach V1.1, côté coaché) — mobile ET web.
 ///
@@ -22,37 +23,16 @@ import 'package:productivitwo_v1/models.dart';
 /// Mobile : Paramètres → Mon coach (AppLogic fourni, domaines locaux).
 /// Web : icône AppBar (logic null → domaines chargés depuis Firestore).
 
-const _kCoacheeApiUrl = 'https://coacheeapi-dzos75b65q-uc.a.run.app';
-
-Future<Map<String, dynamic>> _coacheeCall(Map<String, dynamic> body) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) throw Exception('Non connecté');
-  final idToken = await user.getIdToken();
-  final resp = await http
-      .post(
-        Uri.parse(_kCoacheeApiUrl),
-        headers: {
-          'Authorization': 'Bearer $idToken',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode(body),
-      )
-      .timeout(const Duration(seconds: 30));
-  final data = resp.body.isNotEmpty
-      ? jsonDecode(resp.body) as Map<String, dynamic>
-      : <String, dynamic>{};
-  if (resp.statusCode >= 400) {
-    throw Exception((data['error'] as String?) ?? 'HTTP ${resp.statusCode}');
-  }
-  return data;
-}
-
 class CoachSpaceScreen extends StatefulWidget {
   /// Mobile : l'AppLogic fournit les domaines locaux. Web : null →
   /// les domaines sont chargés depuis Firestore (même source de vérité).
   final AppLogic? logic;
 
-  const CoachSpaceScreen({super.key, this.logic});
+  /// Mobile : après une connexion Apple faite d'ici, l'app se recharge sur le
+  /// nouveau compte puis rouvre cet écran (l'invitation est gardée).
+  final VoidCallback? onSignedIn;
+
+  const CoachSpaceScreen({super.key, this.logic, this.onSignedIn});
 
   @override
   State<CoachSpaceScreen> createState() => _CoachSpaceScreenState();
@@ -71,10 +51,88 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
   bool _shareSleep = false; // sommeil (à part : c'est intime)
   List<Domain> _domains = [];
 
+  // Invitation reçue par lien ou par code, tant qu'on n'y a pas répondu.
+  CoachInvite? _invite;
+  String _inviteCoach = '';
+  bool _inviteGranted = false; // déjà acceptée sur la page web : reste à relier
+  bool _busy = false;
+  final _codeCtrl = TextEditingController();
+  String? _codeError;
+
   @override
   void initState() {
     super.initState();
     _reload();
+  }
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
+  bool get _anonymous => FirestoreSync().isAnonymous;
+
+  Future<void> _readInvite() async {
+    _invite = null;
+    final stored = await CoachInviteStore.load();
+    if (stored == null) return;
+    final r = await coacheeCall({'action': 'invitePreview', ...stored.params}, fresh: true);
+    if (r['ok'] != true) {
+      await CoachInviteStore.clear();
+      _codeError = coachRefusalText(r['reason'] as String?);
+      return;
+    }
+    if (r['consent'] == 'granted' && r['mine'] == true) {
+      await CoachInviteStore.clear(); // déjà fait
+      return;
+    }
+    _invite = stored;
+    _inviteCoach = (r['coachName'] as String?) ?? 'Ton coach';
+    _inviteGranted = r['consent'] == 'granted';
+  }
+
+  Future<void> _useCode() async {
+    final code = cleanInviteCode(_codeCtrl.text);
+    if (code == null) {
+      setState(() => _codeError = 'Le code a 8 lettres ou chiffres.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _codeError = null;
+    await CoachInviteStore.save(CoachInvite.code(code));
+    await _reload();
+  }
+
+  /// Accepter ou refuser. Accepter enchaîne sur ce qu'on partage : sans ce
+  /// choix, le coach ne voit rien.
+  Future<void> _answer(bool accept) async {
+    setState(() => _busy = true);
+    try {
+      final invite = _invite;
+      final r = invite != null
+          ? await coacheeCall({'action': 'claim', 'accept': accept, ...invite.params}, fresh: true)
+          : await coacheeCall({'action': 'answer', 'accept': accept}, fresh: true);
+      if (r['ok'] != true) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showClosingSnackBar(
+              SnackBar(content: Text(coachRefusalText(r['reason'] as String?)), duration: const Duration(seconds: 6)));
+        }
+        return;
+      }
+      await CoachInviteStore.clear();
+      coachLinkChanged.value++;
+      await _reload();
+      if (accept && mounted && _consent == 'granted' && _domainIds.isEmpty && _domains.isNotEmpty) {
+        await _editSharing();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(content: Text(coachRefusalText(null))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _reload() async {
@@ -85,7 +143,8 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
     try {
       _domains = widget.logic?.state.activeDomains ??
           await FirestoreSync().fetchDomains();
-      final r = await _coacheeCall({'action': 'getLink'});
+      await _readInvite();
+      final r = await coacheeCall({'action': 'getLink'});
       _linked = r['linked'] == true;
       if (_linked) {
         _coachName = (r['coachName'] as String?) ?? 'Ton coach';
@@ -296,7 +355,7 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
     );
     if (saved != true) return;
     try {
-      await _coacheeCall({
+      await coacheeCall({
         'action': 'updateSharing',
         'domainIds': selected.toList(),
         'granularity': granularity,
@@ -304,6 +363,7 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
         'games': shareGames,
         'sleep': shareSleep,
       });
+      coachLinkChanged.value++;
       await _reload();
     } catch (e) {
       if (mounted) {
@@ -337,7 +397,8 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
     );
     if (ok != true) return;
     try {
-      await _coacheeCall({'action': 'revoke'});
+      await coacheeCall({'action': 'revoke'});
+      coachLinkChanged.value++;
       await _reload();
     } catch (e) {
       if (mounted) {
@@ -396,6 +457,84 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
     ]);
   }
 
+  /// L'invitation : se connecter d'abord si besoin, puis répondre.
+  Widget _inviteCard(ColorScheme cs) {
+    if (!_anonymous) return _answerCard(cs, _inviteCoach, granted: _inviteGranted);
+    final state = widget.logic?.state;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('$_inviteCoach te propose de t’accompagner',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
+      const SizedBox(height: 8),
+      Text(
+          'Connecte-toi d’abord : le lien se fait avec ton compte, et tes données sont sauvegardées. '
+          'Tu pourras répondre juste après.',
+          style: TextStyle(fontSize: 14, height: 1.4, color: cs.onSurface.withOpacity(.65))),
+      const SizedBox(height: 12),
+      if (state != null && widget.onSignedIn != null) ...[
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+          AppleSignInTile(sync: FirestoreSync(), state: state, onDataChanged: widget.onSignedIn!),
+          const Divider(height: 20),
+        ],
+        EmailSignInTile(sync: FirestoreSync(), state: state, onDataChanged: widget.onSignedIn!),
+      ],
+    ]);
+  }
+
+  Widget _answerCard(ColorScheme cs, String coach, {required bool granted}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(granted ? 'Relier ton app à $coach' : '$coach te propose de t’accompagner',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
+          const SizedBox(height: 8),
+          Text(
+              granted
+                  ? 'Tu as déjà accepté. Il reste à relier ce compte, puis à choisir ce que tu partages.'
+                  : 'Accepter ne partage rien : tu choisis juste après quels domaines il voit. '
+                      'Tu peux tout couper à n’importe quel moment.',
+              style: TextStyle(fontSize: 14, height: 1.4, color: cs.onSurface.withOpacity(.65))),
+          const SizedBox(height: 16),
+          FilledButton(
+            key: const ValueKey('coach-accept'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            onPressed: _busy ? null : () => _answer(true),
+            child: Text(granted ? 'Relier mon compte' : 'Accepter'),
+          ),
+          TextButton(
+            key: const ValueKey('coach-refuse'),
+            onPressed: _busy ? null : () => _answer(false),
+            child: Text('Refuser', style: TextStyle(color: cs.onSurface.withOpacity(.6))),
+          ),
+        ],
+      );
+
+  Widget _codeField(ColorScheme cs) => Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('coach-code'),
+              controller: _codeCtrl,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              onSubmitted: (_) => _useCode(),
+              decoration: InputDecoration(
+                labelText: 'Code de ton coach',
+                hintText: 'ABCD-EFGH',
+                errorText: _codeError,
+                errorMaxLines: 3,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: FilledButton(
+                key: const ValueKey('coach-code-ok'), onPressed: _useCode, child: const Text('Valider')),
+          ),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -419,20 +558,21 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
                           'réessayer.\n($_error)',
                           style: TextStyle(fontSize: 12.5, color: cs.error)),
                     ),
-                  if (!_linked) ...[
+                  if (_invite != null)
+                    _inviteCard(cs)
+                  else if (!_linked) ...[
                     Icon(Icons.supervisor_account_outlined,
                         size: 40, color: cs.onSurface.withOpacity(.25)),
                     const SizedBox(height: 12),
                     Text(
                       'Pas de coach relié pour l\'instant.\n\n'
-                      'Si tu travailles avec un coach, il t\'enverra un lien '
-                      'de consentement (WhatsApp, mail…). Accepter ouvre le '
-                      'lien mais ne partage RIEN : c\'est ici que tu '
-                      'choisiras ensuite quels domaines de vie il peut voir, '
-                      'et à quel niveau de détail.',
+                      'Ton coach t\'envoie un lien et un code. Ouvre le lien '
+                      'sur ce téléphone, ou tape le code ici. Accepter ne '
+                      'partage rien : tu choisis ensuite ce qu\'il voit.',
                       style: TextStyle(
                           fontSize: 14, color: cs.onSurface.withOpacity(.65)),
                     ),
+                    _codeField(cs),
                   ] else if (_consent == 'granted') ...[
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -449,7 +589,9 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
                           const SizedBox(height: 6),
                           if (_domainIds.isEmpty)
                             Text(
-                                'Le lien est actif, mais il ne voit encore RIEN, même pas les statuts. À toi de choisir.',
+                                _domains.isEmpty
+                                    ? 'Le lien est actif, mais il ne voit encore rien. Crée d\'abord tes domaines de vie, puis reviens choisir ce que tu partages.'
+                                    : 'Le lien est actif, mais il ne voit encore RIEN, même pas les statuts. À toi de choisir.',
                                 style: TextStyle(fontSize: 13, color: cs.onSurface.withOpacity(.7)))
                           else
                             Text('Domaines partagés : ${_domainIds.map((id) => domainNames[id] ?? '…').join(' · ')}',
@@ -474,19 +616,16 @@ class _CoachSpaceScreenState extends State<CoachSpaceScreen> {
                     ),
                     const SizedBox(height: 18),
                     _sharedList(cs),
-                  ] else ...[
+                  ] else if (_consent == 'pending')
+                    _answerCard(cs, _coachName, granted: false)
+                  else ...[
                     Text(
-                      _consent == 'revoked'
-                          ? 'Tu as révoqué l\'accès de $_coachName — il ne '
-                              'voit plus rien. Pour reprendre, demande-lui un '
-                              'nouveau lien de consentement.'
-                          : '$_coachName t\'a proposé un accompagnement. '
-                              'Accepte (ou refuse) via le lien de '
-                              'consentement qu\'il t\'a envoyé — rien ne '
-                              's\'active sans toi.',
+                      '$_coachName ne voit rien : le lien est coupé. Pour '
+                      'reprendre, demande-lui un nouveau lien ou un code.',
                       style: TextStyle(
                           fontSize: 14, color: cs.onSurface.withOpacity(.65)),
                     ),
+                    _codeField(cs),
                   ],
                   const SizedBox(height: 24),
                   Center(

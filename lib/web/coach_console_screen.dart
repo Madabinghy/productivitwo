@@ -351,11 +351,7 @@ class _CoachConsoleScreenState extends State<CoachConsoleScreen> {
 
   Future<void> _copyConsentLink(_Coachee c) async {
     try {
-      final r = await coachCall({'action': 'consentLink', 'id': c.id});
-      final url = r['url'] as String?;
-      if (url != null && mounted) {
-        await showConsentLinkDialog(context, url);
-      }
+      await sendCoachInvite(context, c.id);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -408,7 +404,7 @@ class _CoachConsoleScreenState extends State<CoachConsoleScreen> {
           }
         );
       case _CState.attente:
-        return ('Copier le lien de consentement', () => _copyConsentLink(c));
+        return ('Inviter', () => _copyConsentLink(c));
       case _CState.bien:
         return (
           'Proposer le palier suivant',

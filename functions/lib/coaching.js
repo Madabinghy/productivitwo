@@ -11,6 +11,7 @@ const execute_1 = require("./execute");
 const elan_1 = require("./elan");
 const badges_mcp_1 = require("./badges_mcp");
 const modules_coach_1 = require("./modules_coach");
+const coach_link_1 = require("./coach_link");
 const coach_signals_1 = require("./coach_signals");
 // Engagement « tenu » dès 80 % de sa cible (crédit partiel, 2026-10) — même règle que
 // lib/utils/engagement_stats.dart (kKeptRatio).
@@ -18,6 +19,8 @@ const KEPT_RATIO = 0.8;
 const COACHING_STATUSES = ["prospect", "explo", "actif", "autonome", "termine"];
 const CONSENT_URL = "https://coachconsent-dzos75b65q-uc.a.run.app";
 const coachingRef = (id) => db_1.db.doc(`coaching/${id}`);
+/** Point de départ de tout consentement : rien n'est partagé. */
+const emptySharing = () => ({ domainIds: [], granularity: "status", state: false, games: false, sleep: false });
 function sharingOf(data) {
     var _a;
     const s = ((_a = data.sharing) !== null && _a !== void 0 ? _a : {});
@@ -47,6 +50,54 @@ async function coachUidFrom(authHeader) {
     catch (_b) {
         return null;
     }
+}
+/** Nom du coach tel que ses clients le lisent. */
+async function coachNameOf(coachUid) {
+    var _a;
+    const [doc, user] = await Promise.all([
+        db_1.db.doc(`coaches/${coachUid}`).get(),
+        admin.auth().getUser(coachUid).catch(() => null),
+    ]);
+    return (0, coach_link_1.coachDisplayName)((_a = doc.data()) === null || _a === void 0 ? void 0 : _a.name, user === null || user === void 0 ? void 0 : user.displayName);
+}
+/** Ce compte n'existe plus. Dans le doute (erreur réseau), il existe. */
+async function accountGone(uid) {
+    try {
+        await admin.auth().getUser(uid);
+        return false;
+    }
+    catch (e) {
+        return e.code === "auth/user-not-found";
+    }
+}
+/** Invitation encore valable, par jeton (lien) ou par code (recopié). */
+async function inviteBy(token, code) {
+    var _a;
+    const t = (0, coach_link_1.normalizeInviteToken)(token);
+    let snap;
+    if (t) {
+        snap = await db_1.db.doc(`coaching_consents/${t}`).get();
+    }
+    else {
+        const c = (0, coach_link_1.normalizeInviteCode)(code);
+        if (!c)
+            return null;
+        snap = (await db_1.db.collection("coaching_consents").where("code", "==", c).limit(1).get()).docs[0];
+    }
+    const d = snap === null || snap === void 0 ? void 0 : snap.data();
+    if (!snap || !d || Number((_a = d.expiresAt) !== null && _a !== void 0 ? _a : 0) < Date.now())
+        return null;
+    return { id: snap.id, data: d };
+}
+/** Un AUTRE lien est-il déjà actif pour cette personne (un seul coach à la fois) ? */
+async function hasOtherActiveCoach(ficheId, uid, emails) {
+    const granted = db_1.db.collection("coaching").where("consent", "==", "granted");
+    const wanted = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+    const snaps = await Promise.all([
+        ...(uid ? [granted.where("coacheeUid", "==", uid).get()] : []),
+        ...wanted.map((e) => granted.where("email", "==", e).get()),
+    ]);
+    return snaps.some((s) => s.docs.some((d) => d.id !== ficheId));
 }
 /** Résout (et mémorise) l'uid Firebase du coaché à partir de son email. */
 async function resolveCoacheeUid(docId, data) {
@@ -396,7 +447,7 @@ function buildPresessionReport(fiche, dash) {
 }
 // ── coachApi : POST + Authorization: Bearer <ID token Firebase du coach> ──────
 exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, async (req, res) => {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g;
     if (req.method === "OPTIONS") {
         res.status(204).send("");
         return;
@@ -442,7 +493,18 @@ exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, asy
                     },
                 };
             });
-            res.status(200).json({ clients });
+            const me = (_b = (await db_1.db.doc(`coaches/${coachUid}`).get()).data()) !== null && _b !== void 0 ? _b : {};
+            res.status(200).json({
+                clients,
+                coachName: await coachNameOf(coachUid),
+                coachNameSet: String((_c = me.name) !== null && _c !== void 0 ? _c : "").trim() !== "",
+            });
+            return;
+        }
+        if (action === "setCoachName") {
+            // Le nom que ses clients lisent (invitation, messages, « Mon coach »).
+            await db_1.db.doc(`coaches/${coachUid}`).set({ name: (name !== null && name !== void 0 ? name : "").trim().slice(0, 60) || null }, { merge: true });
+            res.status(200).json({ ok: true, coachName: await coachNameOf(coachUid) });
             return;
         }
         if (action === "createClient") {
@@ -507,7 +569,7 @@ exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, asy
             }
             const allowRef = db_1.db.collection("allowlist").doc(doc.email);
             const allowSnap = await allowRef.get();
-            if (allowSnap.exists && ((_b = allowSnap.data()) === null || _b === void 0 ? void 0 : _b.addedBy) === `coach:${coachUid}`) {
+            if (allowSnap.exists && ((_d = allowSnap.data()) === null || _d === void 0 ? void 0 : _d.addedBy) === `coach:${coachUid}`) {
                 await allowRef.delete();
             }
             const toks = await db_1.db.collection("coaching_consents")
@@ -542,13 +604,19 @@ exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, asy
             // l'action invite → nettoyé si la fiche est supprimée.
             await db_1.db.collection("allowlist").doc(doc.email).set({ addedAt: firestore_1.FieldValue.serverTimestamp(), addedBy: `coach:${coachUid}` }, { merge: true });
             const token = (0, crypto_1.randomUUID)();
+            const inviteCode = (0, coach_link_1.newInviteCode)((max) => (0, crypto_1.randomInt)(max));
             await db_1.db.doc(`coaching_consents/${token}`).set({
                 coachingId: doc.id,
                 email: doc.email,
+                code: inviteCode,
                 createdAt: firestore_1.FieldValue.serverTimestamp(),
                 expiresAt: Date.now() + 14 * 86400000,
             });
-            res.status(200).json({ ok: true, url: `${CONSENT_URL}?token=${token}` });
+            res.status(200).json({
+                ok: true,
+                url: `${CONSENT_URL}?token=${token}`,
+                code: (0, coach_link_1.formatInviteCode)(inviteCode),
+            });
             return;
         }
         if (action === "dashboard") {
@@ -573,7 +641,7 @@ exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, asy
             }
             const dash = await buildDashboard(coacheeUid, sharing);
             // Modules (lot 5) : ceux qu'il a allumés, jamais Liberté.
-            const meta = (_c = (await db_1.db.doc(`users/${coacheeUid}/data/meta`).get()).data()) !== null && _c !== void 0 ? _c : {};
+            const meta = (_e = (await db_1.db.doc(`users/${coacheeUid}/data/meta`).get()).data()) !== null && _e !== void 0 ? _e : {};
             res.status(200).json({ ok: true, dashboard: Object.assign(Object.assign({}, dash), { modules: (0, modules_coach_1.coachModuleView)(meta.modules) }) });
             return;
         }
@@ -594,8 +662,8 @@ exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, asy
                 return;
             }
             const metaRef = db_1.db.doc(`users/${coacheeUid}/data/meta`);
-            const meta = (_d = (await metaRef.get()).data()) !== null && _d !== void 0 ? _d : {};
-            const coachName = (_e = (await admin.auth().getUser(coachUid)).displayName) !== null && _e !== void 0 ? _e : "Ton coach";
+            const meta = (_f = (await metaRef.get()).data()) !== null && _f !== void 0 ? _f : {};
+            const coachName = (_g = (await admin.auth().getUser(coachUid)).displayName) !== null && _g !== void 0 ? _g : "Ton coach";
             const plan = (0, modules_coach_1.planCoachProposal)(meta.modules, module !== null && module !== void 0 ? module : "", coachName, new Date().toISOString().slice(0, 10));
             if ("error" in plan) {
                 res.status(200).json({ ok: false, reason: plan.error });
@@ -653,7 +721,7 @@ exports.coachApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, asy
                 res.status(400).json({ error: "text requis" });
                 return;
             }
-            const coachName = (_f = (await admin.auth().getUser(coachUid)).displayName) !== null && _f !== void 0 ? _f : "Ton coach";
+            const coachName = await coachNameOf(coachUid);
             const date = targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
                 ? targetDate
                 : new Date().toISOString().slice(0, 10);
@@ -742,12 +810,26 @@ const consentPage = (title, body) => `<!DOCTYPE html>
 <style>body{font-family:-apple-system,sans-serif;background:#101418;color:#e8eef2;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
 main{text-align:center;padding:32px;max-width:440px}h1{font-size:20px}p{color:#9fb0bb;line-height:1.5}
 .btn{display:inline-block;margin:8px;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:700}
-.ok{background:#1a9e6e;color:#fff}.no{background:#2a3440;color:#e8eef2}</style>
+.ok{background:#1a9e6e;color:#fff}.no{background:#2a3440;color:#e8eef2}
+ol{color:#9fb0bb;line-height:1.6;text-align:left;padding-left:22px}
+.code{font-size:26px;font-weight:800;letter-spacing:3px;color:#e8eef2;margin:6px 0 14px}</style>
 </head><body><main><h1>${title}</h1>${body}</main></body></html>`;
+/** Après l'acceptation : ce qui reste à faire, sur le téléphone. Le lien
+ *  ouvre l'app et y relie le compte, quel que soit l'email utilisé ; le code
+ *  sert quand la page est ouverte sur un ordinateur. */
+const nextSteps = (token, code) => `
+  <ol>
+    <li>Installe Productivitwo sur ton téléphone et connecte-toi, avec Apple ou avec ton email.</li>
+    <li>Touche « Ouvrir l'app » ci-dessous.</li>
+    <li>Choisis les domaines que tu partages.</li>
+  </ol>
+  <a class="btn ok" href="com.madabinghy.productivitwo://coach?token=${token}">Ouvrir l'app</a>
+  ${code ? `<p>L'app ne s'ouvre pas ? Dans Paramètres, « Mon coach », tape ce code :</p>
+  <p class="code">${(0, coach_link_1.formatInviteCode)(code)}</p>` : ""}`;
 exports.coachConsent = (0, https_1.onRequest)({ cors: true, invoker: "public" }, async (req, res) => {
     var _a, _b, _c, _d, _e;
-    const token = String((_a = req.query.token) !== null && _a !== void 0 ? _a : "");
-    const decision = String((_b = req.query.decision) !== null && _b !== void 0 ? _b : "");
+    const token = (0, coach_link_1.normalizeInviteToken)(req.query.token);
+    const decision = String((_a = req.query.decision) !== null && _a !== void 0 ? _a : "");
     const fail = (msg) => res.status(400).send(consentPage("Lien invalide", `<p>${msg}</p>`));
     if (!token) {
         fail("Ce lien est incomplet — redemande-le à ton coach.");
@@ -756,7 +838,7 @@ exports.coachConsent = (0, https_1.onRequest)({ cors: true, invoker: "public" },
     try {
         const tokSnap = await db_1.db.doc(`coaching_consents/${token}`).get();
         const tok = tokSnap.data();
-        if (!tokSnap.exists || Number((_c = tok === null || tok === void 0 ? void 0 : tok.expiresAt) !== null && _c !== void 0 ? _c : 0) < Date.now()) {
+        if (!tokSnap.exists || Number((_b = tok === null || tok === void 0 ? void 0 : tok.expiresAt) !== null && _b !== void 0 ? _b : 0) < Date.now()) {
             fail("Ce lien a expiré — redemande-le à ton coach.");
             return;
         }
@@ -766,7 +848,7 @@ exports.coachConsent = (0, https_1.onRequest)({ cors: true, invoker: "public" },
             return;
         }
         const d = docSnap.data();
-        const coachName = (_d = (await admin.auth().getUser(d.coachUid)).displayName) !== null && _d !== void 0 ? _d : "Ton coach";
+        const coachName = (0, coach_link_1.escapeHtml)(await coachNameOf(d.coachUid));
         // Pas de décision → page de choix (jamais d'action sur simple ouverture :
         // les scanners d'emails ouvrent les liens).
         if (decision !== "accept" && decision !== "refuse") {
@@ -783,30 +865,37 @@ exports.coachConsent = (0, https_1.onRequest)({ cors: true, invoker: "public" },
         // Un seul coach par coaché (V1.1) : refuse l'acceptation si un AUTRE
         // lien est déjà actif pour cet email.
         if (granted) {
-            const others = await db_1.db.collection("coaching")
-                .where("email", "==", d.email).where("consent", "==", "granted").get();
-            if (others.docs.some((o) => o.id !== tok.coachingId)) {
+            if (await hasOtherActiveCoach(tok.coachingId, String((_c = d.coacheeUid) !== null && _c !== void 0 ? _c : ""), [String((_d = d.email) !== null && _d !== void 0 ? _d : "")])) {
                 res.status(200).send(consentPage("Un coach à la fois", `<p>Tu as déjà un accompagnement actif avec un autre coach.
              Révoque d'abord cet accès (depuis ton app : Paramètres → Mon
              coach) avant d'en accepter un nouveau.</p>`));
                 return;
             }
         }
+        // Rouvrir la page et accepter à nouveau ne remet pas à zéro un partage
+        // déjà choisi dans l'app.
         const prevConsent = String((_e = d.consent) !== null && _e !== void 0 ? _e : "pending");
-        await coachingRef(tok.coachingId).set(Object.assign({ consent: granted ? "granted" : "revoked", consentAt: firestore_1.FieldValue.serverTimestamp() }, (granted ? { sharing: { domainIds: [], granularity: "status", state: false, games: false, sleep: false } } : {})), { merge: true });
-        await logConsentEvent(tok.coachingId, granted ? "granted" : prevConsent === "granted" ? "revoked" : "refused", granted ? { domainIds: [], granularity: "status", state: false, games: false, sleep: false } : sharingOf(d));
-        // Lier l'uid si le compte existe déjà (sinon il se liera plus tard).
-        try {
-            const user = await admin.auth().getUserByEmail(d.email);
-            await coachingRef(tok.coachingId)
-                .set({ coacheeUid: user.uid }, { merge: true });
+        if (!(granted && prevConsent === "granted")) {
+            const empty = emptySharing();
+            await coachingRef(tok.coachingId).set(Object.assign({ consent: granted ? "granted" : "revoked", consentAt: firestore_1.FieldValue.serverTimestamp() }, (granted ? { sharing: empty } : {})), { merge: true });
+            await logConsentEvent(tok.coachingId, granted ? "granted" : prevConsent === "granted" ? "revoked" : "refused", granted ? empty : sharingOf(d));
         }
-        catch ( /* pas encore de compte */_f) { /* pas encore de compte */ }
+        // Lier l'uid si le compte existe déjà (sinon l'app le liera) ; un compte
+        // déjà relié ne change pas.
+        if (!d.coacheeUid) {
+            try {
+                const user = await admin.auth().getUserByEmail(d.email);
+                await coachingRef(tok.coachingId)
+                    .set({ coacheeUid: user.uid }, { merge: true });
+            }
+            catch ( /* pas encore de compte */_f) { /* pas encore de compte */ }
+        }
         res.status(200).send(consentPage(granted ? "C'est noté ✓" : "Accès refusé", granted
-            ? `<p>Le lien avec ${coachName} est actif — mais il ne voit encore
-             <b>rien</b> : ouvre ton app (Paramètres → Mon coach) pour choisir
-             les domaines à partager et le niveau de détail. Tu peux révoquer
-             cet accès à tout moment, depuis l'app ou en rouvrant ce lien.</p>
+            ? `<p>Le lien avec ${coachName} est actif, mais il ne voit encore
+             <b>rien</b> : c'est toi qui choisis ce que tu partages, dans l'app.</p>
+             ${nextSteps(token, (0, coach_link_1.normalizeInviteCode)(tok.code))}
+             <p>Tu peux révoquer cet accès à tout moment, depuis l'app ou en
+             rouvrant ce lien.</p>
              <a class="btn no" href="?token=${token}&decision=refuse">Révoquer l'accès</a>`
             : `<p>Aucun accès n'est ouvert. Tu peux changer d'avis avec ce même
              lien.</p>
@@ -823,26 +912,43 @@ exports.coachConsent = (0, https_1.onRequest)({ cors: true, invoker: "public" },
 // Le coaché gère seul son partage depuis son app : voir le lien (getLink),
 // choisir domaines + granularité (updateSharing), tout couper (revoke).
 // La fiche racine reste server-only — jamais d'accès Firestore direct.
-/** Fiche coaching du coaché appelant : par coacheeUid, sinon par email
- *  (compte créé après la fiche — on mémorise alors l'uid). Lien actif
- *  d'abord, sinon la plus pertinente. */
+/** Fiche coaching du coaché appelant : reliée à son compte, ou à son email
+ *  tant qu'aucun autre compte ne la porte (on mémorise alors l'uid). */
 async function coacheeFiche(uid, email) {
-    let snap = await db_1.db.collection("coaching").where("coacheeUid", "==", uid).get();
-    if (snap.empty && email) {
-        snap = await db_1.db.collection("coaching")
-            .where("email", "==", email.toLowerCase()).get();
+    var _a, _b;
+    const col = db_1.db.collection("coaching");
+    const [mine, byEmail] = await Promise.all([
+        col.where("coacheeUid", "==", uid).get(),
+        email ? col.where("email", "==", email.toLowerCase()).get() : null,
+    ]);
+    const docs = new Map(mine.docs.map((d) => [d.id, d]));
+    for (const d of (_a = byEmail === null || byEmail === void 0 ? void 0 : byEmail.docs) !== null && _a !== void 0 ? _a : []) {
+        if (docs.has(d.id))
+            continue;
+        const other = String((_b = d.data().coacheeUid) !== null && _b !== void 0 ? _b : "");
+        if (!other || await accountGone(other))
+            docs.set(d.id, d);
     }
-    if (snap.empty)
+    const best = (0, coach_link_1.pickFiche)([...docs.values()].map((d) => {
+        var _a, _b, _c, _d, _e;
+        const v = d.data();
+        return {
+            id: d.id,
+            coacheeUid: (_a = v.coacheeUid) !== null && _a !== void 0 ? _a : null,
+            consent: String((_b = v.consent) !== null && _b !== void 0 ? _b : "pending"),
+            at: Number((_e = (_d = (_c = v.createdAt) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) !== null && _e !== void 0 ? _e : 0),
+        };
+    }));
+    if (!best)
         return null;
-    const rank = (v) => v.consent === "granted" ? 0 : v.consent === "pending" ? 1 : 2;
-    const doc = [...snap.docs].sort((a, b) => rank(a.data()) - rank(b.data()))[0];
-    if (doc.data().coacheeUid !== uid) {
+    const doc = docs.get(best.id);
+    if (best.coacheeUid !== uid) {
         await doc.ref.set({ coacheeUid: uid }, { merge: true });
     }
     return { id: doc.id, data: doc.data() };
 }
 exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, async (req, res) => {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e, _f, _g;
     if (req.method === "OPTIONS") {
         res.status(204).send("");
         return;
@@ -858,29 +964,93 @@ exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, a
     }
     let uid;
     let email;
+    let anonymous;
     try {
         const decoded = await admin.auth().verifyIdToken(authHeader.slice(7).trim());
         uid = decoded.uid;
-        email = (_b = decoded.email) !== null && _b !== void 0 ? _b : "";
+        // Un email non vérifié ne prouve pas que la fiche est la sienne.
+        email = decoded.email_verified === true ? (_b = decoded.email) !== null && _b !== void 0 ? _b : "" : "";
+        anonymous = ((_c = decoded.firebase) === null || _c === void 0 ? void 0 : _c.sign_in_provider) === "anonymous";
     }
-    catch (_e) {
+    catch (_h) {
         res.status(401).json({ error: "Token invalide ou expiré" });
         return;
     }
-    const { action, domainIds, granularity, state, games, sleep } = req.body;
+    const { action, token, code, accept, domainIds, granularity, state, games, sleep } = req.body;
     try {
-        const fiche = await coacheeFiche(uid, email);
+        // Qui m'invite ? Lisible avant même d'être connecté : le lien ou le
+        // code font foi, et la réponse ne dit que le nom du coach.
+        if (action === "invitePreview" || action === "claim") {
+            const invite = await inviteBy(token, code);
+            const snap = invite ? await coachingRef(String(invite.data.coachingId)).get() : null;
+            if (!invite || !(snap === null || snap === void 0 ? void 0 : snap.exists)) {
+                res.status(200).json({ ok: false, reason: "invalid_invite" });
+                return;
+            }
+            const d = snap.data();
+            const coachName = await coachNameOf(String(d.coachUid));
+            if (action === "invitePreview") {
+                res.status(200).json({
+                    ok: true, coachName,
+                    consent: (_d = d.consent) !== null && _d !== void 0 ? _d : "pending",
+                    mine: d.coacheeUid === uid,
+                    signedIn: !anonymous,
+                });
+                return;
+            }
+            const ficheUid = String((_e = d.coacheeUid) !== null && _e !== void 0 ? _e : "") || null;
+            const plan = (0, coach_link_1.planClaim)({
+                accept: accept !== false,
+                uid, anonymous, ficheUid,
+                ficheAccountGone: !!ficheUid && ficheUid !== uid && await accountGone(ficheUid),
+                consent: String((_f = d.consent) !== null && _f !== void 0 ? _f : "pending"),
+                sharedDomainCount: sharingOf(d).domainIds.length,
+                otherActive: await hasOtherActiveCoach(snap.id, uid, [email]),
+            });
+            if (!plan.ok) {
+                res.status(200).json({ ok: false, reason: plan.reason, coachName });
+                return;
+            }
+            const empty = emptySharing();
+            await snap.ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, (plan.setUid ? { coacheeUid: uid } : {})), (plan.consentChanges ? { consent: plan.consent, consentAt: firestore_1.FieldValue.serverTimestamp() } : {})), (plan.resetSharing ? { sharing: empty } : {})), { updatedAt: firestore_1.FieldValue.serverTimestamp() }), { merge: true });
+            if (plan.consentChanges) {
+                await logConsentEvent(snap.id, plan.consent === "granted" ? "granted" : d.consent === "granted" ? "revoked" : "refused", plan.consent === "granted" ? empty : sharingOf(d));
+            }
+            res.status(200).json({ ok: true, coachName, consent: plan.consent });
+            return;
+        }
+        const fiche = anonymous ? null : await coacheeFiche(uid, email);
+        // Répondre depuis l'app à une invitation trouvée par l'email du compte.
+        if (action === "answer") {
+            if (!fiche || fiche.data.consent !== "pending") {
+                res.status(400).json({ error: "Aucune invitation en attente" });
+                return;
+            }
+            const yes = accept !== false;
+            if (yes && await hasOtherActiveCoach(fiche.id, uid, [email])) {
+                res.status(200).json({ ok: false, reason: "other_coach" });
+                return;
+            }
+            const empty = emptySharing();
+            await coachingRef(fiche.id).set({
+                consent: yes ? "granted" : "revoked",
+                consentAt: firestore_1.FieldValue.serverTimestamp(),
+                sharing: empty,
+            }, { merge: true });
+            await logConsentEvent(fiche.id, yes ? "granted" : "refused", empty);
+            res.status(200).json({ ok: true, consent: yes ? "granted" : "revoked" });
+            return;
+        }
         if (action === "getLink") {
             if (!fiche) {
                 res.status(200).json({ linked: false });
                 return;
             }
-            const coachName = (_c = (await admin.auth().getUser(fiche.data.coachUid))
-                .displayName) !== null && _c !== void 0 ? _c : "Ton coach";
+            const coachName = await coachNameOf(fiche.data.coachUid);
             res.status(200).json({
                 linked: true,
                 coachName,
-                consent: (_d = fiche.data.consent) !== null && _d !== void 0 ? _d : "pending",
+                consent: (_g = fiche.data.consent) !== null && _g !== void 0 ? _g : "pending",
                 sharing: sharingOf(fiche.data),
             });
             return;
@@ -920,6 +1090,10 @@ exports.coacheeApi = (0, https_1.onRequest)({ cors: true, invoker: "public" }, a
                 consentAt: firestore_1.FieldValue.serverTimestamp(),
             }, { merge: true });
             await logConsentEvent(fiche.id, "revoked", sharingOf(fiche.data));
+            // Les anciens liens d'invitation ne doivent pas pouvoir rouvrir l'accès.
+            const toks = await db_1.db.collection("coaching_consents")
+                .where("coachingId", "==", fiche.id).get();
+            await Promise.all(toks.docs.map((t) => t.ref.delete()));
             res.status(200).json({ ok: true });
             return;
         }

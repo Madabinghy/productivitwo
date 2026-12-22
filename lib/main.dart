@@ -81,7 +81,10 @@ import 'package:productivitwo_v1/widgets/actions_view.dart';
 import 'package:productivitwo_v1/badge_center.dart';
 import 'package:productivitwo_v1/utils/badge_hunt.dart';
 import 'package:productivitwo_v1/widgets/badge_gallery_screen.dart';
+import 'package:productivitwo_v1/coach_link_api.dart';
+import 'package:productivitwo_v1/utils/coach_invite.dart';
 import 'package:productivitwo_v1/widgets/coach_space_sheet.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:productivitwo_v1/widgets/data_settings_sheet.dart';
 import 'package:productivitwo_v1/widgets/next_actions_section.dart'
     show showCreateActionOrProjectSheet;
@@ -2393,6 +2396,23 @@ class _AppRootState extends State<AppRoot>
       _openProjectSheet(uri.pathSegments.first);
       return;
     }
+    // Invitation d'un coach : com.madabinghy.productivitwo://coach?token=…
+    if (uri.host == 'coach') {
+      final invite = CoachInvite.fromLink(uri);
+      if (invite != null) await CoachInviteStore.save(invite);
+      if (_state == null) {
+        _pendingDeepLink = uri;
+        return;
+      }
+      _openCoachSpace();
+      return;
+    }
+    // Connexion par email : attendre que l'app soit chargée, sinon deux
+    // chargements se croisent.
+    if (_state == null) {
+      _pendingDeepLink = uri;
+      return;
+    }
     // Format 1 : com.madabinghy.productivitwo://email-signin?link=ENCODED_URL
     //   → lien Firebase encodé dans le param 'link' (depuis la page relay web)
     // Format 2 : lien Firebase direct (deep link natif iOS, fallback)
@@ -2414,6 +2434,31 @@ class _AppRootState extends State<AppRoot>
     } else {
       _completeEmailSignIn(email, link);
     }
+  }
+
+  Route<void>? _coachRoute;
+
+  /// « Mon coach », une seule fois à l'écran.
+  void _openCoachSpace() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null || _state == null) return;
+    final open = _coachRoute;
+    if (open != null && open.isActive) nav.removeRoute(open);
+    final route = MaterialPageRoute<void>(
+      builder: (_) => CoachSpaceScreen(logic: logic, onSignedIn: _reloadThenCoach),
+    );
+    _coachRoute = route;
+    nav.push(route);
+  }
+
+  /// Connecté depuis « Mon coach » : recharger l'app sur ce compte, puis y
+  /// revenir pour répondre à l'invitation.
+  Future<void> _reloadThenCoach() async {
+    _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+    await _init();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openCoachSpace();
+    });
   }
 
   Future<String?> _askEmailDialog(BuildContext ctx) async {
@@ -2441,6 +2486,7 @@ class _AppRootState extends State<AppRoot>
       await ProManager.loginUser(result.uid);
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('email_sign_in_pending');
+      final forCoach = _coachRoute?.isActive == true || await CoachInviteStore.load() != null;
       if (!result.isNew) {
         final remote = await _sync.pull();
         if (remote != null && mounted) {
@@ -2453,9 +2499,23 @@ class _AppRootState extends State<AppRoot>
           });
         }
       }
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      if (forCoach) {
+        await _reloadThenCoach();
+        return;
+      }
+      setState(() {});
+      ScaffoldMessenger.of(context).showClosingSnackBar(const SnackBar(content: Text('Connecté · tes données sont sauvegardées')));
     } catch (e) {
       devLog.error('Email sign-in failed', tag: 'AUTH', error: e);
+      if (!mounted) return;
+      final expired = e is FirebaseAuthException && const {'invalid-action-code', 'expired-action-code'}.contains(e.code);
+      ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
+        content: Text(expired
+            ? 'Ce lien a déjà servi ou a expiré. Demande un nouveau lien de connexion.'
+            : 'Connexion impossible. Vérifie que l’adresse est celle qui a reçu le lien, puis réessaie.'),
+        duration: const Duration(seconds: 6),
+      ));
     }
   }
 
@@ -2659,6 +2719,7 @@ class _AppRootState extends State<AppRoot>
           builder: (_) => OnboardingScreen(
             logic: logic,
             sync: _sync,
+            onCoach: _openCoachSpace,
             onDone: () {
               Navigator.of(context).pop();
               setState(() {
@@ -4079,6 +4140,7 @@ class _AppRootState extends State<AppRoot>
           )),
           // Onglet Aujourd'hui : programme du jour + planif du lendemain.
           _TabFreeze(active: active == 2, child: TodayView(
+            onOpenCoach: _openCoachSpace,
             key: _todayKey,
             logic: logic,
             badges: _badges,
@@ -5855,9 +5917,7 @@ class _AppRootState extends State<AppRoot>
                 trailing: const Icon(Icons.chevron_right, size: 18),
                 onTap: () {
                   Navigator.pop(sheetCtx);
-                  Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => CoachSpaceScreen(logic: logic),
-                  ));
+                  _openCoachSpace();
                 },
               ),
               // Confidentialité

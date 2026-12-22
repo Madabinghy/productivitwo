@@ -55,32 +55,75 @@ class CoachAccessDenied implements Exception {}
 /// Sur Flutter web, Clipboard.setData échoue souvent après un aller-retour
 /// réseau (l'activation utilisateur du clic a expiré → copy_fail) — le clic
 /// direct sur « Copier » dans le dialog, lui, a une activation fraîche.
-Future<void> showConsentLinkDialog(BuildContext context, String url) async {
+/// Avant le premier envoi : sous quel nom ses clients voient le coach (invitation, messages, « Mon coach »).
+Future<String?> askCoachName(BuildContext context, {String current = ''}) async {
+  final ctrl = TextEditingController(text: current);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Ton nom de coach'),
+      content: TextField(
+        key: const ValueKey('coach-name'),
+        controller: ctrl,
+        autofocus: true,
+        maxLength: 60,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(
+            hintText: 'Prénom, ou prénom et nom',
+            helperText: 'Tes clients le lisent dans l’invitation et dans tes messages.'),
+        onSubmitted: (_) => Navigator.pop(d, true),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annuler')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Enregistrer')),
+      ],
+    ),
+  );
+  final name = ctrl.text.trim();
+  if (ok != true || name.isEmpty) return null;
+  final r = await coachCall({'action': 'setCoachName', 'name': name});
+  return (r['coachName'] as String?) ?? name;
+}
+
+/// Demande un lien d'invitation pour la fiche [id] et l'affiche, après avoir demandé son nom au coach s'il n'en a pas.
+Future<void> sendCoachInvite(BuildContext context, String id) async {
+  final me = await coachCall({'action': 'listClients'});
+  if (me['coachNameSet'] != true) {
+    if (!context.mounted) return;
+    if (await askCoachName(context) == null) return;
+  }
+  final r = await coachCall({'action': 'consentLink', 'id': id});
+  final url = r['url'] as String?;
+  if (url != null && context.mounted) await showConsentLinkDialog(context, url, code: (r['code'] as String?) ?? '');
+}
+
+Future<void> showConsentLinkDialog(BuildContext context, String url, {String code = ''}) async {
   // Tentative de copie immédiate — best-effort, sans bloquer si le
   // navigateur refuse.
+  final message = 'Bonjour, voici ton invitation Productivitwo : $url'
+      '${code.isEmpty ? '' : '\nSi le lien ne s’ouvre pas sur ton téléphone, tape ce code dans l’app, '
+          'Paramètres puis « Mon coach » : $code'}';
   var copied = false;
   try {
-    await Clipboard.setData(ClipboardData(text: url));
+    await Clipboard.setData(ClipboardData(text: message));
     copied = true;
   } catch (_) {}
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Lien de consentement'),
+      title: const Text('Invitation à envoyer'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SelectableText(url,
-              style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace')),
+          SelectableText(message, style: const TextStyle(fontSize: 13, height: 1.45)),
           const SizedBox(height: 10),
           Text(
             copied
-                ? 'Déjà copié — envoie-le par WhatsApp/mail. Valable 14 jours, '
-                    'révocable par le même lien.'
-                : 'Envoie-le par WhatsApp/mail. Valable 14 jours, révocable '
-                    'par le même lien.',
+                ? 'Message déjà copié : colle-le dans WhatsApp ou un mail. '
+                    'Valable 14 jours.'
+                : 'Envoie ce message par WhatsApp ou mail. Valable 14 jours.',
             style: TextStyle(
                 fontSize: 12.5,
                 color: Theme.of(ctx).colorScheme.onSurface.withOpacity(.6)),
@@ -91,10 +134,10 @@ Future<void> showConsentLinkDialog(BuildContext context, String url) async {
         TextButton.icon(
           onPressed: () async {
             try {
-              await Clipboard.setData(ClipboardData(text: url));
+              await Clipboard.setData(ClipboardData(text: message));
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showClosingSnackBar(
-                    const SnackBar(content: Text('🔗 Lien copié')));
+                    const SnackBar(content: Text('Message copié')));
               }
             } catch (_) {
               // Refus navigateur : le lien reste sélectionnable à la main.
@@ -131,11 +174,29 @@ class _CoachingScreenState extends State<CoachingScreen> {
   List<Map<String, dynamic>> _clients = [];
   bool _loading = true;
   String? _error;
+  String _coachName = '';
+  bool _nameSet = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  Future<void> _rename() async {
+    try {
+      final name = await askCoachName(context, current: _nameSet ? _coachName : '');
+      if (name != null && mounted) {
+        setState(() {
+          _coachName = name;
+          _nameSet = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -145,6 +206,8 @@ class _CoachingScreenState extends State<CoachingScreen> {
       _clients = ((r['clients'] as List?) ?? [])
           .map((c) => Map<String, dynamic>.from(c as Map))
           .toList();
+      _coachName = (r['coachName'] as String?) ?? 'Ton coach';
+      _nameSet = r['coachNameSet'] == true;
     } on CoachAccessDenied {
       _error = 'Accès coach requis — active le droit dans /admin.html (🎓).';
     } catch (e) {
@@ -240,6 +303,16 @@ class _CoachingScreenState extends State<CoachingScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 96),
                   children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text('Tes clients te voient comme : $_coachName',
+                            style: TextStyle(fontSize: 13, color: cs.onSurface.withOpacity(.65))),
+                      ),
+                      TextButton(
+                          key: const ValueKey('coach-rename'),
+                          onPressed: _rename,
+                          child: Text(_nameSet ? 'Modifier' : 'Mettre ton nom')),
+                    ]),
                     if (_clients.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(32),
@@ -403,32 +476,10 @@ class _CoachClientScreenState extends State<CoachClientScreen> {
     if (mounted) setState(() => _dashLoading = false);
   }
 
-  Future<void> _invite() async {
-    setState(() => _busy = true);
-    try {
-      await coachCall({'action': 'invite', 'id': c['id']});
-      if (mounted) {
-        ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
-            content: Text(
-                '✅ ${c['email']} autorisé — il peut créer son compte via le magic link.')));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showClosingSnackBar(SnackBar(content: Text('$e')));
-      }
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
   Future<void> _consentLink() async {
     setState(() => _busy = true);
     try {
-      final r = await coachCall({'action': 'consentLink', 'id': c['id']});
-      final url = r['url'] as String?;
-      if (url != null && mounted) {
-        await showConsentLinkDialog(context, url);
-      }
+      await sendCoachInvite(context, c['id'] as String);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -555,14 +606,9 @@ class _CoachClientScreenState extends State<CoachClientScreen> {
           // Accès & consentement.
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(
-              onPressed: _busy ? null : _invite,
-              icon: const Icon(Icons.mail_outline, size: 16),
-              label: const Text('Inviter (accès app)'),
-            ),
-            OutlinedButton.icon(
               onPressed: _busy ? null : _consentLink,
               icon: const Icon(Icons.link, size: 16),
-              label: const Text('Lien de consentement'),
+              label: const Text('Inviter : lien et code'),
             ),
             FilledButton.icon(
               onPressed: consent == 'granted' ? _sendMessage : null,

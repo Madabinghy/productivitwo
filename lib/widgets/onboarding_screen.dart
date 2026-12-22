@@ -28,8 +28,12 @@ class OnboardingScreen extends StatefulWidget {
   final FirestoreSync sync;
   final VoidCallback onDone;
 
+  /// « J'ai un coach » : répondre à son invitation avant de configurer l'app.
+  final VoidCallback? onCoach;
+
   const OnboardingScreen({
     super.key,
+    this.onCoach,
     required this.logic,
     required this.sync,
     required this.onDone,
@@ -216,6 +220,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     cs: cs,
                     onNext: () => _goTo(1),
                     onSelectPack: _applyPack,
+                    onCoach: widget.onCoach,
                   ),
 
                   // Page 2 — Domaines
@@ -285,7 +290,9 @@ class _WelcomePage extends StatelessWidget {
   final ColorScheme cs;
   final VoidCallback onNext;
   final void Function(_PackDef) onSelectPack;
+  final VoidCallback? onCoach;
   const _WelcomePage({
+    this.onCoach,
     required this.cs,
     required this.onNext,
     required this.onSelectPack,
@@ -353,6 +360,12 @@ class _WelcomePage extends StatelessWidget {
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             child: const Text('Configurer moi-même', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           ),
+          if (onCoach != null)
+            TextButton(
+              key: const ValueKey('onboarding-coach'),
+              onPressed: onCoach,
+              child: const Text('J’ai un coach', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
         ],
       ),
     );

@@ -1336,6 +1336,19 @@ sommeil — et toujours : domaines non partagés, texte des idées et notes, auc
 que `watchFlag` signale un fond qui se dégrade (5 nuits courtes sur 5+ mesurées, ou parole tenue < 50 % sur 4+ jours donnés) ;
 bandeau « … un signal de fond se dégrade : nuits courtes », action « En parler en séance » (mot pré-rempli) ; aucune notification.
 
+## Relier un client à son coach (2026-12-22, pilote coaching, lot 1 sur 3)
+
+L'email de la fiche ne suffisait pas (email masqué par Apple, autre adresse) : le lien d'invitation (`consentLink`) porte un jeton et un CODE
+court (ABCD-EFGH, 14 jours) ; la personne connectée se relie elle-même. Logique pure `functions/src/coach_link.ts` (`planClaim`, `pickFiche`,
+`coachDisplayName`) ↔ `lib/utils/coach_invite.dart`. `coacheeApi` : `invitePreview` (lisible sans compte) · `claim` (accepter / refuser par jeton ou
+code, compte nommé exigé) · `answer` (invitation trouvée par l'email vérifié). Une fiche reliée à un AUTRE compte n'est reprise que si rien
+n'est partagé ou si ce compte n'existe plus ; changer de compte repart d'un partage vide ; couper le lien dans l'app périme les anciens liens.
+Page web d'acceptation : étapes + « Ouvrir l'app » (`com.madabinghy.productivitwo://coach?token=…`) + code. App (`lib/coach_link_api.dart`) :
+invitation gardée sur l'appareil (`CoachInviteStore`) le temps de se connecter ; « Mon coach » s'ouvre toujours par `_openCoachSpace` (main.dart) :
+se connecter → Accepter → ce qu'on partage ; carte `CoachStepCard` en tête d'Aujourd'hui tant qu'il reste une étape (`coachStepOf`) ;
+« J'ai un coach » à l'accueil d'un nouveau compte. Nom du coach vu par ses clients = `coaches/{uid}.name` (`setCoachName`, demandé avant la
+première invitation). Android : le manifeste déclare le schéma de liens de l'app (sans lui, le lien de connexion par email ne rouvrait pas l'app).
+
 ## Revue du dimanche (2026-11-01, maquette validée « Revue du dimanche »)
 
 Dix minutes le dimanche : ce qui a tenu, ce qui a avancé, ce qui a coûté (trancher), puis poser la semaine suivante. **Lot 1
