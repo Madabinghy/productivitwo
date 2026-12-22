@@ -41,6 +41,9 @@ class DayTimelineView extends StatefulWidget {
   // lancement : sans ce flag, l'auto-scroll « maintenant » (one-shot) se
   // consumait hors écran et l'ouverture de l'onglet n'y arrivait plus jamais.
   final bool visible;
+  /// Planifier une journée : un simple toucher dans le vide pose un bloc à cette heure (minute au quart d'heure ;
+  /// `writeTitle` ouvre la saisie habituelle, titre ou tâche). Null = l'appui long seulement.
+  final void Function(int minute, Future<void> Function() writeTitle)? onEmptyTap;
 
   const DayTimelineView({
     super.key,
@@ -49,6 +52,7 @@ class DayTimelineView extends StatefulWidget {
     this.onLaunch,
     this.onOpenSource,
     this.visible = true,
+    this.onEmptyTap,
   });
 
   @override
@@ -861,7 +865,7 @@ class _DayTimelineViewState extends State<DayTimelineView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (blocks.length < 3)
+        if (blocks.length < 3 && widget.onEmptyTap == null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: ActionChip(
@@ -878,7 +882,9 @@ class _DayTimelineViewState extends State<DayTimelineView> {
             ),
           ),
         Text(
-          'Appui long dans le vide : ajouter · tap sur un bloc : ajuster',
+          widget.onEmptyTap != null
+              ? 'Touche l\'heure voulue pour poser un bloc · touche un bloc pour l\'ajuster'
+              : 'Appui long dans le vide : ajouter · tap sur un bloc : ajuster',
           style: TextStyle(
               fontSize: 11, color: cs.onSurface.withOpacity(.4)),
         ),
@@ -887,7 +893,15 @@ class _DayTimelineViewState extends State<DayTimelineView> {
           final laneW = constraints.maxWidth - _leftGutter - 6;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _selectedId = null),
+            onTapUp: (d) {
+              // Un bloc en cours de réglage : le toucher referme d'abord ses poignées.
+              if (_selectedId != null || widget.onEmptyTap == null) {
+                setState(() => _selectedId = null);
+                return;
+              }
+              final min = _snap(((d.localPosition.dy - 6) / _hourH * 60).round());
+              widget.onEmptyTap!(min, () => _addAt(min));
+            },
             onLongPressStart: (d) {
               final min = ((d.localPosition.dy - 6) / _hourH * 60).round();
               _addAt(min.clamp(0, 24 * 60 - _snapMin));

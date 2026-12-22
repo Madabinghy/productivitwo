@@ -4,7 +4,10 @@ import 'dart:math' as math;
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
-import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock;
+import 'package:productivitwo_v1/utils/planning.dart';
+import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock, isBasicNeedName;
+import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
+import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 /// Garder ou gagner un rang (maquette validée 2026-12-21 « Monter de rang »). Une journée vécue remplace le même jour
@@ -178,6 +181,62 @@ int postedActiveMin(DailySchedule s, Map<String, Activity> byId, {int fromMin = 
     end = math.max(end, b);
   }
   return sum;
+}
+
+/// Jusqu'où « Propose-moi la journée » remplit l'effort visé : une part du temps actif ne se programme pas (vaisselle,
+/// soins, courses), et un programme trop plein est faux dès la première interruption.
+const kProposeRatio = .8;
+
+/// Les créneaux où proposer un bloc : temps libre de la journée active après [fromMin], 15 min d'air autour des blocs
+/// posés, 12 h 30 → 13 h 30 gardé pour déjeuner si aucun repas n'est posé, 45 min au moins.
+List<PlanGap> proposeGaps(List<ScheduleBlock> blocks, DayWindow w, Map<String, Activity> byId, {int fromMin = 0}) {
+  final start = math.max(w.startMin, fromMin);
+  if (start >= w.endMin) return const [];
+  bool posed(ScheduleBlock b) => b.status == 'pending' || b.status == 'done';
+  final lunch = blocks.any((b) => posed(b) && isBasicNeedBlock(b, byId) && blockStartMin(b) < 14 * 60 + 30 && blockEndMin(b) > 11 * 60 + 30);
+  final edges = <int>{for (final b in blocks) if (posed(b)) ...[blockStartMin(b), blockEndMin(b)]};
+  final out = <PlanGap>[];
+  for (final g in freeGaps(blocks, DayWindow(start, w.endMin))) {
+    final a = edges.contains(g.startMin) ? g.startMin + 15 : g.startMin;
+    final b = edges.contains(g.endMin) ? g.endMin - 15 : g.endMin;
+    for (final (x, y) in lunch ? [(a, b)] : [(a, math.min(b, 12 * 60 + 30)), (math.max(a, 13 * 60 + 30), b)]) {
+      if (y - x >= 45) out.add(PlanGap(x, y));
+    }
+  }
+  return out;
+}
+
+/// Les blocs proposés (Deep work, Petites choses) pour monter à [kProposeRatio] de [target] quand [covered] minutes
+/// sont déjà faites ou posées.
+List<ScheduleBlock> proposeEffort({
+  required List<ScheduleBlock> blocks,
+  required DayWindow window,
+  required Map<String, Activity> byId,
+  required int target,
+  required int covered,
+  int fromMin = 0,
+}) {
+  final budget = (target * kProposeRatio).round() - covered;
+  if (budget < 30) return const [];
+  final wants = budget < 90
+      ? [PlanWant(activityId: timeWantId('small', 1), title: kTimeBlockLabels['small']!, minutes: budget, reason: '')]
+      : timeBlockWants(budget);
+  return [for (final p in proposeDay(proposeGaps(blocks, window, byId, fromMin: fromMin), wants, budget)) planOrTimeBlockOf(p)];
+}
+
+/// Les activités-temps les plus chronométrées sur 30 jours, hors besoins de base.
+List<Activity> frequentActivities(List<Session> sessions, List<Activity> activities, DateTime now, {int max = 6}) {
+  final since = now.subtract(const Duration(days: 30));
+  final min = <String, int>{};
+  for (final s in sessions) {
+    if (s.deleted || s.startAt.isBefore(since)) continue;
+    min[s.activityId] = (min[s.activityId] ?? 0) + (s.endAt ?? now).difference(s.startAt).inMinutes;
+  }
+  final list = [
+    for (final a in activities)
+      if (!a.isHabit && !a.deleted && !isBasicNeedName(a.name) && (min[a.id] ?? 0) > 0) a,
+  ]..sort((a, b) => min[b.id]!.compareTo(min[a.id]!));
+  return list.take(max).toList();
 }
 
 /// La stratégie gardée sur l'appareil : le rang visé, pour quel dimanche, et les jours réglés à la main.

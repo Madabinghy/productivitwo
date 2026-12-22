@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart';
 import 'package:productivitwo_v1/models.dart';
@@ -8,6 +9,7 @@ import 'package:productivitwo_v1/utils/game_rules.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/widgets/day_planner_screen.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showHoursRankSheet;
 import 'package:productivitwo_v1/widgets/info_dot.dart';
@@ -376,7 +378,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
           const SizedBox(width: 6),
           Expanded(
             child: Text('au programme : ${spanExact(postedSum)} sur ${spanExact(toDo)} à faire',
-                key: const ValueKey('rank-plan-ratio'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _postedBlue)),
+                key: const ValueKey('rank-plan-ratio'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: kPostedBlue)),
           ),
         ]),
       ],
@@ -404,6 +406,18 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
           IconButton.filledTonal(key: const ValueKey('rank-plan-plus'), tooltip: 'Intensifier de 30 min', onPressed: sel.min < kPlanDayMax ? () => _step(sel, 30) : null, icon: const Icon(Icons.add_rounded)),
         ]),
       ),
+      if (widget.schedules != null) ...[
+        const SizedBox(height: 10),
+        FilledButton(
+          key: const ValueKey('rank-plan-open-day'),
+          style: FilledButton.styleFrom(backgroundColor: kPostedBlue, foregroundColor: const Color(0xFF06202F), minimumSize: const Size.fromHeight(48)),
+          onPressed: () async {
+            await showDayPlanner(context, widget.logic, days: [for (final d in plan) DayTarget(d.day, d.min)], index: p, done: _rule.done);
+            _loadPosted();
+          },
+          child: Text('Planifier ${p == 0 ? 'aujourd\'hui' : planDayName(sel.day)} ›', style: TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w800)),
+        ),
+      ],
       const SizedBox(height: 6),
       if (_edits.isNotEmpty)
         Align(
@@ -415,8 +429,6 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
   }
 }
 
-const _postedBlue = Color(0xFF8FD0FF);
-
 /// Le T du temps déjà posé au programme : son trait monte avec les blocs, sa barre dit où on en est de l'effort visé.
 /// Bordé de sombre pour rester lisible sur le vert et l'ambre.
 class _PostedT extends CustomPainter {
@@ -425,7 +437,7 @@ class _PostedT extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final x = size.width / 2, half = math.min(9.0, size.width / 2 - 1);
-    for (final (w, c) in [(5.5, const Color(0xFF07100D)), (3.0, _postedBlue)]) {
+    for (final (w, c) in [(5.5, const Color(0xFF07100D)), (3.0, kPostedBlue)]) {
       final paint = Paint()
         ..color = c
         ..strokeWidth = w

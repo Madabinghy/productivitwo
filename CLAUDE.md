@@ -2985,6 +2985,19 @@ garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
   le tap direct de la carte. Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
   `SHOT_DIR=<dossier>` y dépose deux captures).
 
+**Planifier une journée depuis la stratégie** (2026-12-22, maquette validée « Planifier depuis la stratégie », lot 1 sur 3) : bouton
+« Planifier mardi › » (`rank-plan-open-day`) sous le jour touché de « Monter de rang » → `showDayPlanner` (`widgets/day_planner_screen.dart`,
+plein écran) : ‹ › jours, « 6 h sur 9 h 43 visées · il manque 3 h 43 » en direct (`postedActiveMin`, aujourd'hui = fait + ce qui reste posé), la
+frise habituelle `DayTimelineView(onEmptyTap:)` — un simple TOUCHER dans le vide pose un bloc à cette heure, le reste peut rester vide
+(ailleurs, l'appui long reste le geste) — et « Propose-moi la journée ». Choix du bloc : heure ± 15 min, durée (habituelle : 1 h 30 Deep work,
+45 min Petites choses, 1 h activité, coupée au bloc suivant), Deep work · Petites choses · les 6 activités les plus chronométrées sur 30 jours
+(`frequentActivities`) · « Toutes les activités › » (`showActivityPicker`) · « Écrire un titre, une tâche › » (saisie de la frise). Proposition
+(`proposeEffort`) : Deep work et Petites choses jusqu'à **80 %** de l'effort visé (`kProposeRatio`, choix user : le reste du temps actif ne se
+programme pas), 15 min d'air autour des blocs, 12 h 30 → 13 h 30 gardé sans repas posé (`proposeGaps`), écrit tout de suite avec « Annuler ». Ne
+compte pas pour Cap tenu (posé par le mode Planification seulement). Lots suivants : rang visé et domaines de détente partagés
+avec le web, puis le bandeau d'effort au-dessus de la grille de Cette semaine. Tests : `test/day_planner_test.dart` (frise remplacée,
+`DayPlannerIo`).
+
 **Historique des rangs** (2026-12-21, maquette validée, demande user : voir sa progression sur les mois) : dans « Tous les rangs », sous TA
 SEMAINE (`RankHistory`, `widgets/rank_history.dart`, `rank-history`). En tête le PLANCHER, le vrai standard : « Ton plancher monte : 8,
 puis 11, puis 14 » (`floorTrend` : le plus bas des trois derniers mois comparables ; mois entamé en route écarté, mois en cours dès 10 jours) ;
