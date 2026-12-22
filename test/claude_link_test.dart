@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/claude_link.dart';
+import 'package:productivitwo_v1/utils/week_capacity.dart';
 
 void main() {
   automationTests();
@@ -54,20 +55,30 @@ void automationTests() {
     expect(claudeNewUri(native.first.prompt).queryParameters['q'], native.first.prompt);
   });
 
-  test('planWeekPrompt : plan_week daté, capacité lisible, retards cités', () {
-    final p = planWeekPrompt(
-      start: DateTime(2026, 10, 5),
-      days: 7,
-      overdue: [(task: 'Fiche S3', project: 'BTS SIO', due: DateTime(2026, 10, 1))],
-      capacityMin: {'mon': 420, 'tue': 420, 'wed': 390, 'thu': 420, 'fri': 420, 'sat': 0, 'sun': 0},
-    );
-    expect(p, contains('plan_week(startDate: "2026-10-05")'));
+  test('planWeekPrompt : plan_week daté, effort visé, limites, repos et retards cités', () {
+    String prompt({DayLimits limits = const DayLimits(), bool aimed = false}) => planWeekPrompt(
+          start: DateTime(2026, 12, 21),
+          days: 7,
+          overdue: [(task: 'Fiche S3', project: 'BTS SIO', due: DateTime(2026, 12, 1))],
+          limits: limits,
+          rank: !aimed
+              ? null
+              : (goal: 17, sunday: DateTime(2026, 12, 27), days: [
+                  (day: DateTime(2026, 12, 26), min: 360, rest: false),
+                  (day: DateTime(2026, 12, 27), min: 0, rest: true),
+                ]),
+        );
+    final p = prompt(limits: const DayLimits(perDay: {'sat': 360, 'sun': 0}), aimed: true);
+    expect(p, contains('plan_week(startDate: "2026-12-21")'));
     expect(p, contains('7 jours'));
-    expect(p, contains('lundi 7 h'));
-    expect(p, contains('mercredi 6.5 h'));
-    expect(p, isNot(contains('samedi')));
-    expect(p, contains('« Fiche S3 » (BTS SIO, échéance 01/10)'));
+    expect(p, contains('rang 17 le dimanche 27/12) : samedi 26/12 6 h ;'));
+    expect(p, contains('samedi 6 h au plus'));
+    expect(p, contains('Jours de repos : dimanche'));
+    expect(p, contains('« Fiche S3 » (BTS SIO, échéance 01/12)'));
     expect(p, contains('schedule_day'));
+    expect(p, isNot(contains('capacité')));
+    expect(prompt(aimed: true), contains('Repos cette fois : dimanche 27/12'));
+    expect(prompt(), isNot(contains('limites')));
   });
 
   test('planDayPrompt : plan_day sur la date, agenda protégé, blocs posés gardés', () {

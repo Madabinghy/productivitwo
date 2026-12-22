@@ -12,8 +12,9 @@ import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/life_natures.dart' show DomainNature, leisureIdsOf, parseNatures;
-import 'package:productivitwo_v1/utils/minimum.dart' show MinimumPeriod, parseMinimumPeriods;
-import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
+import 'package:productivitwo_v1/utils/minimum.dart' show MinimumPeriod, parseMinimumPeriods, minimumOn;
+import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal, chosenEfforts, dayRule, planYmd;
+import 'package:productivitwo_v1/utils/week_capacity.dart' show DayLimits;
 import 'package:productivitwo_v1/utils/actions_logic.dart' show focusDayStartMin, overdueActionCount;
 import 'package:productivitwo_v1/web/help_sheet.dart';
 import 'package:productivitwo_v1/web/assistant_engine.dart';
@@ -105,6 +106,7 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
   Map<String, String> _mirrorActivities = const {};
   // « Monter de rang » (bandeau de Cette semaine) : stratégie, natures de domaine et périodes au minimum du compte.
   RankGoal? _rankGoal;
+  DayLimits _limits = const DayLimits();
   Map<String, DomainNature> _natures = const {};
   List<MinimumPeriod> _minimum = const [];
   bool _metaReady = false;
@@ -151,6 +153,7 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
       if (!mounted) return;
       setState(() {
         _rankGoal = RankGoal.from(m['rankGoal']);
+        _limits = DayLimits.from(m['dayLimits'], m['dayWindow']);
         final natures = m['lifeNatures'];
         _natures = natures is Map ? parseNatures(Map<String, dynamic>.from(natures)) : const {};
         _minimum = parseMinimumPeriods(m['minimumPeriods']);
@@ -174,6 +177,15 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
     _metaSub?.cancel();
     _authSub?.cancel();
     super.dispose();
+  }
+
+  /// L'effort visé de chaque jour (rang choisi pour ce dimanche) et ce qui est déjà fait aujourd'hui.
+  ({Map<String, int> efforts, int done}) _dayEfforts() {
+    if (_rankGoal == null) return (efforts: const {}, done: 0);
+    // Le niveau ne sert qu'au rang proposé par défaut : ici, le rang est choisi.
+    final rule = dayRule(sessions: _recentSessions, activities: _activities, now: DateTime.now(), level: 0, leisureIds: leisureActivityIds, dayStartMin: _dayStartMin);
+    if (minimumOn(_minimum, planYmd(rule.today)) != null) return (efforts: const {}, done: 0);
+    return (efforts: chosenEfforts(rule, _rankGoal, limits: _limits), done: rule.done);
   }
 
   void _refreshLeisure() => leisureActivityIds = leisureIdsOf(_domains, _activities, _natures);
@@ -440,6 +452,14 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
                 setState(() => _rankGoal = g);
                 _sync.replaceMetaField('rankGoal', g.toJson());
               },
+              limits: _limits,
+              onLimits: (l) {
+                final old = _limits;
+                setState(() => _limits = l);
+                if (l.window != old.window) _sync.saveDayWindow(l.window);
+                // Remplacé en entier : une fusion garderait un jour redevenu libre.
+                if (!mapEquals(l.perDay, old.perDay)) _sync.replaceMetaField('dayLimits', l.perDay);
+              },
             ),
             ProjectsView(
               projects: _projects,
@@ -499,6 +519,9 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
               },
               onChanged: _load,
               onOpenLibrary: _openLibraryFor,
+              limits: _limits,
+              efforts: _dayEfforts().efforts,
+              doneToday: _dayEfforts().done,
             ),
           ),
         // Tiroir Focus (pastille de la barre, hors Aujourd'hui) : par-dessus

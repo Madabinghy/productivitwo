@@ -1,46 +1,56 @@
-/// Capacité de planification par jour de semaine (minutes), stockée dans
-/// `users/{uid}/data/meta.weekCapacityMin` sous la forme `{mon: 420, …, sun: 0}`.
-/// Absent ou partiel = défauts (7 h du lundi au vendredi, 0 le week-end).
+/// Limites d'effort par jour de semaine et journée active (maquette validée 2026-12-22 « Capacité et cible réunies »).
+/// Un seul chiffre par jour, l'effort visé ; une limite est facultative et revient chaque semaine. L'ancienne capacité
+/// (`data/meta.weekCapacityMin`) n'est plus lue : elle comptait le temps posé, pas le temps actif.
 library;
 
-const List<String> kWeekDayKeys = [
-  'mon',
-  'tue',
-  'wed',
-  'thu',
-  'fri',
-  'sat',
-  'sun',
-];
+import 'package:flutter/foundation.dart' show mapEquals;
 
-const int kDefaultWeekdayCapacityMin = 420;
-
-Map<String, int> defaultWeekCapacity() => {
-      for (final k in kWeekDayKeys)
-        k: kWeekDayKeys.indexOf(k) < 5 ? kDefaultWeekdayCapacityMin : 0,
-    };
+const List<String> kWeekDayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 /// Clé `mon..sun` d'une date (DateTime.weekday : 1 = lundi).
 String weekDayKey(DateTime d) => kWeekDayKeys[d.weekday - 1];
 
-/// Fusionne une valeur brute Firestore avec les défauts. Les clés inconnues
-/// sont ignorées, les valeurs négatives ou non numériques retombent au défaut.
-Map<String, int> parseWeekCapacity(dynamic raw) {
-  final out = defaultWeekCapacity();
-  if (raw is! Map) return out;
-  for (final k in kWeekDayKeys) {
-    final v = raw[k];
-    final n = v is num ? v.toInt() : int.tryParse('$v');
-    if (n != null && n >= 0) out[k] = n;
+/// `data/meta.dayLimits {sat: 360, sun: 0}` : minutes actives au plus, 0 = repos, absent = libre.
+class DayLimits {
+  final Map<String, int> perDay;
+  final DayWindow window;
+  const DayLimits({this.perDay = const {}, this.window = kDefaultDayWindow});
+
+  /// La limite posée ce jour-là ; null = libre.
+  int? of(DateTime d) => perDay[weekDayKey(d)];
+  bool isRest(DateTime d) => of(d) == 0;
+
+  /// L'effort le plus haut qu'on vise ce jour-là : sa limite, sinon la longueur de la journée active.
+  int maxFor(DateTime d) {
+    final l = of(d);
+    return l != null && l < window.spanMin ? l : window.spanMin;
   }
-  return out;
+
+  /// Une limite aussi longue que la journée active n'en est plus une.
+  DayLimits withLimit(String day, int? min) {
+    final next = {...perDay}..remove(day);
+    if (min != null && min < window.spanMin) next[day] = min < 0 ? 0 : min;
+    return DayLimits(perDay: next, window: window);
+  }
+
+  /// L'heure pleine suivante dans le sens de [by] ; un jour libre part de [current], l'effort visé du moment.
+  DayLimits step(String day, int by, {required int current}) {
+    final from = perDay[day];
+    if (from == null) return by > 0 ? this : withLimit(day, ((current - 1) ~/ 60) * 60);
+    return withLimit(day, by > 0 ? (from ~/ 60 + 1) * 60 : ((from + 59) ~/ 60 - 1) * 60);
+  }
+
+  static DayLimits from(dynamic limits, dynamic window) => DayLimits(perDay: {
+        if (limits is Map)
+          for (final k in kWeekDayKeys)
+            if (limits[k] case final num v when v >= 0 && v <= 24 * 60) k: v.toInt(),
+      }, window: parseDayWindow(window));
+
+  bool sameAs(DayLimits o) => o.window == window && mapEquals(o.perDay, perDay);
 }
 
-int capacityMinFor(Map<String, int> capacity, DateTime day) =>
-    capacity[weekDayKey(day)] ?? 0;
-
 /// Journée active : plage horaire (minutes depuis minuit) dans laquelle les
-/// blocs comptent pour la charge, la règle « journée bloquée » et les créneaux
+/// blocs comptent pour la charge et les créneaux
 /// proposés. Stockée dans `data/meta.dayWindow` = `{startMin, endMin}`.
 /// Défaut 8 h → 22 h ; quelqu'un qui se lève à 4 h règle 4 h → 20 h.
 class DayWindow {

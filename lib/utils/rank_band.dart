@@ -1,6 +1,7 @@
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
+import 'package:productivitwo_v1/utils/week_capacity.dart' show DayLimits;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 /// Le bandeau « Rang visé » de Cette semaine sur le web (maquette validée 2026-12-22) : la stratégie de « Monter de
@@ -56,6 +57,9 @@ class BandDay {
 
   /// Posé au programme (aujourd'hui : ce qui reste à venir) et déjà fait aujourd'hui.
   final int posted, done;
+
+  /// Jour de repos ; effort arrêté par la limite du jour.
+  final bool rest, limited;
   const BandDay({
     required this.day,
     required this.min,
@@ -65,6 +69,8 @@ class BandDay {
     this.lastWeekPlanned = false,
     this.posted = 0,
     this.done = 0,
+    this.rest = false,
+    this.limited = false,
   });
   int get covered => posted + done;
   bool get climbs => min >= lastWeek;
@@ -81,6 +87,9 @@ class RankBandData {
   /// Le rang du dimanche visé avec ces efforts.
   final int endLevel;
 
+  /// Le rang atteignable sous les limites, sans jour réglé à la main.
+  final int bestLevel;
+
   /// L'effort à parts égales.
   final int evenMin;
 
@@ -95,11 +104,13 @@ class RankBandData {
     required this.choices,
     required this.edits,
     required this.endLevel,
+    required this.bestLevel,
     required this.evenMin,
     required this.frozen,
   });
 
   BandDay? dayOf(DateTime d) => days[planYmd(d)];
+  bool get outOfReach => !frozen && bestLevel < goal;
   Iterable<BandDay> get planned => days.values.where((d) => d.planned);
 
   /// Sur les jours affichés de la stratégie : `(posé au programme, reste à faire)`.
@@ -112,6 +123,7 @@ RankBandData rankBand({
   required List<DateTime> dates,
   required RankGoal? saved,
   required Map<String, int> posted,
+  DayLimits? limits,
   bool frozen = false,
 }) {
   final rule = facts.rule;
@@ -119,7 +131,7 @@ RankBandData rankBand({
   final mine = saved?.sunday == planYmd(sunday) ? saved : null;
   final goal = mine?.goal ?? defaultGoal(rule.level);
   final edits = mine?.edits ?? const <String, int>{};
-  final plan = rankPlan(rule, goal, edits: edits);
+  final plan = rankPlan(rule, goal, edits: edits, limits: limits);
   final byYmd = {for (final p in plan) planYmd(p.day): p};
   final days = <String, BandDay>{};
   for (final d in dates) {
@@ -136,6 +148,8 @@ RankBandData rankBand({
         planned: true,
         posted: posted[ymd] ?? 0,
         done: d == rule.today ? rule.done : 0,
+        rest: p.rest,
+        limited: p.limited,
       );
     } else if (d.isBefore(rule.today)) {
       int at(int back) => facts.active[planYmd(DateTime(d.year, d.month, d.day - back))] ?? 0;
@@ -151,7 +165,8 @@ RankBandData rankBand({
     choices: goalChoices(rule.level, goal),
     edits: edits,
     endLevel: plan.last.level,
-    evenMin: evenEffort(rule, goal),
+    bestLevel: reachableLevel(rule, goal, limits: limits),
+    evenMin: evenEffort(rule, goal, limits: limits),
     frozen: frozen,
   );
 }

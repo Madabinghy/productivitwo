@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RANK_NAME_RULE = exports.needFor = exports.wallNow = exports.rankFloorMin = exports.rankLevelOf = exports.PROPOSE_RATIO = exports.PLAN_DAY_MAX = exports.RANK_MAX = exports.RANK_STEP_MIN = void 0;
+exports.RANK_NAME_RULE = exports.limitOf = exports.needFor = exports.wallNow = exports.rankFloorMin = exports.rankLevelOf = exports.PROPOSE_RATIO = exports.PLAN_DAY_MAX = exports.RANK_MAX = exports.RANK_STEP_MIN = void 0;
 exports.isLeisureDomain = isLeisureDomain;
 exports.leisureIds = leisureIds;
 exports.wallOf = wallOf;
 exports.activeMinBetween = activeMinBetween;
 exports.dayRule = dayRule;
 exports.planSunday = planSunday;
+exports.parseDayLimits = parseDayLimits;
 exports.evenEffort = evenEffort;
 exports.rankPlan = rankPlan;
 exports.parseRankGoal = parseRankGoal;
@@ -113,29 +114,60 @@ function planSunday(today) {
     const left = (7 - new Date(dayMs(today)).getUTCDay()) % 7;
     return addDays(today, left >= 3 ? left : left + 7);
 }
-function evenEffort(r, goal) {
+const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+function parseDayLimits(limits, window) {
+    const perDay = {};
+    if (limits && typeof limits === "object") {
+        for (const k of DAY_KEYS) {
+            const v = limits[k];
+            if (typeof v === "number" && v >= 0 && v <= 1440)
+                perDay[k] = Math.trunc(v);
+        }
+    }
+    const { startMin: s, endMin: e } = (window && typeof window === "object" ? window : {});
+    const ok = typeof s === "number" && typeof e === "number" && s >= 0 && e <= 1440 && e - s >= 240;
+    return { perDay, spanMin: ok ? e - s : 14 * 60 };
+}
+/** La limite posée ce jour-là ; undefined = libre. */
+const limitOf = (l, ymd) => l === null || l === void 0 ? void 0 : l.perDay[DAY_KEYS[new Date(dayMs(ymd)).getUTCDay()]];
+exports.limitOf = limitOf;
+const capOf = (l, ymd) => { var _a, _b; return Math.min((_a = (0, exports.limitOf)(l, ymd)) !== null && _a !== void 0 ? _a : exports.PLAN_DAY_MAX, (_b = l === null || l === void 0 ? void 0 : l.spanMin) !== null && _b !== void 0 ? _b : exports.PLAN_DAY_MAX, exports.PLAN_DAY_MAX); };
+/** L'effort commun le plus petit qui suffit quand chaque jour s'arrête à sa limite ; hors d'atteinte = le maximum. */
+function evenEffort(r, goal, limits) {
     const n = Math.round((dayMs(planSunday(r.today)) - dayMs(r.today)) / DAY) + 1;
     const need = (0, exports.rankFloorMin)(goal) - (n >= 7 ? 0 : sum(r.past.slice(n)));
-    const up = (m, k) => Math.max(0, Math.ceil(m / k));
-    const window = Math.min(n, 7);
-    let e = up(need, window);
-    if (n <= 7 && e < r.done)
-        e = window === 1 ? r.done : up(need - r.done, window - 1);
-    return Math.min(e, exports.PLAN_DAY_MAX);
+    const caps = [];
+    for (let i = Math.max(0, n - 7); i < n; i++)
+        caps.push({ i, cap: capOf(limits, addDays(r.today, i)) });
+    const total = (e) => sum(caps.map((c) => Math.max(Math.min(e, c.cap), c.i === 0 ? r.done : 0)));
+    let lo = 0;
+    let hi = Math.max(...caps.map((c) => c.cap));
+    while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (total(mid) >= need)
+            hi = mid;
+        else
+            lo = mid + 1;
+    }
+    return lo;
 }
-function rankPlan(r, goal, edits = {}) {
-    var _a;
+/** Un jour réglé à la main passe avant sa limite et ne change pas les autres. */
+function rankPlan(r, goal, edits = {}, limits) {
+    var _a, _b;
     const sunday = planSunday(r.today);
-    const e = evenEffort(r, goal);
+    const e = evenEffort(r, goal, limits);
     const all = [...r.past];
     const out = [];
     for (let i = 0;; i++) {
         const ymd = addDays(r.today, i);
         if (ymd > sunday)
             return out;
-        const m = Math.max((_a = edits[ymd]) !== null && _a !== void 0 ? _a : e, i === 0 ? r.done : 0);
+        const m = Math.max((_a = edits[ymd]) !== null && _a !== void 0 ? _a : Math.min(e, capOf(limits, ymd)), i === 0 ? r.done : 0);
         all.push(m);
-        out.push({ ymd, min: m, lastWeek: all[all.length - 8], lastWeekPlanned: i >= 7, level: (0, exports.rankLevelOf)(sum(all.slice(-7))) });
+        out.push({
+            ymd, min: m, lastWeek: all[all.length - 8], lastWeekPlanned: i >= 7, level: (0, exports.rankLevelOf)(sum(all.slice(-7))),
+            rest: m === 0 && ((_b = edits[ymd]) !== null && _b !== void 0 ? _b : (0, exports.limitOf)(limits, ymd)) === 0,
+        });
     }
 }
 function parseRankGoal(raw) {
@@ -222,7 +254,8 @@ function rankPlanText(o) {
     const { rule: r, goal, posted } = o;
     if (o.frozen)
         return `Rang figé : l'utilisateur est au minimum (période difficile). Rien à tenir ni à viser, ne propose pas d'effort.\n${exports.RANK_NAME_RULE}`;
-    const plan = rankPlan(r, goal.goal, goal.edits);
+    const plan = rankPlan(r, goal.goal, goal.edits, o.limits);
+    const best = rankPlan(r, goal.goal, {}, o.limits)[plan.length - 1].level;
     const leftFor = (l) => Math.max(0, (0, exports.needFor)(r, l) - r.done);
     const left = (l, verb) => leftFor(l) === 0 ? `rang ${l} acquis ce soir`
         : leftFor(l) <= r.leftMin ? `encore ${span(leftFor(l))} pour ${verb} le rang ${l}`
@@ -235,13 +268,15 @@ function rankPlanText(o) {
         `AUJOURD'HUI (${label(r.today)}) : ${span(r.done)} actives faites · ${left(r.level, "garder")}${r.level < exports.RANK_MAX ? ` · ${left(r.level + 1, "gagner")}` : ""}.`,
         `RANG VISÉ : ${goal.goal} le ${label(goal.sunday)} (${o.preview ? "simulation, rien d'enregistré" : o.chosen ? "choisi par l'utilisateur" : "par défaut, l'utilisateur n'a rien choisi"}).`,
         end.level < goal.goal ? `⚠️ Avec cette répartition, la semaine finit au rang ${end.level}, pas au ${goal.goal}.` : "",
+        best < goal.goal ? `Ses limites rendent le rang ${goal.goal} hors d'atteinte : ${best} au mieux. Propose ce rang, ne contourne pas une limite.` : "",
         "",
         "Jour · effort actif visé · le même jour la semaine passée · déjà posé au programme · rang du soir :",
         ...plan.map((d, i) => {
             var _a;
             const p = (_a = posted[d.ymd]) !== null && _a !== void 0 ? _a : 0;
+            const limit = (0, exports.limitOf)(o.limits, d.ymd);
             const missing = d.min - p - (i === 0 ? r.done : 0);
-            return `- ${label(d.ymd)} : ${span(d.min)}${goal.edits[d.ymd] !== undefined ? " (réglé à la main)" : ""} · ${d.lastWeekPlanned ? "prévu " : ""}${span(d.lastWeek)} · posé ${span(p)}${missing > 0 ? `, manque ${span(missing)}` : ", couvert"} · rang ${d.level}`;
+            return `- ${label(d.ymd)} : ${span(d.min)}${goal.edits[d.ymd] !== undefined ? " (réglé à la main)" : limit === 0 ? " (jour de repos)" : limit !== undefined ? ` (limite ${span(limit)})` : ""} · ${d.lastWeekPlanned ? "prévu " : ""}${span(d.lastWeek)} · posé ${span(p)}${missing > 0 ? `, manque ${span(missing)}` : ", couvert"} · rang ${d.level}`;
         }),
         `Au programme : ${span(inPlan)} sur ${span(todo)} à faire.`,
         "",
@@ -250,14 +285,15 @@ function rankPlanText(o) {
         exports.RANK_NAME_RULE,
     ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
 }
-/** La ligne de plan_day pour un jour de la stratégie choisie ; vide sinon. */
+/** Les lignes de plan_day : l'effort visé d'une stratégie choisie, sinon le repos ou la limite du jour. */
 function rankDayLines(o, date) {
     var _a;
-    if (o.frozen || !o.chosen)
-        return [];
-    const d = rankPlan(o.rule, o.goal.goal, o.goal.edits).find((x) => x.ymd === date);
+    const d = o.frozen || !o.chosen ? undefined : rankPlan(o.rule, o.goal.goal, o.goal.edits, o.limits).find((x) => x.ymd === date);
+    const limit = (0, exports.limitOf)(o.limits, date);
+    if (d ? d.rest : limit === 0)
+        return [``, `── JOUR DE REPOS ──`, `L'utilisateur se repose ce jour-là : ne pose aucun travail, garde ce qui est déjà posé.`];
     if (!d)
-        return [];
+        return limit === undefined ? [] : [``, `── LIMITE DU JOUR ──`, `${span(limit)} actives au plus ce jour-là, blocs déjà posés compris.`];
     const covered = ((_a = o.posted[date]) !== null && _a !== void 0 ? _a : 0) + (date === o.rule.today ? o.rule.done : 0);
     const room = Math.round(d.min * exports.PROPOSE_RATIO) - covered;
     return [

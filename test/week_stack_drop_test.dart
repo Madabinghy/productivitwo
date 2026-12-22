@@ -24,8 +24,6 @@ class _FakeSync extends FirestoreSync {
   @override
   Stream<List<HabitHit>> streamHabitHits() => Stream.value(const []);
   @override
-  Future<Map<String, int>> fetchWeekCapacity() async => {};
-  @override
   Future<DayWindow> fetchDayWindow() async => const DayWindow(8 * 60, 22 * 60);
   @override
   Future<ApiToken> ensureWidgetToken() async => throw StateError('hors ligne');

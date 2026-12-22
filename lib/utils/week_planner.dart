@@ -1,6 +1,5 @@
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/actions_logic.dart' show effectiveDueDate, isOverdueAction;
-import 'package:productivitwo_v1/utils/engagement_stats.dart';
 import 'package:productivitwo_v1/utils/today_logic.dart';
 import 'package:productivitwo_v1/utils/week_capacity.dart';
 
@@ -129,10 +128,8 @@ List<WeekTask> tasksToPlace(List<WeekTask> tasks) {
 }
 
 /// Journée active ([DayWindow], réglable : `data/meta.dayWindow`, défaut
-/// 8 h → 22 h) : seule la part des blocs comprise dedans compte dans la charge
-/// et dans la règle « journée bloquée ». Un bloc de sommeil (23 h → 7 h, ou
-/// 20 h → 4 h pour un lève-tôt dont la fenêtre commence à 4 h) ne bloque donc
-/// pas la journée.
+/// 8 h → 22 h) : seule la part des blocs comprise dedans compte dans la charge.
+/// Un bloc de sommeil (23 h → 7 h) n'y compte donc pas.
 
 /// Minutes d'un bloc à l'intérieur de la journée active. La part qui déborde
 /// après minuit appartient à la nuit : ignorée.
@@ -148,11 +145,6 @@ int activeMin(ScheduleBlock b, {DayWindow window = kDefaultDayWindow}) {
 /// journée active.
 int plannedMin(List<ScheduleBlock> blocks, {DayWindow window = kDefaultDayWindow}) =>
     blocks.fold(0, (s, b) => s + activeMin(b, window: window));
-
-/// Journée bloquée : un bloc couvre au moins 6 h de la journée active
-/// (déplacement, formation…).
-bool isBlockedDay(List<ScheduleBlock> blocks, {DayWindow window = kDefaultDayWindow}) =>
-    blocks.any((b) => activeMin(b, window: window) >= 6 * 60);
 
 /// Premier créneau libre d'au moins [durationMin] à partir de [fromMin]
 /// (défaut : début de la journée active) et finissant avant [untilMin]
@@ -214,83 +206,21 @@ int remainingToPlaceMin(ProjectTask t, List<ScheduleBlock> scheduled) {
 String minToClock(int min) =>
     '${(min ~/ 60).toString().padLeft(2, '0')}:${(min % 60).toString().padLeft(2, '0')}';
 
-/// Placement automatique : chaque tâche à caser, dans l'ordre de
-/// [tasksToPlace], sur le premier jour ≥ [today] de la semaine dont la charge
-/// (existant + déjà placé) + estimation tient dans la capacité ET qui offre un
-/// créneau libre. Retourne les blocs à créer, par jour (YYYY-MM-DD).
-/// Une tâche qui ne tient nulle part est ignorée (la liste `left` la garde).
-({Map<String, List<ScheduleBlock>> blocks, List<WeekTask> left}) autoPlace({
-  required List<WeekTask> toPlace,
-  required List<DateTime> days,
-  required Map<String, List<ScheduleBlock>> scheduledByDay,
-  required Map<String, int> capacity,
-  required DateTime today,
-  DayWindow window = kDefaultDayWindow,
-}) {
-  final created = <String, List<ScheduleBlock>>{};
-  final left = <WeekTask>[];
-  final t0 = dateOnly(today);
-  for (final wt in toPlace) {
-    final dur = wt.task.plannedMin;
-    var placed = false;
-    for (final day in days) {
-      if (day.isBefore(t0)) continue;
-      final key = ymdOf(day);
-      final existing = <ScheduleBlock>[
-        ...?scheduledByDay[key],
-        ...?created[key],
-      ];
-      final cap = capacityMinFor(capacity, day);
-      if (cap == 0 || isBlockedDay(existing, window: window)) continue;
-      if (plannedMin(existing, window: window) + dur > cap) continue;
-      final start = firstFreeSlot(existing, dur, window: window);
-      if (start == null) continue;
-      created.putIfAbsent(key, () => []).add(taskBlock(wt, start));
-      placed = true;
-      break;
-    }
-    if (!placed) left.add(wt);
-  }
-  return (blocks: created, left: left);
-}
-
-/// Charge d'un jour pour le popover « Planifier » : minutes déjà prévues,
-/// capacité, et si un bloc de [durationMin] y tient (capacité + créneau libre,
-/// jour non bloqué). Un jour passé ne tient jamais.
-({int loadMin, int capMin, bool fits}) dayLoad(
+/// Un jour pour « Planifier » une tâche : minutes déjà prises, ce que le jour peut prendre (null = libre, 0 = repos) et
+/// si un bloc de [durationMin] y tient (place sous le maximum, créneau libre). Un jour passé ne tient jamais.
+({int loadMin, int? capMin, bool fits}) dayLoad(
   DateTime day,
   List<ScheduleBlock> existing,
-  Map<String, int> capacity,
   int durationMin, {
+  required int loadMin,
+  required int? capMin,
   required DateTime today,
   DayWindow window = kDefaultDayWindow,
 }) {
-  final load = plannedMin(existing, window: window);
-  final cap = capacityMinFor(capacity, day);
   final fits = !day.isBefore(dateOnly(today)) &&
-      cap > 0 &&
-      !isBlockedDay(existing, window: window) &&
-      load + durationMin <= cap &&
+      (capMin == null || loadMin + durationMin <= capMin) &&
       firstFreeSlot(existing, durationMin, window: window) != null;
-  return (loadMin: load, capMin: cap, fits: fits);
-}
-
-/// Premier jour de [days] (≥ aujourd'hui) où un bloc de [durationMin] tient —
-/// la même règle qu'`autoPlace`, sans rien poser. Null si aucun.
-DateTime? firstFittingDay(
-  List<DateTime> days,
-  Map<String, List<ScheduleBlock>> scheduledByDay,
-  Map<String, int> capacity,
-  int durationMin, {
-  required DateTime today,
-  DayWindow window = kDefaultDayWindow,
-}) {
-  for (final d in days) {
-    final l = dayLoad(d, scheduledByDay[ymdOf(d)] ?? const [], capacity, durationMin,
-        today: today, window: window);
-    if (l.fits) return d;
-  }
-  return null;
+  return (loadMin: loadMin, capMin: capMin, fits: fits);
 }
 
 /// Bloc de programme pour une tâche de projet à [startMin].

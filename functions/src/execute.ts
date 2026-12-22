@@ -43,8 +43,8 @@ import { db, FieldValue } from "./db";
 import { v4 as uuidv4 } from "uuid";
 import { auditSessions, formatAudit, wallMs, toWallIso, RawSession, liveSessionDocs } from "./sessions_audit";
 import {
-  dayRule, goalOf, leisureIds, parseRankGoal, planGoalChange, postedActiveMin, rankDayLines, rankPlanText, wallNow,
-  RANK_MAX, type DayRule, type GoalChange, type PlanActivity, type PlanBlock, type PlanDomain, type PlanSession, type RankGoal,
+  dayRule, goalOf, leisureIds, parseDayLimits, parseRankGoal, planGoalChange, postedActiveMin, rankDayLines, rankPlanText, wallNow,
+  RANK_MAX, type DayLimits, type DayRule, type GoalChange, type PlanActivity, type PlanBlock, type PlanDomain, type PlanSession, type RankGoal,
 } from "./rank_plan";
 import * as admin from "firebase-admin";
 import { createHash } from "crypto";
@@ -3213,7 +3213,7 @@ async function executeSetMode(uid: string, kind: string): Promise<string> {
 }
 
 /** « Monter de rang » : la règle du jour, la stratégie enregistrée et le temps posé au programme. */
-async function loadRankPlan(uid: string): Promise<{ rule: DayRule; saved: RankGoal | null; goal: RankGoal; chosen: boolean; posted: Record<string, number>; frozen: boolean }> {
+async function loadRankPlan(uid: string): Promise<{ rule: DayRule; saved: RankGoal | null; goal: RankGoal; chosen: boolean; posted: Record<string, number>; frozen: boolean; limits: DayLimits }> {
   const now = new Date();
   const since = new Date(now.getTime() - 10 * 86_400_000).toISOString();
   const [metaSnap, sessionsSnap, actsSnap, domsSnap] = await Promise.all([
@@ -3244,7 +3244,7 @@ async function loadRankPlan(uid: string): Promise<{ rule: DayRule; saved: RankGo
   }
   const periods = Array.isArray(meta.minimumPeriods) ? (meta.minimumPeriods as Array<{ from?: string; to?: string | null }>) : [];
   const frozen = periods.some((p) => typeof p?.from === "string" && p.from <= rule.today && (!p.to || p.to >= rule.today));
-  return { rule, saved, goal, chosen, posted, frozen };
+  return { rule, saved, goal, chosen, posted, frozen, limits: parseDayLimits(meta.dayLimits, meta.dayWindow) };
 }
 
 /** get_rank_plan : lecture ; `goal` = simulation, rien n'est écrit. */
@@ -3767,7 +3767,7 @@ async function executePlanDay(
   const today = todayInParis();
   const date = args.date ?? today;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return `Date invalide : ${date}`;
-  // Défauts = journée active réglée dans l'app (Cette semaine → Capacité),
+  // Défauts = journée active réglée dans l'app (Cette semaine → Mes limites),
   // sinon 7 h – 20 h ; un lève-tôt qui a mis 4 h → 20 h est planifié dès 4 h.
   const dayWindow = await readDayWindowHours(uid);
   const startHour = args.startHour ?? dayWindow?.startHour ?? 7;

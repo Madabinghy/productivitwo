@@ -22,6 +22,7 @@ import 'package:productivitwo_v1/run_session_store.dart';
 import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/utils/life_natures.dart' show parseNatures;
 import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
+import 'package:productivitwo_v1/utils/week_capacity.dart' show DayLimits;
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart' show RankGoalStore;
 import 'package:productivitwo_v1/utils/interventions.dart';
 import 'package:productivitwo_v1/utils/parole.dart';
@@ -1877,6 +1878,7 @@ class _AppRootState extends State<AppRoot>
       final hardDays = parseHardDays(m['hardDays']);
       final sides = parseProjectSides(m['projectSides']);
       final rankGoal = RankGoal.from(m['rankGoal']);
+      final dayLimits = DayLimits.from(m['dayLimits'], m['dayWindow']);
       unawaited(_shareDeviceChoices(m));
       final rankTopRemote = (m['hoursRankTop'] as num?)?.toInt();
       final rankTop = rankTopRemote == null ? logic.hoursRankTop : max(rankTopRemote, logic.hoursRankTop ?? 0);
@@ -1933,6 +1935,7 @@ class _AppRootState extends State<AppRoot>
           sides.toString() == logic.projectSides.toString() &&
           rankTop == logic.hoursRankTop &&
           (rankGoal == null ? logic.rankGoal == null : rankGoal.sameAs(logic.rankGoal)) &&
+          dayLimits.sameAs(logic.dayLimits) &&
           modules.sameAs(logic.modules) &&
           journey.sameAs(logic.journey) &&
           minimumPeriodsToJson(minimum).toString() == minimumPeriodsToJson(logic.minimumPeriods).toString() &&
@@ -1990,6 +1993,7 @@ class _AppRootState extends State<AppRoot>
       logic.projectSides = sides;
       logic.hoursRankTop = rankTop;
       logic.rankGoal = rankGoal;
+      logic.dayLimits = dayLimits;
       logic.modules = modules;
       logic.journey = journey;
       logic.miracleMorning = miracle;

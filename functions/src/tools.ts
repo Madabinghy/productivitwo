@@ -1409,7 +1409,7 @@ const GET_RANK_PLAN_TOOL = {
   description:
     "« Monter de rang » : le rang du moment (un rang = 4 h ACTIVES sur les 7 derniers jours), ce qu'il faut aujourd'hui pour le garder " +
     "ou gagner le suivant, et la stratégie jusqu'au dimanche visé — par jour : effort actif visé, le même jour la semaine passée, déjà " +
-    "posé au programme, rang du soir. À appeler quand l'utilisateur parle de son rang, de l'effort de sa semaine, ou avant de l'aider à " +
+    "posé au programme, rang du soir, avec ses limites et jours de repos (à respecter ; il les règle dans l'app web). À appeler quand l'utilisateur parle de son rang, de l'effort de sa semaine, ou avant de l'aider à " +
     "remplir ses journées (ensuite schedule_day mode:\"fill\"). `goal` = simuler un autre rang SANS l'enregistrer. " +
     "Cite les rangs par leur numéro seulement : leurs noms se découvrent dans l'app.",
   inputSchema: {

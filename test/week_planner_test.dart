@@ -127,10 +127,8 @@ void main() {
     });
   });
 
-  test('plannedMin / isBlockedDay', () {
+  test('plannedMin', () {
     expect(plannedMin([_blk('09:00', 60), _blk('11:00', 30)]), 90);
-    expect(isBlockedDay([_blk('09:00', 6 * 60)]), isTrue);
-    expect(isBlockedDay([_blk('09:00', 5 * 60 + 59)]), isFalse);
   });
 
   group('firstFreeSlot', () {
@@ -150,62 +148,6 @@ void main() {
       expect(minToClock(9 * 60 + 5), '09:05');
     });
   });
-
-  group('autoPlace', () {
-    final days = weekDates(monday);
-    final cap = parseWeekCapacity(
-        {'wed': 120, 'thu': 60, 'fri': 0, 'sat': 0, 'sun': 0});
-
-    test('place par échéance sur le premier jour ≥ aujourd\'hui qui tient', () {
-      final wts = tasksToPlace(weekTasks(
-          projects: [
-            _proj('p', [
-              _task('a', '2026-09-28', '2026-10-01', est: 60),
-              _task('b', '2026-09-28', '2026-10-02', est: 90),
-              _task('c', '2026-09-28', '2026-10-03', est: 60),
-              _task('d', '2026-09-28', '2026-10-03', est: 60),
-            ])
-          ],
-          monday: monday,
-          scheduled: [],
-          today: today));
-      final r = autoPlace(
-          toPlace: wts,
-          days: days,
-          scheduledByDay: {},
-          capacity: cap,
-          today: today);
-      // mercredi (120) : a (60) + c (60) ; b (90) ne tient plus → jeudi (60) non → nulle part.
-      expect(r.blocks['2026-09-30']!.map((b) => b.taskId).toList(), ['a', 'c']);
-      expect(r.blocks['2026-09-30']!.map((b) => b.startTime).toList(),
-          ['08:00', '09:00']);
-      expect(r.blocks['2026-10-01']!.map((b) => b.taskId).toList(), ['d']);
-      expect(r.left.map((t) => t.task.id).toList(), ['b']);
-    });
-
-    test('jour bloqué et jours passés ignorés', () {
-      final wts = tasksToPlace(weekTasks(
-          projects: [
-            _proj('p', [_task('a', '2026-09-28', '2026-10-01')])
-          ],
-          monday: monday,
-          scheduled: [],
-          today: today));
-      final r = autoPlace(
-          toPlace: wts,
-          days: days,
-          scheduledByDay: {
-            '2026-09-30': [_blk('08:00', 6 * 60)]
-          },
-          capacity: parseWeekCapacity({}),
-          today: today);
-      expect(r.blocks.keys.toList(), ['2026-10-01']);
-      final b = r.blocks['2026-10-01']!.single;
-      expect(b.category, 'project');
-      expect(b.projectId, 'p');
-      expect(b.durationMin, kDefaultTaskEstimatedMin);
-    });
-  });
 }
 
 void _activeDayTests() {
@@ -220,9 +162,8 @@ void _activeDayTests() {
       expect(activeMin(b('00:00', 7 * 60)), 0); // sommeil 0 h → 7 h
       expect(activeMin(b('22:00', 60)), 0);
     });
-    test('un bloc de sommeil ne bloque pas la journée ni ne charge la jauge', () {
+    test('un bloc de sommeil ne charge pas la jauge', () {
       final sleep = [b('23:00', 8 * 60), b('00:00', 7 * 60)];
-      expect(isBlockedDay(sleep), isFalse);
       expect(plannedMin(sleep), 0);
       expect(plannedMin([...sleep, b('09:00', 90)]), 90);
     });
@@ -231,17 +172,11 @@ void _activeDayTests() {
       expect(activeMin(b('04:00', 120), window: w), 120); // 4 h → 6 h compte
       expect(activeMin(b('04:00', 120)), 0); // hors fenêtre par défaut
       expect(activeMin(b('20:00', 8 * 60), window: w), 0); // sommeil 20 h → 4 h
-      expect(isBlockedDay([b('20:00', 8 * 60)], window: w), isFalse);
       expect(plannedMin([b('04:00', 180), b('20:00', 8 * 60)], window: w), 180);
       // Créneau proposé : dès 4 h, et au plus tard 2 h avant la fin (18 h).
       expect(proposedSlot([], 60, isToday: false, window: w).start, 4 * 60);
       expect(proposedSlot([b('04:00', 14 * 60)], 60, isToday: false, window: w).full, isTrue);
       expect(firstFreeSlot([b('04:00', 60)], 60, window: w), 5 * 60);
-    });
-    test('une formation 9 h → 17 h bloque la journée', () {
-      expect(isBlockedDay([b('09:00', 8 * 60)]), isTrue);
-      expect(isBlockedDay([b('08:00', 6 * 60)]), isTrue);
-      expect(isBlockedDay([b('16:30', 6 * 60)]), isFalse); // 5 h 30 avant 22 h
     });
   });
 }
