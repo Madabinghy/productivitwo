@@ -3,6 +3,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/actions_logic.dart' show isFolderProject;
 import 'package:productivitwo_v1/utils/block_stack.dart';
 import 'package:productivitwo_v1/utils/interventions.dart' show stripLeadEmoji;
+import 'package:productivitwo_v1/utils/planning.dart' show timeBlockCategory;
 import 'package:productivitwo_v1/utils/today_logic.dart' show canCancelBlock, kSkipUnavailable;
 import 'package:productivitwo_v1/widgets/activity_picker.dart' show groupActivitiesByDomain, groupedActivityItems;
 import 'package:productivitwo_v1/web/desktop_dialog.dart';
@@ -80,6 +81,9 @@ class _ScheduleBlockDialogState extends State<_ScheduleBlockDialog> {
   late BlockLayers _layers;
   int _tick = 0;
 
+  /// Nouveau bloc : la catégorie suit ce qu'il porte tant qu'on n'y touche pas.
+  bool _categoryPicked = false;
+
   /// Les couches se règlent ici : listes fournies, et pas un rendez-vous
   /// d'agenda (il se rattache en glissant une activité dessus).
   bool get _editsLayers =>
@@ -112,8 +116,21 @@ class _ScheduleBlockDialogState extends State<_ScheduleBlockDialog> {
   /// Change les couches ; un titre posé par l'app suit, un titre à la main reste.
   void _setLayers(BlockLayers next) => setState(() {
         _tick++; // les listes des cibles reviennent à ce que porte le bloc
-        _title.text = retitled(_title.text, _autoTitle(_layers), _autoTitle(next));
-        if (next.hasTarget && !_layers.hasTarget) _category = 'project';
+        final auto = _autoTitle(next);
+        _title.text = widget.isNew && auto.isEmpty && _title.text.trim() == _autoTitle(_layers) ? '' : retitled(_title.text, _autoTitle(_layers), auto);
+        if (widget.isNew) {
+          if (!_categoryPicked) {
+            _category = next.hasTarget
+                ? 'project'
+                : next.timeBlock != null
+                    ? timeBlockCategory(next.timeBlock!)
+                    : next.activityId != null
+                        ? 'personal'
+                        : widget.block.category;
+          }
+        } else if (next.hasTarget && !_layers.hasTarget) {
+          _category = 'project';
+        }
         _layers = next;
       });
 
@@ -249,8 +266,8 @@ class _ScheduleBlockDialogState extends State<_ScheduleBlockDialog> {
           },
         ),
         ),
-      const SizedBox(height: 8),
-      const Text(
+      if (!widget.isNew) const SizedBox(height: 8),
+      if (!widget.isNew) const Text(
         'Dans la semaine, tu peux aussi glisser une ligne de « À placer » sur un bloc : elle s’y ajoute.',
         style: TextStyle(fontSize: 12, color: kBText3, height: 1.35),
       ),
@@ -321,9 +338,11 @@ class _ScheduleBlockDialogState extends State<_ScheduleBlockDialog> {
               style: const TextStyle(
                   fontSize: 17, fontWeight: FontWeight.w600, color: kBText)),
           const SizedBox(height: 18),
+          // À la création, ce que le bloc porte d'abord : le titre se remplit tout seul.
+          if (widget.isNew && _editsLayers) ...[_layersSection(), const SizedBox(height: 18)],
           TextField(
             controller: _title,
-            autofocus: widget.isNew,
+            autofocus: widget.isNew && !_editsLayers,
             onChanged: (_) => setState(() {}),
             style: const TextStyle(color: kBText),
             decoration: const InputDecoration(labelText: 'Titre'),
@@ -368,13 +387,16 @@ class _ScheduleBlockDialogState extends State<_ScheduleBlockDialog> {
                       color: kBCategoryColor[id],
                       borderRadius: BorderRadius.circular(3)),
                 ),
-                onSelected: (_) => setState(() => _category = id),
+                onSelected: (_) => setState(() {
+                  _category = id;
+                  _categoryPicked = true;
+                }),
               ),
           ]),
-          if (_editsLayers) ...[
+          if (_editsLayers && !widget.isNew) ...[
             const SizedBox(height: 18),
             _layersSection(),
-          ] else if (linked) ...[
+          ] else if (linked && !_editsLayers) ...[
             const SizedBox(height: 12),
             const Text(
               'Bloc lié à un projet ou une activité : le lien est conservé.',

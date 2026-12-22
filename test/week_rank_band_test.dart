@@ -225,6 +225,28 @@ void main() {
     expect(sync.added.single.$2.activityId, 'k');
     expect(sync.added.single.$1, key);
 
+    // « Composer » : la fenêtre complète, à l'heure et la durée choisies, avec mode et activité.
+    sync.added.clear();
+    await tester.pump(const Duration(seconds: 8));
+    await settle();
+    await tester.tapAt(Offset(grid.right - 40, grid.top + 440));
+    await settle();
+    await tester.tap(k('pick-len-90'));
+    await tester.pump();
+    await tester.tap(k('pick-compose'));
+    await settle();
+    expect(k('block-activity'), findsOneWidget);
+    expect(k('block-project'), findsOneWidget);
+    await tester.tap(k('block-mode-small'));
+    await settle();
+    if (dir != null) {
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('$dir/compose.png'));
+    }
+    await tester.ensureVisible(find.text('Ajouter'));
+    await tester.tap(find.text('Ajouter'));
+    await settle();
+    expect((sync.added.single.$1, sync.added.single.$2.timeBlock, sync.added.single.$2.durationMin), (key, 'small', 90));
+
     // Petit écran d'ordinateur, réglage d'un jour ouvert : tout tient.
     tester.view.physicalSize = const Size(1180, 720);
     await tester.tap(k('week-rank-day-$key'));

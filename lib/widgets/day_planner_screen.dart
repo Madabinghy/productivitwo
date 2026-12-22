@@ -275,7 +275,10 @@ class BlockPicker extends StatefulWidget {
   final DateTime day, now;
   final int minute;
   final List<ScheduleBlock> blocks;
-  const BlockPicker({super.key, required this.activities, required this.domains, required this.sessions, required this.day, required this.minute, required this.blocks, required this.now});
+
+  /// Web : « Composer le bloc » rend un bloc sans titre (heure et durée choisies), à remplir dans la fenêtre complète.
+  final bool compose;
+  const BlockPicker({super.key, this.compose = false, required this.activities, required this.domains, required this.sessions, required this.day, required this.minute, required this.blocks, required this.now});
 
   @override
   State<BlockPicker> createState() => _BlockPickerState();
@@ -370,9 +373,20 @@ class _BlockPickerState extends State<BlockPicker> {
               Expanded(child: i + 1 < choices.length ? choices[i + 1] : const SizedBox()),
             ]),
           ),
+        if (widget.compose)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: OutlinedButton.icon(
+              key: const ValueKey('pick-compose'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), alignment: Alignment.centerLeft),
+              onPressed: () => Navigator.pop(context, ScheduleBlock(startTime: hmOf(_start), durationMin: _lengthFor(60), title: '')),
+              icon: const Icon(Icons.layers_outlined, size: 18),
+              label: const Text('Composer : mode, activité, projet, titre'),
+            ),
+          ),
         Wrap(children: [
           TextButton(key: const ValueKey('pick-all'), onPressed: _all, child: const Text('Toutes les activités ›')),
-          TextButton(key: const ValueKey('pick-write'), onPressed: () => Navigator.pop(context, BlockPicker.kTitle), child: const Text('Écrire un titre, une tâche ›')),
+          if (!widget.compose) TextButton(key: const ValueKey('pick-write'), onPressed: () => Navigator.pop(context, BlockPicker.kTitle), child: const Text('Écrire un titre, une tâche ›')),
         ]),
       ]),
     );
