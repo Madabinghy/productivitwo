@@ -2938,7 +2938,7 @@ async function loadRankPlan(uid) {
     }
     const periods = Array.isArray(meta.minimumPeriods) ? meta.minimumPeriods : [];
     const frozen = periods.some((p) => typeof (p === null || p === void 0 ? void 0 : p.from) === "string" && p.from <= rule.today && (!p.to || p.to >= rule.today));
-    return { rule, saved, goal, chosen, posted, frozen };
+    return { rule, saved, goal, chosen, posted, frozen, limits: (0, rank_plan_1.parseDayLimits)(meta.dayLimits, meta.dayWindow) };
 }
 /** get_rank_plan : lecture ; `goal` = simulation, rien n'est écrit. */
 async function executeGetRankPlan(uid, goal) {
@@ -3424,7 +3424,7 @@ async function executePlanDay(uid, args) {
     const date = (_a = args.date) !== null && _a !== void 0 ? _a : today;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
         return `Date invalide : ${date}`;
-    // Défauts = journée active réglée dans l'app (Cette semaine → Capacité),
+    // Défauts = journée active réglée dans l'app (Cette semaine → Mes limites),
     // sinon 7 h – 20 h ; un lève-tôt qui a mis 4 h → 20 h est planifié dès 4 h.
     const dayWindow = await readDayWindowHours(uid);
     const startHour = (_c = (_b = args.startHour) !== null && _b !== void 0 ? _b : dayWindow === null || dayWindow === void 0 ? void 0 : dayWindow.startHour) !== null && _c !== void 0 ? _c : 7;

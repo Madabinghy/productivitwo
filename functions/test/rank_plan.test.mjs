@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  dayRule, evenEffort, goalOf, isLeisureDomain, leisureIds, needFor, parseRankGoal, planGoalChange, planSunday, postedActiveMin,
+  dayRule, evenEffort, goalOf, isLeisureDomain, leisureIds, needFor, parseDayLimits, parseRankGoal, planGoalChange, planSunday, postedActiveMin,
   rankDayLines, rankPlan, rankPlanText, wallOf,
 } from "../lib/rank_plan.js";
 
@@ -95,4 +95,27 @@ test("ce que Claude lit", () => {
   assert.match(rankDayLines(o, "2026-12-22").join("\n"), /Assez posé/);
   assert.deepEqual(rankDayLines({ ...o, chosen: false }, "2026-12-23"), []);
   assert.deepEqual(rankDayLines(o, "2026-12-29"), []);
+});
+
+test("limites : mêmes chiffres que l'app, repos et limite dits à Claude", () => {
+  const limits = parseDayLimits({ sat: 360, sun: 0, mon: -5, tue: "x" }, null);
+  assert.deepEqual(limits, { perDay: { sat: 360, sun: 0 }, spanMin: 840 });
+  assert.equal(parseDayLimits(null, { startMin: 240, endMin: 1200 }).spanMin, 960);
+  const r = rule();
+  const plan = rankPlan(r, 14, {}, limits);
+  assert.deepEqual(plan.map((d) => d.min), [600, 600, 600, 600, 600, 360, 0]);
+  assert.deepEqual([plan[6].rest, plan[6].level], [true, 14]);
+  assert.equal(rankPlan(r, 14, { "2026-12-27": 240 }, limits)[6].min, 240);
+  assert.equal(evenEffort(r, 25, limits), 840);
+  assert.equal(evenEffort(r, 14, parseDayLimits({ sat: 720 }, null)), 480);
+  const o = { rule: r, goal: { sunday: "2026-12-27", goal: 25, edits: {} }, chosen: true, posted: {}, frozen: false, limits };
+  const t = rankPlanText(o);
+  assert.match(t, /hors d'atteinte : 19 au mieux/);
+  assert.match(t, /samedi 2026-12-26 : 6 h \(limite 6 h\)/);
+  assert.match(t, /dimanche 2026-12-27 : 0 min \(jour de repos\)/);
+  assert.match(rankDayLines(o, "2026-12-27").join("\n"), /JOUR DE REPOS/);
+  // Sans rang choisi, ou au-delà du dimanche visé : la limite de la semaine compte encore.
+  assert.match(rankDayLines({ ...o, chosen: false }, "2026-12-26").join("\n"), /6 h actives au plus/);
+  assert.match(rankDayLines(o, "2027-01-03").join("\n"), /JOUR DE REPOS/);
+  assert.deepEqual(rankDayLines({ ...o, chosen: false }, "2026-12-23"), []);
 });

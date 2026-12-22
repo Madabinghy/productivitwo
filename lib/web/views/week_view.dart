@@ -106,6 +106,10 @@ class WeekView extends StatefulWidget {
   final List<MinimumPeriod> minimumPeriods;
   final void Function(RankGoal)? onRankGoal;
 
+  /// Limites par jour de semaine et journée active (`data/meta.dayLimits`, `dayWindow`).
+  final DayLimits limits;
+  final void Function(DayLimits)? onLimits;
+
   const WeekView({
     super.key,
     required this.projects,
@@ -120,6 +124,8 @@ class WeekView extends StatefulWidget {
     this.rankGoal,
     this.minimumPeriods = const [],
     this.onRankGoal,
+    this.limits = const DayLimits(),
+    this.onLimits,
   });
 
   @override
@@ -131,8 +137,8 @@ class _WeekViewState extends State<WeekView> {
   late DateTime _start; // lundi (7 j) ou jour de départ (14 j)
   final Map<String, List<ScheduleBlock>> _byDay = {};
   final List<StreamSubscription<DailySchedule?>> _subs = [];
-  Map<String, int> _capacity = defaultWeekCapacity();
-  DayWindow _window = kDefaultDayWindow;
+  DayWindow get _window => widget.limits.window;
+  bool _limitsOpen = false;
 
   DateTime get _today => livedDate(DateTime.now(), widget.dayStartMin);
   List<DateTime> get _dates => windowDates(_start, _days);
@@ -156,12 +162,6 @@ class _WeekViewState extends State<WeekView> {
     });
     _hitsSub = widget.sync.streamHabitHits().listen((v) {
       if (mounted) setState(() => _hits = v);
-    });
-    widget.sync.fetchWeekCapacity().then((c) {
-      if (mounted) setState(() => _capacity = c);
-    });
-    widget.sync.fetchDayWindow().then((w) {
-      if (mounted) setState(() => _window = w);
     });
   }
 
@@ -384,32 +384,37 @@ class _WeekViewState extends State<WeekView> {
     if (choice == 'remove') await _removeBlock(date, b, undoable: true);
   }
 
-  Future<void> _editCapacity() async {
-    final result = await showDialog<({Map<String, int> capacity, DayWindow window})>(
-      context: context,
-      builder: (_) => _CapacityDialog(capacity: _capacity, window: _window),
-    );
-    if (result == null) return;
-    final windowChanged = result.window != _window;
-    setState(() {
-      _capacity = result.capacity;
-      _window = result.window;
-    });
-    await widget.sync.saveWeekCapacity(result.capacity);
-    if (windowChanged) await widget.sync.saveDayWindow(result.window);
+  /// Une limite se règle depuis « Mes limites » ; elle remplace un réglage à la main de ce jour dans la stratégie.
+  void _stepLimit(DateTime d, int by) {
+    final band = _bandReady ? _band() : null;
+    final day = band?.dayOf(d);
+    final next = widget.limits.step(weekDayKey(d), by, current: (day?.planned ?? false) ? day!.min : widget.limits.window.spanMin);
+    if (next.sameAs(widget.limits)) return;
+    widget.onLimits?.call(next);
+    if (band == null || !band.edits.keys.any((k) => weekDayKey(DateTime.parse(k)) == weekDayKey(d))) return;
+    widget.onRankGoal?.call(RankGoal(sunday: planYmd(band.sunday), goal: band.goal, edits: {
+      for (final e in band.edits.entries)
+        if (weekDayKey(DateTime.parse(e.key)) != weekDayKey(d)) e.key: e.value,
+    }));
   }
 
   /// « Planifier la semaine avec Claude » : ouvre LE Claude de l'utilisateur
   /// avec la demande écrite (plan_week sur la fenêtre affichée, retards,
-  /// capacité). Il valide dans la conversation ; rien ne passe par ORION.
+  /// effort visé, limites). Il valide dans la conversation ; rien ne passe par ORION.
   Future<void> _planWithClaude() async {
     final overdue = [
       for (final wt in _tasks)
         if (wt.overdue && !wt.done)
           (task: wt.task.title, project: wt.project.title, due: wt.due),
     ]..sort((a, b) => a.due.compareTo(b.due));
+    final band = _bandReady && widget.rankGoal != null ? _band() : null;
+    final aims = band != null && widget.rankGoal!.sunday == planYmd(band.sunday) ? band.planned.toList() : const <BandDay>[];
     final prompt = planWeekPrompt(
-        start: _start, days: _days, overdue: overdue.take(8).toList(), capacityMin: _capacity);
+        start: _start,
+        days: _days,
+        overdue: overdue.take(8).toList(),
+        limits: widget.limits,
+        rank: aims.isEmpty ? null : (goal: band!.goal, sunday: band.sunday, days: [for (final d in aims) (day: d.day, min: d.min, rest: d.rest)]));
     final ok = await launchUrl(claudeNewUri(prompt), mode: LaunchMode.externalApplication);
     if (!ok) _snack('Impossible d\'ouvrir Claude dans le navigateur.');
   }
@@ -600,6 +605,15 @@ class _WeekViewState extends State<WeekView> {
         ),
         Container(height: 1, color: kBLine),
         if (widget.onRankGoal != null) _rankBand(),
+        if (_limitsOpen)
+          DayLimitsPanel(
+            limits: widget.limits,
+            dates: _dates,
+            gutter: _kGutter,
+            onStep: _stepLimit,
+            onWindow: (w) => widget.onLimits?.call(DayLimits(perDay: widget.limits.perDay, window: w)),
+            onClose: () => setState(() => _limitsOpen = false),
+          ),
         Expanded(child: LayoutBuilder(builder: (ctx, box) => _gridBody(box.maxWidth, box.maxHeight, sessionIds))),
       ]),
     );
@@ -1807,9 +1821,10 @@ class _WeekViewState extends State<WeekView> {
     final sessionIds = sessionTaskIdsOf(widget.projects);
     final blocks = _dayBlocks(d, withAside: true);
     final live = _dayBlocks(d);
-    final cap = capacityMinFor(_capacity, d);
+    final aim = _bandReady ? _band().dayOf(d) : null;
+    final aimed = (aim?.planned ?? false) ? aim : null;
     final planned = plannedMin(live, window: _window);
-    final v = cap == 0 ? 0.0 : (planned / cap).clamp(0.0, 1.0);
+    final v = aimed == null || aimed.min == 0 ? 0.0 : (aimed.covered / aimed.min).clamp(0.0, 1.0);
     final counted = live.where((b) => b.gcalEventId == null).toList();
     final doneN = counted.where((b) => b.status == 'done').length;
     final past = d.isBefore(_today);
@@ -1848,17 +1863,17 @@ class _WeekViewState extends State<WeekView> {
           ),
         ]),
         Text(
-            '${_fmtHm(planned)} posées sur ${_fmtHm(cap)}'
+            '${_fmtHm(planned)} posées${aimed == null ? '' : aimed.rest ? ' · jour de repos' : ' · effort visé ${_fmtHm(aimed.min)}'}'
             '${counted.isEmpty ? '' : ' · $doneN bloc${doneN > 1 ? 's' : ''} fait${doneN > 1 ? 's' : ''} sur ${counted.length}'}',
             style: const TextStyle(fontSize: 13, color: kBText3, fontFeatures: _tabular)),
         const SizedBox(height: 8),
-        ClipRRect(
+        if (aimed != null && aimed.min > 0) ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: SizedBox(
             height: 6,
             child: Stack(children: [
               Container(color: const Color(0x14FFFFFF)),
-              FractionallySizedBox(widthFactor: v, child: Container(color: v >= 1 ? kBAlert : kBPrimary)),
+              FractionallySizedBox(widthFactor: v, child: Container(color: kBPrimary)),
             ]),
           ),
         ),
@@ -2027,6 +2042,7 @@ class _WeekViewState extends State<WeekView> {
       facts: facts,
       dates: _dates,
       saved: widget.rankGoal,
+      limits: widget.limits,
       frozen: minimumOn(widget.minimumPeriods, ymdOf(_today)) != null,
       posted: {
         for (final d in _dates)
@@ -2094,7 +2110,7 @@ class _WeekViewState extends State<WeekView> {
     if (!ok && mounted) _snack('Impossible d’ouvrir Claude');
   }
 
-  // ── Rail (2026-11-07, lot 2) : Contrat · Montre suisse · Dates · Capacité ──
+  // ── Rail (2026-11-07, lot 2) : Contrat · Dates ──
 
   StreamSubscription<List<Session>>? _sessionsSub;
   StreamSubscription<List<HabitHit>>? _hitsSub;
@@ -2186,7 +2202,6 @@ class _WeekViewState extends State<WeekView> {
           }, key: ValueKey('week-rail-${r.key}')),
           const SizedBox(height: 8),
         ],
-        _railButton('Capacité', Icons.tune_outlined, on: false, onTap: _editCapacity, key: const ValueKey('week-rail-capacity')),
       ]);
 
   Widget _railButton(String label, IconData icon,
@@ -2427,11 +2442,13 @@ class _WeekViewState extends State<WeekView> {
     final controls = <Widget>[
       _agendaStatus(),
       _zoomControls(),
+      if (widget.onLimits != null)
+        _pillButton('Mes limites', key: const ValueKey('week-limits-open'), on: _limitsOpen, icon: Icons.tune_outlined, onTap: () => setState(() => _limitsOpen = !_limitsOpen)),
       _pillButton('Planifier avec Claude', primary: true, icon: Icons.auto_awesome, onTap: _planWithClaude),
     ];
-    // Sous ~1100 px, les commandes passent sous le titre au lieu de l'écraser.
+    // Sous ~1250 px, les commandes passent sous le titre au lieu de l'écraser.
     return LayoutBuilder(builder: (ctx, box) {
-      if (box.maxWidth < 1100) {
+      if (box.maxWidth < 1250) {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           titleBlock,
           const SizedBox(height: 8),
@@ -2463,16 +2480,17 @@ class _WeekViewState extends State<WeekView> {
         ),
       );
 
-  Widget _pillButton(String label, {bool primary = false, IconData? icon, VoidCallback? onTap}) {
+  Widget _pillButton(String label, {Key? key, bool primary = false, bool on = false, IconData? icon, VoidCallback? onTap}) {
     final fg = primary ? kBBg : kBText;
     return SizedBox(
       height: 36,
       child: TextButton.icon(
+        key: key,
         onPressed: onTap,
         icon: icon == null ? const SizedBox.shrink() : Icon(icon, size: 15, color: fg),
         label: Text(label),
         style: TextButton.styleFrom(
-          backgroundColor: primary ? kBPrimary : const Color(0x12FFFFFF),
+          backgroundColor: primary ? kBPrimary : Color(on ? 0x2EFFFFFF : 0x12FFFFFF),
           disabledBackgroundColor: primary ? kBPrimary.withOpacity(.4) : const Color(0x0AFFFFFF),
           foregroundColor: fg,
           disabledForegroundColor: fg.withOpacity(.5),
@@ -2486,188 +2504,6 @@ class _WeekViewState extends State<WeekView> {
 }
 
 // ── Cellule survolable (« + » discret) ───────────────────────────────────────
-
-class _CapacityDialog extends StatefulWidget {
-  final Map<String, int> capacity;
-  final DayWindow window;
-  const _CapacityDialog({required this.capacity, required this.window});
-
-  @override
-  State<_CapacityDialog> createState() => _CapacityDialogState();
-}
-
-class _CapacityDialogState extends State<_CapacityDialog> {
-  late final Map<String, TextEditingController> _ctrl;
-  late final TextEditingController _startCtrl;
-  late final TextEditingController _endCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = {
-      for (final k in kWeekDayKeys) k: TextEditingController(text: _fmtHours(widget.capacity[k] ?? 0)),
-    };
-    _startCtrl = TextEditingController(text: _fmtHours(widget.window.startMin));
-    _endCtrl = TextEditingController(text: _fmtHours(widget.window.endMin));
-  }
-
-  @override
-  void dispose() {
-    for (final c in _ctrl.values) {
-      c.dispose();
-    }
-    _startCtrl.dispose();
-    _endCtrl.dispose();
-    super.dispose();
-  }
-
-  // Heure de la journée active : « 4 », « 4,5 » ou « 4:30 » → minutes.
-  int? _parseClock(String s) {
-    final t = s.trim().replaceAll(',', '.');
-    if (t.contains(':')) {
-      final p = t.split(':');
-      final h = int.tryParse(p[0]), m = p.length > 1 ? int.tryParse(p[1]) : 0;
-      if (h == null || m == null || h < 0 || h > 24 || m < 0 || m > 59) return null;
-      return h * 60 + m;
-    }
-    final v = double.tryParse(t);
-    if (v == null || v < 0 || v > 24) return null;
-    return (v * 60).round();
-  }
-
-  DayWindow? get _window {
-    final s = _parseClock(_startCtrl.text), e = _parseClock(_endCtrl.text);
-    if (s == null || e == null || !isValidDayWindow(s, e)) return null;
-    return DayWindow(s, e);
-  }
-
-  static String _fmtHours(int min) {
-    if (min % 60 == 0) return '${min ~/ 60}';
-    return (min / 60).toStringAsFixed(1).replaceAll('.', ',');
-  }
-
-  int? _parse(String s) {
-    final v = double.tryParse(s.trim().replaceAll(',', '.'));
-    if (v == null || v < 0 || v > 16) return null;
-    return (v * 60).round();
-  }
-
-  bool get _valid => _ctrl.values.every((c) => _parse(c.text) != null) && _window != null;
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: kBSurface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Capacité par jour',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: kBText)),
-            const SizedBox(height: 4),
-            const Text('Heures que tu peux consacrer au programme chaque jour. 0 = repos.',
-                style: TextStyle(fontSize: 12.5, color: kBText3, height: 1.4)),
-            const SizedBox(height: 16),
-            for (var i = 0; i < 7; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(children: [
-                  SizedBox(
-                    width: 110,
-                    child: Text(_kDayLong[i][0].toUpperCase() + _kDayLong[i].substring(1),
-                        style: const TextStyle(fontSize: 13.5, color: kBText)),
-                  ),
-                  SizedBox(
-                    width: 90,
-                    child: TextField(
-                      controller: _ctrl[kWeekDayKeys[i]],
-                      onChanged: (_) => setState(() {}),
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(color: kBText, fontFeatures: _tabular),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        suffixText: 'h',
-                        errorText: _parse(_ctrl[kWeekDayKeys[i]]!.text) == null ? '0–16' : null,
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-            const SizedBox(height: 10),
-            const Divider(height: 1, color: kBLine),
-            const SizedBox(height: 12),
-            const Text('Journée active',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kBText)),
-            const SizedBox(height: 4),
-            const Text(
-                'Plage où tes blocs comptent (charge, journée bloquée, créneaux proposés). '
-                'En dehors, un bloc de sommeil ne compte pas. Lève-tôt ? Mets 4 h → 20 h.',
-                style: TextStyle(fontSize: 12.5, color: kBText3, height: 1.4)),
-            const SizedBox(height: 10),
-            Row(children: [
-              const SizedBox(width: 110, child: Text('De', style: TextStyle(fontSize: 13.5, color: kBText))),
-              SizedBox(
-                width: 90,
-                child: TextField(
-                  controller: _startCtrl,
-                  onChanged: (_) => setState(() {}),
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(color: kBText, fontFeatures: _tabular),
-                  decoration: InputDecoration(
-                      isDense: true, suffixText: 'h', errorText: _window == null ? ' ' : null),
-                ),
-              ),
-              const SizedBox(width: 16),
-              const Text('à', style: TextStyle(fontSize: 13.5, color: kBText)),
-              const SizedBox(width: 16),
-              SizedBox(
-                width: 90,
-                child: TextField(
-                  controller: _endCtrl,
-                  onChanged: (_) => setState(() {}),
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(color: kBText, fontFeatures: _tabular),
-                  decoration: InputDecoration(
-                      isDense: true, suffixText: 'h', errorText: _window == null ? ' ' : null),
-                ),
-              ),
-            ]),
-            if (_window == null)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('Au moins 4 h d\'écart, entre 0 h et 24 h (ex. 4 ou 4:30).',
-                    style: TextStyle(fontSize: 11.5, color: kBAlert)),
-              ),
-            const SizedBox(height: 12),
-            Row(children: [
-              TextButton(
-                onPressed: () => Navigator.of(context)
-                    .pop((capacity: defaultWeekCapacity(), window: kDefaultDayWindow)),
-                child: const Text('Par défaut'),
-              ),
-              const Spacer(),
-              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuler')),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: _valid
-                    ? () => Navigator.of(context).pop((
-                          capacity: {for (final k in kWeekDayKeys) k: _parse(_ctrl[k]!.text)!},
-                          window: _window!,
-                        ))
-                    : null,
-                style: FilledButton.styleFrom(backgroundColor: kBPrimary, foregroundColor: kBBg),
-                child: const Text('Enregistrer'),
-              ),
-            ]),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 
 /// Une chose « à placer » : glissée sur la grille, elle devient un bloc.
 class _PlaceItem {

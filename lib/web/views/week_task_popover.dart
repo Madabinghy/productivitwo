@@ -33,15 +33,15 @@ Future<void> showWeekTaskPopover(
   // Choix du jour (« Planifier » depuis la fiche projet) : les jours à venir
   // avec leur charge ; [initialDay] est le jour présélectionné. Null = jour fixe
   // (clic sur une cellule de Cette semaine).
-  List<({DateTime day, int loadMin, int capMin})>? dayChoices,
+  List<({DateTime day, int loadMin, int? capMin})>? dayChoices,
   // Charge d'un jour pour une durée (grise les jours pleins quand la durée change).
   bool Function(DateTime day, int durationMin)? fits,
   // Créneau proposé pour un jour et une durée (recalculé à chaque changement).
   required ({int start, bool full}) Function(DateTime day, int durationMin) propose,
   // Charge du jour (lot 2 de l'audit) : affichée sous le jour, et « journée
-  // pleine » quand la durée ne tient plus dans la capacité. Null = pas de
-  // notion de capacité.
-  ({int loadMin, int capMin, bool fits}) Function(DateTime day, int durationMin)? load,
+  // pleine » quand la durée ne tient plus dans l'effort visé ou la limite du
+  // jour (`capMin` null = jour libre).
+  ({int loadMin, int? capMin, bool fits}) Function(DateTime day, int durationMin)? load,
   // Premier jour à venir où la durée tient (proposé quand le jour est plein).
   DateTime? Function(int durationMin)? firstFitting,
   required int durationMin, // durée par défaut (reste à caser, sinon 45 min)
@@ -85,7 +85,7 @@ Future<void> showWeekTaskPopover(
       final proposedStartMin = slot.start;
       final dayFull = slot.full;
       final dayLoad = load?.call(day, duration);
-      final overCap = dayLoad != null && dayLoad.capMin > 0 && !dayLoad.fits && !dayFull;
+      final overCap = dayLoad != null && (dayLoad.capMin ?? 0) > 0 && !dayLoad.fits && !dayFull;
       final nextFit = (dayFull || overCap) ? firstFitting?.call(duration) : null;
       final sameDay = nextFit != null &&
           nextFit.year == day.year && nextFit.month == day.month && nextFit.day == day.day;
@@ -163,10 +163,10 @@ Future<void> showWeekTaskPopover(
                         Expanded(
                           child: Text(
                             dayLoad.capMin == 0
-                                ? 'Jour de repos (capacité 0)'
+                                ? 'Jour de repos'
                                 : overCap
-                                    ? 'Journée pleine : ${_fmtHm(dayLoad.loadMin)} + ${_fmtHm(duration)} > ${_fmtHm(dayLoad.capMin)}'
-                                    : 'Charge ${_fmtHm(dayLoad.loadMin)} / ${_fmtHm(dayLoad.capMin)}',
+                                    ? 'Journée pleine : ${_fmtHm(dayLoad.loadMin)} + ${_fmtHm(duration)} > ${_fmtHm(dayLoad.capMin!)}'
+                                    : 'Charge ${_fmtHm(dayLoad.loadMin)}${dayLoad.capMin == null ? '' : ' / ${_fmtHm(dayLoad.capMin!)}'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -327,10 +327,11 @@ List<int> _durationChoices(int defaultMin) {
 const _kDayShort = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
 /// Jour proposable : « Mar 30 » + charge « 2h/7h » (« plein » si ça ne tient
-/// pas, « repos » sans capacité). Sélectionné = bordure primaire.
+/// pas, « repos » un jour de repos). Sélectionné = bordure primaire.
 class _DayChip extends StatelessWidget {
   final DateTime day;
-  final int loadMin, capMin;
+  final int loadMin;
+  final int? capMin;
   final bool fits, selected;
   final VoidCallback onTap;
   const _DayChip(
@@ -347,7 +348,7 @@ class _DayChip extends StatelessWidget {
         ? 'repos'
         : !fits
             ? 'plein'
-            : '${_fmtHm(loadMin).replaceAll(' ', '')}/${_fmtHm(capMin).replaceAll(' ', '')}';
+            : '${_fmtHm(loadMin).replaceAll(' ', '')}${capMin == null ? '' : '/${_fmtHm(capMin!).replaceAll(' ', '')}'}';
     final dim = !fits;
     return InkWell(
       onTap: onTap,
@@ -371,7 +372,7 @@ class _DayChip extends StatelessWidget {
           Text(sub,
               style: TextStyle(
                   fontSize: 10,
-                  color: !fits && capMin > 0 ? kBAttention : kBText3,
+                  color: !fits && capMin != 0 ? kBAttention : kBText3,
                   fontFeatures: const [FontFeature.tabularFigures()])),
         ]),
       ),

@@ -3151,19 +3151,6 @@ class FirestoreSync {
     }
   }
 
-  /// Capacité de planification par jour (`data/meta.weekCapacityMin`),
-  /// complétée par les défauts si absente ou partielle.
-  Future<Map<String, int>> fetchWeekCapacity() async {
-    if (uid == null) return defaultWeekCapacity();
-    try {
-      final snap = await _meta().get();
-      final data = snap.data() as Map<String, dynamic>?;
-      return parseWeekCapacity(data?['weekCapacityMin']);
-    } catch (_) {
-      return defaultWeekCapacity();
-    }
-  }
-
   /// Programmation automatique (`data/meta.autoPlan`) : lu chaque matin par
   /// la routine Claude via plan_day / get_user_context ; false = mode manuel.
   Stream<bool> streamAutoPlan() {
@@ -3460,14 +3447,6 @@ class FirestoreSync {
   Future<void> saveDayWindow(DayWindow w) async {
     if (uid == null) return;
     await _meta().set({'dayWindow': w.toJson()}, SetOptions(merge: true));
-  }
-
-  Future<void> saveWeekCapacity(Map<String, int> capacity) async {
-    if (uid == null) return;
-    await _meta().set(
-      {'weekCapacityMin': parseWeekCapacity(capacity)},
-      SetOptions(merge: true),
-    );
   }
 
   /// Restaure les contextes GTD personnalisés depuis une sauvegarde.
