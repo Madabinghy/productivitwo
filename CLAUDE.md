@@ -310,9 +310,17 @@ L'utilisateur **merge chaque PR dès qu'elle est créée**, pour la tester aussi
   orphelins : refaire une **PR propre** depuis `origin/main` (n'inclure que les
   fichiers voulus).
 - **Claude merge lui-même ses PR** (accord user 2026-10-30) dès que la CI est verte, sans conflit ni
-  commentaire de revue ouvert : merge simple, jamais de force-push, puis il le signale. Les déploiements
-  (`firebase deploy --only functions` / `hosting`) restent à l'utilisateur : Claude les rappelle à chaque merge
-  qui en a besoin.
+  commentaire de revue ouvert : merge simple, jamais de force-push, puis il le signale.
+- **Un merge sur `main` = un déploiement** : `deploy-web-functions.yml` met en ligne le web ET les Cloud Functions,
+  personne n'a de commande à lancer. **Seules les règles et index Firestore restent manuels** (`firestore.rules`,
+  `firestore.indexes.json`) : Claude le rappelle à chaque merge qui y touche (GitHub › Actions › « Deploy Web +
+  Functions » › Run workflow › `firestore`, ou `firebase deploy --only firestore:rules,firestore:indexes`). Autre cas à
+  signaler : une PR qui RETIRE une Cloud Function fait échouer le déploiement des fonctions tant que l'utilisateur ne
+  l'a pas relancé à la main avec `functions` et « allow_deletions » coché. Les « ⚠️ `firebase deploy --only
+  functions` » notés ailleurs dans ce fichier datent d'avant : ne plus les rappeler.
+- **La CI d'une PR** (`pr-build.yml`) : analyse, tests et compilation web si `lib/`, `test/` ou le pubspec changent ;
+  compilation et tests du serveur si `functions/` change. Un nouveau test serveur doit être ajouté à la liste du script
+  `test` de `functions/package.json`, sinon il ne tourne pas.
 
 ---
 
@@ -3157,7 +3165,7 @@ Secrets : toute comparaison passe par `secretsMatch()` (temps constant) — jama
 3. Ajouter dans `tools/list` (tableau dans `mcpHandler` — `index.ts`)
 4. Ajouter le `else if` dans `tools/call` (`index.ts`) + importer depuis `execute.ts`
 
-Après modification : `npm run build` dans `functions/`, puis `firebase deploy --only functions`.
+Après modification : `npm test` dans `functions/` (compile puis teste) ; le déploiement se fait tout seul au merge.
 
 **Trajectoire des objectifs** (2026-10, lot 1 = modèle + MCP + logique pure, rien de visible) : `StrategicObjective.metric
 {label, unit, startValue, targetValue}` (version chiffrée de `kpiTarget`, qui reste le texte), `readings[] {id, date
@@ -3425,7 +3433,7 @@ Schema Firestore :
 Compilée séparément du mobile. Accès via token API + `getCustomToken`.
 Affiche : projets Gantt, documents HTML, assistant IA.
 
-**Build + deploy web :**
+**Build + deploy web** (automatique au merge sur `main` ; à la main seulement en secours) :
 ```
 flutter build web --release --no-tree-shake-icons --pwa-strategy=none
 firebase deploy --only hosting
