@@ -575,37 +575,56 @@ class WeekHoursHero extends StatelessWidget {
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
-              child: Semantics(
-                button: true,
-                label: 'Rang ${r.level} sur $kRankMax, ${r.name} · $status${next == null ? '' : ' · $next'} · touche pour ta stratégie de la semaine',
-                child: InkWell(
-                  key: const ValueKey('rank-tile'),
-                  onTap: openPlan,
-                  child: ExcludeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text('7 JOURS · RANG ${r.level} SUR $kRankMax${rn.frozen ? ' ❄' : ''}',
-                            key: const ValueKey('rank-tile-level'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
-                        const SizedBox(height: 5),
-                        // Le nom du rang en entier : réduit s'il est long, jamais coupé.
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(r.name, key: const ValueKey('rank-tile-name'), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kBText, height: 1.18)),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(status, key: const ValueKey('rank-tile-status'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: statusColor, height: 1.25)),
-                        if (next != null)
-                          Text(next, key: const ValueKey('rank-tile-next'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kBText2, height: 1.25)),
-                      ]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // Le titre du rang ouvre tous les rangs ; le reste de la carte, la stratégie.
+                Semantics(
+                  button: true,
+                  label: 'Rang ${r.level} sur $kRankMax, ${r.name} · touche pour voir tous les rangs',
+                  child: InkWell(
+                    key: const ValueKey('rank-tile-title'),
+                    onTap: () => showHoursRankSheet(context, logic, h),
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 4, 5),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Text('7 JOURS · RANG ${r.level} SUR $kRankMax${rn.frozen ? ' ❄' : ''}',
+                              key: const ValueKey('rank-tile-level'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
+                          const SizedBox(height: 5),
+                          // Le nom du rang en entier : réduit s'il est long, jamais coupé.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(r.name, key: const ValueKey('rank-tile-name'), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kBText, height: 1.18)),
+                          ),
+                        ]),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: '$status${next == null ? '' : ' · $next'} · touche pour ta stratégie de la semaine',
+                    child: InkWell(
+                      key: const ValueKey('rank-tile'),
+                      onTap: openPlan,
+                      child: ExcludeSemantics(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 3, 4, 4),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Text(status, key: const ValueKey('rank-tile-status'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: statusColor, height: 1.25)),
+                            if (next != null)
+                              Text(next, key: const ValueKey('rank-tile-next'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kBText2, height: 1.25)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
             ),
             Tooltip(
               message: gaugeLabel,
