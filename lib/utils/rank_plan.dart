@@ -170,15 +170,6 @@ String planDayName(DateTime d) => _names[d.weekday - 1];
 String lastWeekLabel(DateTime day, int min, {bool planned = false}) =>
     planned ? 'prévu ${planDayName(day)} d\'avant : ${spanExact(min)}' : '${planDayName(day)} dernier : ${spanExact(min)}';
 
-/// Demain en un mot : facile de monter quand il y a peu à remplacer, dur à tenir quand il y a beaucoup.
-enum DayWeight { easy, normal, hard }
-
-DayWeight weightOf(int lastWeekMin, int level) {
-  final avg = rankFloorMin(math.max(1, level)) / 7;
-  if (lastWeekMin <= avg * .65) return DayWeight.easy;
-  return lastWeekMin >= avg * 1.3 ? DayWeight.hard : DayWeight.normal;
-}
-
 /// Le temps actif déjà posé au programme d'un jour : blocs à faire, hors pauses, besoins de base et détente ; deux
 /// blocs en parallèle ne comptent qu'une fois. [fromMin] = seulement ce qui reste après cette minute du jour.
 int postedActiveMin(DailySchedule s, Map<String, Activity> byId, {int fromMin = 0}) {

@@ -8,6 +8,7 @@ import 'package:productivitwo_v1/hours_rank_now.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/game_rules.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
+import 'package:productivitwo_v1/utils/rank_band.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/day_planner_screen.dart';
@@ -107,29 +108,6 @@ class DayRuleBar extends StatelessWidget {
   }
 }
 
-/// « Demain · mardi dernier : 1 h 38 · bon jour pour monter ».
-class DayRuleTomorrow extends StatelessWidget {
-  final DayRule rule;
-  const DayRuleTomorrow({super.key, required this.rule});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = rule.today;
-    final day = DateTime(t.year, t.month, t.day + 1);
-    final min = rule.past[1];
-    final hint = switch (weightOf(min, rule.level)) { DayWeight.easy => ' · facile de monter', DayWeight.hard => ' · dur à tenir', DayWeight.normal => '' };
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Text('Demain · ${lastWeekLabel(day, min)}$hint',
-          key: const ValueKey('day-rule-tomorrow'),
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(fontSize: 12, height: 1.25, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7))),
-    );
-  }
-}
-
 /// La stratégie vivait sur l'appareil jusqu'au 2026-12-22 : elle passe une fois dans le compte (main.dart).
 class RankGoalStore {
   static const _key = 'rank_goal';
@@ -148,8 +126,8 @@ class RankGoalStore {
   }
 }
 
-Future<void> showRankPlanSheet(BuildContext context, AppLogic logic, WeekHours h, {PlanSchedules? schedules, DateTime? now}) =>
-    showFiche<void>(context, builder: (ctx, scroll) => RankPlanSheet(logic: logic, h: h, schedules: schedules, scroll: scroll, now: now));
+Future<void> showRankPlanSheet(BuildContext context, AppLogic logic, WeekHours h, {PlanSchedules? schedules, DateTime? now, DateTime? day}) =>
+    showFiche<void>(context, builder: (ctx, scroll) => RankPlanSheet(logic: logic, h: h, schedules: schedules, scroll: scroll, now: now, day: day));
 
 class RankPlanSheet extends StatefulWidget {
   final AppLogic logic;
@@ -157,7 +135,10 @@ class RankPlanSheet extends StatefulWidget {
   final PlanSchedules? schedules;
   final ScrollController? scroll;
   final DateTime? now;
-  const RankPlanSheet({super.key, required this.logic, required this.h, this.schedules, this.scroll, this.now});
+
+  /// Le jour ouvert en premier (aujourd'hui sinon).
+  final DateTime? day;
+  const RankPlanSheet({super.key, required this.logic, required this.h, this.schedules, this.scroll, this.now, this.day});
 
   @override
   State<RankPlanSheet> createState() => _RankPlanSheetState();
@@ -175,7 +156,7 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
   int get _goal => _saved?.goal ?? defaultGoal(_rule.level);
   Map<String, int> get _edits => _saved?.edits ?? const {};
   Map<String, int> _posted = const {};
-  int _picked = 0;
+  late int _picked = math.max(0, DateTime.utc((widget.day ?? _rule.today).year, (widget.day ?? _rule.today).month, (widget.day ?? _rule.today).day).difference(DateTime.utc(_rule.today.year, _rule.today.month, _rule.today.day)).inDays);
 
   @override
   void initState() {
@@ -259,61 +240,28 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
     final sel = plan[p];
     final posted = _posted[planYmd(sel.day)] ?? 0;
     String named(int l) => rankUnlocked(l, top) ? 'rang $l · ${rankName(l)}' : 'rang $l';
-    const barH = 130.0;
 
     Widget column(int i) {
       final d = plan[i];
-      final col = d.delta >= 0 ? kHoursActive : kHoursLoss;
-      double hh(int m) => barH * m / maxV;
+      final t = postedTop(i);
       return Expanded(
-        child: Semantics(
-          button: true,
-          label: '${planDayName(d.day)}, ${spanExact(d.min)} prévues, ${lastWeekLabel(d.day, d.lastWeek, planned: d.lastWeekPlanned)}, rang ${d.level} le soir${postedTop(i) > 0 ? ', ${spanExact(_posted[planYmd(d.day)]!)} au programme' : ''}',
-          child: InkWell(
-            key: ValueKey('rank-plan-day-$i'),
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => setState(() => _picked = i),
-            child: ExcludeSemantics(
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(color: i == p ? cs.onSurface.withValues(alpha: .09) : null, borderRadius: BorderRadius.circular(10)),
-                child: Column(children: [
-                  Text('${d.level}', key: ValueKey('rank-plan-level-$i'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kRankGold)),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: barH + 2,
-                    child: Stack(alignment: Alignment.bottomCenter, children: [
-                      Positioned(
-                        left: 5,
-                        right: 5,
-                        bottom: 0,
-                        height: hh(d.min),
-                        child: DecoratedBox(decoration: BoxDecoration(color: col.withValues(alpha: i == 0 ? .45 : 1), borderRadius: const BorderRadius.vertical(top: Radius.circular(5)))),
-                      ),
-                      // Aujourd'hui : ce qui est déjà fait, en plein.
-                      if (i == 0) Positioned(left: 5, right: 5, bottom: 0, height: hh(math.min(_rule.done, d.min)), child: ColoredBox(color: col)),
-                      if (postedTop(i) > 0)
-                        Positioned(
-                          key: ValueKey('rank-plan-t-$i'),
-                          left: 0,
-                          right: 0,
-                          bottom: i == 0 ? hh(_rule.done) : 0,
-                          height: math.max(5, hh(postedTop(i)) - (i == 0 ? hh(_rule.done) : 0)),
-                          child: const CustomPaint(painter: PostedT()),
-                        ),
-                      Positioned(left: 1, right: 1, bottom: hh(d.lastWeek), height: 2, child: CustomPaint(painter: RankDashes(cs.onSurface))),
-                    ]),
-                  ),
-                  const SizedBox(height: 5),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('${d.min ~/ 60}h${'${d.min % 60}'.padLeft(2, '0')}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(i == 0 ? 'auj.' : '${planDayName(d.day).substring(0, 3)}.', style: TextStyle(fontSize: 11.5, color: mute))),
-                ]),
-              ),
-            ),
-          ),
+        child: RankDayColumn(
+          key: ValueKey('rank-plan-day-$i'),
+          level: d.level,
+          levelKey: ValueKey('rank-plan-level-$i'),
+          postedKey: ValueKey('rank-plan-t-$i'),
+          min: d.min,
+          lastWeek: d.lastWeek,
+          today: i == 0,
+          done: i == 0 ? _rule.done : 0,
+          posted: _posted[planYmd(d.day)] ?? 0,
+          maxV: maxV,
+          barH: 130,
+          name: i == 0 ? 'auj.' : '${planDayName(d.day).substring(0, 3)}.',
+          picked: i == p,
+          label:
+              '${planDayName(d.day)}, ${spanExact(d.min)} prévues, ${lastWeekLabel(d.day, d.lastWeek, planned: d.lastWeekPlanned)}, rang ${d.level} le soir${t > 0 ? ', ${spanExact(_posted[planYmd(d.day)]!)} au programme' : ''}',
+          onTap: () => setState(() => _picked = i),
         ),
       );
     }
@@ -420,6 +368,231 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
           child: TextButton(key: const ValueKey('rank-plan-reset'), onPressed: () => _set(edits: const {}), child: const Text('Répartir à parts égales')),
         ),
       links,
+    ]);
+  }
+}
+
+/// Un jour de la stratégie (feuille « Monter de rang » et carte des 7 jours) : le rang du soir, l'effort en barre — vert
+/// = plus que la semaine passée, ambre = moins —, le même jour la semaine passée en pointillé, le T du temps posé.
+class RankDayColumn extends StatelessWidget {
+  final int level, min, lastWeek, done, posted, maxV;
+  final bool today, past, picked;
+  final double barH;
+  final String name, label;
+  final Key? levelKey, postedKey;
+  final VoidCallback onTap;
+  const RankDayColumn({
+    super.key,
+    required this.level,
+    required this.min,
+    required this.lastWeek,
+    required this.maxV,
+    required this.barH,
+    required this.name,
+    required this.label,
+    required this.onTap,
+    this.today = false,
+    this.past = false,
+    this.picked = false,
+    this.done = 0,
+    this.posted = 0,
+    this.levelKey,
+    this.postedKey,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final col = min >= lastWeek ? kHoursActive : kHoursLoss;
+    // Dans la carte (barres courtes), tout se resserre.
+    final tight = barH < 100;
+    double hh(int m) => barH * m / maxV;
+    Widget fit(String t, TextStyle style, {Key? key}) => FittedBox(fit: BoxFit.scaleDown, child: Text(t, key: key, maxLines: 1, softWrap: false, style: style));
+    return Semantics(
+      button: true,
+      selected: picked,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: Container(
+            padding: EdgeInsets.symmetric(vertical: tight ? 3 : 6),
+            decoration: BoxDecoration(color: picked ? cs.onSurface.withValues(alpha: .09) : null, borderRadius: BorderRadius.circular(10)),
+            child: Column(children: [
+              fit('$level', TextStyle(fontSize: tight ? 14 : 15, height: 1.2, fontWeight: FontWeight.w800, color: kRankGold), key: levelKey),
+              SizedBox(height: tight ? 4 : 6),
+              SizedBox(
+                height: barH + 2,
+                child: Stack(alignment: Alignment.bottomCenter, children: [
+                  Positioned(
+                    left: 5,
+                    right: 5,
+                    bottom: 0,
+                    height: hh(min),
+                    child: DecoratedBox(
+                        decoration: BoxDecoration(color: col.withValues(alpha: today ? .45 : (past ? .6 : 1)), borderRadius: const BorderRadius.vertical(top: Radius.circular(5)))),
+                  ),
+                  // Aujourd'hui : ce qui est déjà fait, en plein.
+                  if (today) Positioned(left: 5, right: 5, bottom: 0, height: hh(math.min(done, min)), child: ColoredBox(color: col)),
+                  if (posted > 0)
+                    Positioned(
+                      key: postedKey,
+                      left: 0,
+                      right: 0,
+                      bottom: hh(done),
+                      height: math.max(5, hh(posted)),
+                      child: const CustomPaint(painter: PostedT()),
+                    ),
+                  Positioned(left: 1, right: 1, bottom: hh(lastWeek), height: 2, child: CustomPaint(painter: RankDashes(cs.onSurface))),
+                ]),
+              ),
+              SizedBox(height: tight ? 3 : 5),
+              fit('${min ~/ 60}h${'${min % 60}'.padLeft(2, '0')}', TextStyle(fontSize: tight ? 11.5 : 12, height: 1.25, fontWeight: FontWeight.w700)),
+              fit(name, TextStyle(fontSize: 11.5, height: 1.25, color: cs.onSurface.withValues(alpha: .6))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// La semaine dans la carte des 7 jours (maquette validée 2026-12-22 « La semaine sous le widget ») : la stratégie de
+/// « Monter de rang » du lundi au dimanche. Toucher un jour = son détail dessous ; « Ma semaine › » = les réglages.
+class RankWeekChart extends StatefulWidget {
+  final AppLogic logic;
+  final WeekHours h;
+  final PlanSchedules? schedules;
+  final DateTime? now;
+  const RankWeekChart({super.key, required this.logic, required this.h, this.schedules, this.now});
+
+  @override
+  State<RankWeekChart> createState() => _RankWeekChartState();
+}
+
+class _RankWeekChartState extends State<RankWeekChart> {
+  /// Le programme des jours restants est relu au plus toutes les dix minutes, ou dès que celui d'aujourd'hui bouge.
+  static const _fresh = Duration(minutes: 10);
+
+  List<DailySchedule> _programme = const [];
+  DateTime? _readAt;
+  String _seen = '';
+  String? _picked;
+
+  DayRule get _rule => dayRuleNow(widget.logic, widget.h, now: widget.now);
+  List<DateTime> get _dates {
+    final t = _rule.today;
+    return [for (var i = 1; i <= 7; i++) DateTime(t.year, t.month, t.day - t.weekday + i)];
+  }
+
+  String get _todaySig => '${planYmd(_rule.today)}|${[for (final b in widget.logic.todayBlocks) '${b.id}${b.status}${b.startTime}${b.durationMin}'].join(',')}';
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(RankWeekChart old) {
+    super.didUpdateWidget(old);
+    if (_readAt == null || _todaySig != _seen || DateTime.now().difference(_readAt!) > _fresh) _read();
+  }
+
+  Future<void> _read() async {
+    final f = widget.schedules;
+    if (f == null) return;
+    _readAt = DateTime.now();
+    _seen = _todaySig;
+    try {
+      final list = await f(planYmd(_rule.today), planYmd(_dates.last));
+      if (mounted) setState(() => _programme = list);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final mute = cs.onSurface.withValues(alpha: .7);
+    final rule = _rule;
+    final dates = _dates;
+    final today = planYmd(rule.today);
+    final byId = {for (final a in widget.logic.state.activities) a.id: a};
+    final nowMin = (widget.now ?? DateTime.now()).difference(rule.today).inMinutes;
+    final band = rankBand(
+      facts: weekFactsNow(widget.logic, widget.h, dates, now: widget.now),
+      dates: dates,
+      saved: widget.logic.rankGoal,
+      posted: {for (final s in _programme) s.date: postedActiveMin(s, byId, fromMin: s.date == today ? nowMin : 0)},
+    );
+    final days = [for (final d in dates) band.dayOf(d)!];
+    final maxV = days.fold(8 * 60, (m, d) => math.max(m, math.max(math.max(d.min, d.lastWeek), d.covered)));
+    final sel = days.firstWhere((d) => planYmd(d.day) == _picked, orElse: () => band.dayOf(rule.today)!);
+    bool isToday(BandDay d) => d.day == rule.today;
+    String said(BandDay d) => isToday(d)
+        ? 'aujourd\'hui : ${spanExact(d.done)} sur ${spanExact(d.min)}'
+        : '${planDayName(d.day)} : ${spanExact(d.min)} ${d.planned ? 'visées' : 'faites'}';
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (i, d) in days.indexed)
+            Expanded(
+              child: RankDayColumn(
+                key: ValueKey('hero-day-$i'),
+                level: d.level,
+                levelKey: ValueKey('hero-level-$i'),
+                postedKey: ValueKey('hero-t-$i'),
+                min: d.min,
+                lastWeek: d.lastWeek,
+                today: isToday(d),
+                past: !d.planned,
+                done: d.done,
+                posted: d.posted,
+                maxV: maxV,
+                barH: 66,
+                name: isToday(d) ? 'auj.' : '${planDayName(d.day).substring(0, 3)}.',
+                picked: identical(d, sel),
+                label: '${said(d)}, la semaine passée ${spanExact(d.lastWeek)}, rang ${d.level} le soir${d.posted > 0 ? ', ${spanExact(d.posted)} au programme' : ''}',
+                onTap: () => setState(() => _picked = planYmd(d.day)),
+              ),
+            ),
+        ]),
+      ),
+      InkWell(
+        key: const ValueKey('hero-week'),
+        onTap: () async {
+          await showRankPlanSheet(context, widget.logic, widget.h, schedules: widget.schedules, now: widget.now, day: sel.planned ? sel.day : null);
+          if (mounted) _read();
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(said(sel), key: const ValueKey('hero-said'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.3, fontWeight: FontWeight.w700)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(
+                    TextSpan(text: 'semaine passée ${spanExact(sel.lastWeek)}', children: [
+                      if (sel.posted > 0)
+                        TextSpan(text: ' · ${isToday(sel) ? 'encore posé' : 'posé'} ${spanExact(sel.posted)}', style: const TextStyle(color: kPostedBlue, fontWeight: FontWeight.w700)),
+                    ]),
+                    key: const ValueKey('hero-detail'),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(fontSize: 12, height: 1.3, color: mute),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            const Text('Ma semaine ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kHoursActive)),
+          ]),
+        ),
+      ),
     ]);
   }
 }

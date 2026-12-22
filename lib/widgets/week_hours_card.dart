@@ -683,23 +683,15 @@ class WeekHoursHero extends StatelessWidget {
             ),
           ]),
         ),
-        if (rule != null)
+        // La semaine, puis la règle du jour dessous (2026-12-22).
+        if (rule != null) ...[
+          RankWeekChart(logic: logic, h: h, schedules: schedules, now: now),
           InkWell(
             key: const ValueKey('day-rule'),
             onTap: openPlan,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: Column(children: [
-                DayRuleBar(rule: rule),
-                const SizedBox(height: 6),
-                Row(children: [
-                  Expanded(child: DayRuleTomorrow(rule: rule)),
-                  const SizedBox(width: 8),
-                  const Text('Ma semaine ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kHoursActive)),
-                ]),
-              ]),
-            ),
+            child: Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 10), child: DayRuleBar(rule: rule)),
           ),
+        ],
       ]),
     );
   }
