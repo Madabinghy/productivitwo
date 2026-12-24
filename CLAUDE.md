@@ -2886,6 +2886,11 @@ en répétitions) n'est jamais proposée. Serveur : `update_activity {minPerHit:
 `get_user_context` porte `chronoOff` ; la règle d'office reste appliquée par l'app. Le jour de la mise à jour, le chrono déjà fait
 dans la journée peut ajouter des coches à celles posées à la main.
 
+**Minuteur d'une routine : une seule coche** (2026-12-24, bug user : minuteur de 5 min sur Soins, coché à la fin, puis « c'était pour
+quelle routine ? » à l'arrêt cochait encore) : la coche de fin de minuteur porte l'id de la session (`AppLogic.countRoutineTimer`,
+`askedHitId`) et l'arrêt du chrono ne demande plus rien quand la session a déjà donné sa coche (`routineCountedIn`) ; pareil après le +1
+automatique d'une séance de sport. Un minuteur arrêté avant la fin, ou un chrono lancé sans routine, pose toujours la question.
+
 **Durée réglée = minuteur, pas ▶** (2026-11-19, retour user sur la feuille Journée parfaite) : sur la ligne d'une routine, le lanceur
 unique suit cet ordre — Planifier 🧭 · ■ si le chrono de l'activité liée tourne · **⏱ minuteur à la durée réglée (`timerMin`)**, même avec
 une activité liée (il démarre l'activité liée ET le décompte, `_startRoutineTimer`) · ▶ chrono de l'activité liée seulement sans durée

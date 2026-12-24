@@ -1232,7 +1232,8 @@ class AppLogic implements HuntStore {
         if (r.linkedActivityId != s.activityId) continue;
         if (hasTimeHits(r, state.activities)) continue; // « 1 coche = n min » : c'est le chrono qui compte ses coches
         if (state.habitHits.any((h) => h.habitId == r.id && !h.ts.isBefore(start))) continue;
-        incHabit(r.id, 1, livedDate(now, dayStartMin), sound: false);
+        // Coche rattachée à la session : l'arrêt du chrono ne redemande pas « pour quelle routine ? ».
+        incHabit(r.id, 1, livedDate(now, dayStartMin), hitIds: [askedHitId(r.id, s.id, 1)]);
         onSportRoutineCounted?.call(r);
       }
     }
@@ -1261,6 +1262,39 @@ class AppLogic implements HuntStore {
       onTimeHits?.call(r, earned - given, earned * per);
     }
   }
+
+  /// Sessions dont le minuteur d'une routine est allé au bout : on sait déjà pour quelle routine c'était.
+  final Set<String> _timerRoutineSessions = {};
+
+  /// Le minuteur de la routine [routineId] est allé au bout, le chrono continue. La coche porte l'id de la
+  /// session, pour que l'arrêt du chrono ne la compte pas une deuxième fois ([routineCountedIn]).
+  void countRoutineTimer(String routineId, DateTime day) {
+    Session? open;
+    for (final s in state.sessions) {
+      if (s.deleted || s.endAt != null) continue;
+      if (open == null || s.startAt.isAfter(open.startAt)) open = s;
+    }
+    if (open != null) _timerRoutineSessions.add(open.id);
+    final r = state.activities.where((a) => a.id == routineId).firstOrNull;
+    // « 1 coche = n min » : c'est le chrono qui pose les coches, pas la fin du minuteur.
+    if (r != null && hasTimeHits(r, state.activities)) {
+      checkTimeHits();
+      return;
+    }
+    // Deuxième minuteur dans la même session : le rang suivant, jamais le même id.
+    var k = 1;
+    if (open != null) {
+      while (state.habitHits.any((h) => h.id == askedHitId(routineId, open!.id, k))) {
+        k++;
+      }
+    }
+    // L'alarme de fin sonne déjà : pas de son de +1 par-dessus.
+    incHabit(routineId, 1, day, hitIds: open == null ? null : [askedHitId(routineId, open.id, k)], sound: false);
+  }
+
+  /// Le temps de cette session a déjà donné sa coche à une routine : plus rien à demander à l'arrêt.
+  bool routineCountedIn(Session s) =>
+      _timerRoutineSessions.contains(s.id) || state.habitHits.any((h) => h.id.startsWith('ask-') && h.id.contains('-${s.id}-'));
 
   void tickBlockTransition() {
     // Bascule de journée vécue (ou premier tick) → règlement de la veille.

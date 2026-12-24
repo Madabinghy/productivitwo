@@ -231,5 +231,27 @@ void main() {
       logic.stopActive(notify: false);
       expect(count(logic), 2);
     });
+
+    test('minuteur allé au bout avec deux routines sur l\'activité : une coche, plus de question à l\'arrêt', () {
+      Activity soin(String id) => Activity(id: id, domainId: 'd', name: id, type: 'habit', habitFreq: HabitFreq.daily, habitTarget: 1, linkedActivityId: 'act', timerMin: 5, createdAt: DateTime(2026, 1, 1));
+      final logic = app(soin('matin'), 6);
+      logic.state.activities.add(soin('soir'));
+      int hits(String id) => logic.state.habitHits.where((h) => h.habitId == id).length;
+      final now = DateTime.now();
+      final open = logic.state.sessions.single;
+      expect(logic.routineCountedIn(open), isFalse); // sans minuteur, la question reste posée
+      logic.countRoutineTimer('soir', now);
+      expect((hits('matin'), hits('soir')), (0, 1));
+      final ended = logic.stopActive(notify: false)!;
+      expect(logic.routineCountedIn(ended), isTrue);
+      expect((hits('matin'), hits('soir')), (0, 1));
+    });
+
+    test('deux minuteurs dans la même session : deux coches aux ids différents', () {
+      final logic = app(rangement(per: null), 12);
+      logic.countRoutineTimer('rangement', DateTime.now());
+      logic.countRoutineTimer('rangement', DateTime.now());
+      expect(logic.state.habitHits.map((h) => h.id).toSet().length, 2);
+    });
   });
 }

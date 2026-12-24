@@ -46,7 +46,7 @@ import 'package:productivitwo_v1/utils/routine_moments.dart' show parseMomentWin
 import 'package:productivitwo_v1/widgets/moments_editor_sheet.dart';
 import 'package:productivitwo_v1/utils/block_queue.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart';
-import 'package:productivitwo_v1/utils/routine_cover.dart' show askedHitId, askedHits, hasTimeHits, routinesToAsk;
+import 'package:productivitwo_v1/utils/routine_cover.dart' show askedHitId, askedHits, routinesToAsk;
 import 'package:productivitwo_v1/utils/duration_fmt.dart' show fmtMin;
 import 'package:productivitwo_v1/utils/habit_reconcile.dart';
 import 'package:productivitwo_v1/widgets/routines_day_view.dart' show routineTodayCount;
@@ -3080,14 +3080,7 @@ class _AppRootState extends State<AppRoot>
       // On NE coupe PAS l'activité : le décompte retiré (_countdownEndsAt=null)
       // fait basculer l'UI en chrono count-up → le temps continue de se logguer.
       final now = DateTime.now();
-      // « 1 coche = n min » : c'est le chrono qui pose les coches, pas la fin du minuteur.
-      final timed = logic.state.activities.where((a) => a.id == routineId).firstOrNull;
-      if (timed != null && hasTimeHits(timed, logic.state.activities)) {
-        logic.checkTimeHits();
-      } else {
-        // L'alarme de fin sonne déjà : pas de son de +1 par-dessus.
-        logic.incHabit(routineId, 1, DateTime(now.year, now.month, now.day), sound: false);
-      }
+      logic.countRoutineTimer(routineId, DateTime(now.year, now.month, now.day));
       // Mode 5 min du donjon : la routine est allée à son terme → on franchit le
       // nœud. (Sur annulation on ne passe jamais ici → pas d'avancement.)
       if (expNode != null && !logic.state.expeditionCleared.contains(expNode)) {
@@ -3583,7 +3576,7 @@ class _AppRootState extends State<AppRoot>
     final min = s.duration.inMinutes;
     final cands = routinesToAsk(s.activityId, logic.state.activities, min);
     if (cands.isEmpty) return;
-    if (logic.state.habitHits.any((h) => h.id.startsWith('ask-') && h.id.contains('-${s.id}-'))) return;
+    if (logic.routineCountedIn(s)) return; // minuteur de la routine allé au bout, ou question déjà répondue
     final act = logic.state.activities.firstWhereOrNull((a) => a.id == s.activityId);
     String fmt(int m) => m >= 60 ? '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}' : '$m min';
     await Future<void>.delayed(const Duration(milliseconds: 350));
