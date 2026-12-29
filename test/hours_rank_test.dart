@@ -4,7 +4,7 @@ import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 WeekHours hours(int activeMin, {int leavingMin = 0}) =>
-    WeekHours(activeMin: activeMin, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: leavingMin, dayActive: const [], days: const []);
+    WeekHours(activeMin: activeMin, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: leavingMin, dayActive: const [], days: const []);
 
 void main() {
   test('un rang toutes les 4 h, 25 rangs, le sommet à 100 h', () {

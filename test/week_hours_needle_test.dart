@@ -10,7 +10,7 @@ import 'package:productivitwo_v1/widgets/week_hours_card.dart';
 void main() {
   WeekHours hours({HoursKind now = HoursKind.free, int active = 480, int leaving = 180}) => WeekHours(
         activeMin: active,
-        basicMin: 0,
+        wellMin: 0,
         sleepMin: 600,
         prevActiveMin: 0,
         leavingMin: leaving,
@@ -141,13 +141,15 @@ void main() {
     expect(t.binding.hasScheduledFrame, isFalse);
   });
 
-  test('needleSpins : un tour dès qu\'on entre dans la détente, le sommeil ou un besoin, ou qu\'on en sort', () {
+  test('needleSpins : un tour dès qu\'on entre dans la détente, le sommeil, ou qu\'on en sort', () {
     expect(needleSpins(HoursKind.free, HoursKind.active), isFalse);
     expect(needleSpins(HoursKind.active, HoursKind.free), isFalse);
     expect(needleSpins(HoursKind.active, HoursKind.active), isFalse);
     expect(needleSpins(HoursKind.free, HoursKind.leisure), isTrue);
     expect(needleSpins(HoursKind.active, HoursKind.sleep), isTrue);
-    expect(needleSpins(HoursKind.basic, HoursKind.free), isTrue);
+    expect(needleSpins(HoursKind.well, HoursKind.free), isFalse);
+    expect(needleSpins(HoursKind.active, HoursKind.well), isFalse);
+    expect(needleSpins(HoursKind.well, HoursKind.leisure), isTrue);
     expect(needleSpins(HoursKind.leisure, HoursKind.sleep), isTrue);
     expect(needleSpins(HoursKind.sleep, HoursKind.sleep), isFalse);
   });

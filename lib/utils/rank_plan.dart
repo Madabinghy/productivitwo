@@ -4,7 +4,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
 import 'package:productivitwo_v1/utils/planning.dart';
-import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock, isBasicNeedName;
+import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock, isBasicNeedName, isRestBlock;
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
 import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -38,17 +38,6 @@ class DayRule {
   int get tonight => rankLevelOf(baseMin + done);
   bool get kept => leftFor(level) == 0;
   bool reachable(int l) => leftFor(l) <= leftMin;
-
-  /// Les rangs marqués sur la règle : le sien (s'il demande quelque chose), le suivant, et celui d'après s'il tient
-  /// dans une très grosse journée.
-  List<int> get marks => [
-        if (needFor(level) > 0) level,
-        if (level < kRankMax) level + 1,
-        if (level + 2 <= kRankMax && needFor(level + 2) <= kPlanDayMax) level + 2,
-      ];
-
-  /// Le bout de la règle, en minutes.
-  int get spanMin => [60, done, for (final l in marks) needFor(l)].reduce(math.max) * 109 ~/ 100;
 }
 
 DayRule dayRule({
@@ -170,13 +159,13 @@ String planDayName(DateTime d) => _names[d.weekday - 1];
 String lastWeekLabel(DateTime day, int min, {bool planned = false}) =>
     planned ? 'prévu ${planDayName(day)} d\'avant : ${spanExact(min)}' : '${planDayName(day)} dernier : ${spanExact(min)}';
 
-/// Le temps actif déjà posé au programme d'un jour : blocs à faire, hors pauses, besoins de base et détente ; deux
+/// Le temps actif déjà posé au programme d'un jour : blocs à faire, hors pauses, repos et détente ; deux
 /// blocs en parallèle ne comptent qu'une fois. [fromMin] = seulement ce qui reste après cette minute du jour.
 int postedActiveMin(DailySchedule s, Map<String, Activity> byId, {int fromMin = 0}) {
   final spans = <(int, int)>[];
   for (final b in s.blocks) {
     if (b.status != 'pending' || b.category == 'break' || b.durationMin <= 0) continue;
-    if (b.isLeisureBlock || isLeisureId(b.activityId) || isBasicNeedBlock(b, byId)) continue;
+    if (b.isLeisureBlock || isLeisureId(b.activityId) || isRestBlock(b, byId)) continue;
     final p = b.startTime.split(':');
     final at = (int.tryParse(p.first) ?? 0) * 60 + (p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
     spans.add((at, at + b.durationMin));

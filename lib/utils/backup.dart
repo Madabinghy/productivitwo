@@ -52,6 +52,7 @@ const List<String> kBackupMetaKeys = [
   'hoursRankTop',
   'rankGoal',
   'lifeNatures',
+  'activeSides',
   'minimumPeriods',
   'acquired',
   'acquireAsked',

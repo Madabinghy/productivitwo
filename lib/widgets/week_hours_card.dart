@@ -4,17 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart';
+import 'package:productivitwo_v1/utils/active_sides.dart' show wellShareSentence;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, kBText, kBText2, kBText3;
+import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
 /// Redessiné le 2026-11-18 (maquette « Couleurs de la jauge », choix user) : palette plus vive, temps libre en tirets,
-/// une graduation par jour, et « le socle d'abord » : besoins → sommeil → détente → actif.
+/// une graduation par jour, et « le socle d'abord » : sommeil → détente → bien-être → projets.
 /// Aiguille et repère (maquette validée 2026-11-19) : l'aiguille suit ce qui tourne maintenant, le triangle blanc
 /// dit ce qui tournait il y a 7 jours à la même minute.
 /// L'aiguille qui redescend (maquette validée 2026-11-19, demande user) : sans chrono, l'aiguille quitte les tirets et
@@ -24,7 +26,8 @@ import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 const kHoursActive = Color(0xFF3DDC84);
 const kHoursActiveHi = Color(0xFFB4F7D0);
 const kHoursLeisure = Color(0xFFF08BC0);
-const kHoursBasic = Color(0xFFFFD479);
+/// Le bien-être, l'autre côté des heures actives (2026-12-29, maquette validée « Heures actives, projets et bien-être »).
+const kHoursWell = Color(0xFFB794FF);
 const kHoursSleep = Color(0xFF6F92F2);
 const kHoursFree = Color(0xFF7FF0D6);
 const kHoursLoss = Color(0xFFF5B041);
@@ -35,7 +38,7 @@ const _kHatchBase = Color(0xFF0F2A1E);
 Color hoursKindColor(HoursKind k) => switch (k) {
       HoursKind.active => kHoursActive,
       HoursKind.leisure => kHoursLeisure,
-      HoursKind.basic => kHoursBasic,
+      HoursKind.well => kHoursWell,
       HoursKind.sleep => kHoursSleep,
       HoursKind.free => kHoursFree,
     };
@@ -47,12 +50,12 @@ String _deltaLabel(int min) {
   return h == 0 ? 'comme les 7 jours d\'avant' : '${h > 0 ? '+' : '−'}${h.abs()} h sur les 7 jours d\'avant';
 }
 
-/// Le compteur : arc de 240° (les 168 h). Le socle d'abord (choix user 2026-11-18) : besoins de base (ils remplissent
-/// le bout arrondi du départ) → sommeil → détente, puis l'actif, puis le temps libre en tirets. L'actif touche le
+/// Le compteur : arc de 240° (les 168 h). Le socle d'abord (choix user 2026-11-18) : sommeil (il remplit le bout
+/// arrondi du départ) → détente, puis les heures actives (bien-être en violet, projets en vert), puis le temps libre en tirets. L'actif touche le
 /// temps libre, dans lequel il grandit. Le filet intérieur, sous le vert = les heures actives des 7 jours d'avant
 /// ([showPrev]).
 ///
-/// L'aiguille suit ce que tu fais (maquette validée 2026-11-20, variante A) : sommeil, détente, besoins de base →
+/// L'aiguille suit ce que tu fais (maquette validée 2026-11-20, variante A) : sommeil, détente →
 /// au bout du morceau en cours, qui s'éclaire ; sans chrono → elle recule dans le vert, là où il s'arrêtera demain
 /// à la même heure si rien n'est fait ([GaugeLayout.idleAt]), le bout du vert qui la dépasse est hachuré ; chrono
 /// ACTIF → elle passe de l'autre côté, là où le vert arrivera demain à fond ([GaugeLayout.fullAt], 24 h moins
@@ -62,7 +65,7 @@ String _deltaLabel(int min) {
 /// Deux façons de changer de place (demande user 2026-11-21) :
 /// - un chrono ACTIF qui démarre ou s'arrête (sans chrono ↔ actif, les deux bouts du vert) : l'aiguille monte ou
 ///   redescend en une minute ([kNeedleTravel]) ;
-/// - un changement de MODE vers ou depuis la détente, le sommeil ou un besoin de base : elle fait un tour entier,
+/// - un changement de MODE vers ou depuis la détente ou le sommeil : elle fait un tour entier,
 ///   se pose sur le morceau en dépassant un peu puis revient ([kNeedleSpin]), pendant qu'un rond à la couleur du
 ///   mode s'ouvre au centre.
 const kNeedleTravel = Duration(seconds: 60);
@@ -70,7 +73,7 @@ const kNeedleSpin = Duration(milliseconds: 1800);
 
 /// Le mode change-t-il « de monde » ? Vrai dès que l'un des deux n'est ni « sans chrono » ni « actif ».
 bool needleSpins(HoursKind from, HoursKind to) {
-  bool green(HoursKind k) => k == HoursKind.free || k == HoursKind.active;
+  bool green(HoursKind k) => k == HoursKind.free || isActiveKind(k);
   return from != to && !(green(from) && green(to));
 }
 
@@ -330,16 +333,17 @@ class _GaugePainter extends CustomPainter {
     }
     final end = g.end;
     final idle = h.nowKind == HoursKind.free;
-    final working = h.nowKind == HoursKind.active;
+    final working = isActiveKind(h.nowKind);
     // Ce qui sort d'ici demain si rien : hachuré (sans chrono, et pendant un chrono actif : c'est ce qu'il rattrape).
     if ((idle || working) && h.leavingMin > 0 && g.activeLen > 0) {
       final from = g.idleAt, to = g.activeEnd;
       canvas.drawArc(rect, from, to - from, false, band(_kHatchBase));
+      // Les rayures gardent la couleur de leur côté.
+      final wellEnd = g.arcs.where((a) => a.kind == HoursKind.well).fold(from, (_, a) => a.start + a.len);
       final px = math.max(1.3, w * .0085);
       final step = px / r;
-      final stripe = band(kHoursActive.withValues(alpha: .8));
       for (var d = from + step; d < to - .001; d += step * 2) {
-        canvas.drawArc(rect, d, math.min(step, to - d), false, stripe);
+        canvas.drawArc(rect, d, math.min(step, to - d), false, band((d < wellEnd ? kHoursWell : kHoursActive).withValues(alpha: .8)));
       }
     }
 
@@ -452,7 +456,7 @@ class _GaugePainter extends CustomPainter {
   bool shouldRepaint(covariant _GaugePainter o) =>
       o.h.activeMin != h.activeMin ||
       o.h.leisureMin != h.leisureMin ||
-      o.h.basicMin != h.basicMin ||
+      o.h.wellMin != h.wellMin ||
       o.h.sleepMin != h.sleepMin ||
       o.h.prevActiveMin != h.prevActiveMin ||
       o.h.leavingMin != h.leavingMin ||
@@ -501,7 +505,10 @@ class WeekHoursCard extends StatelessWidget {
                       key: const ValueKey('week-hours-rank'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: kRankGold)),
                   // Le reste du cadran, dans son ordre et à ses couleurs.
                   Wrap(spacing: 10, runSpacing: 1, children: [
-                    if (h.basicMin > 0) _part('week-hours-basic', '${spanLabel(h.basicMin)} de besoins', kHoursBasic),
+                    if (h.wellMin > 0) ...[
+                      _part('week-hours-project', '${spanLabel(h.projectMin)} de projets', kHoursActive),
+                      _part('week-hours-well', '${spanLabel(h.wellMin)} de bien-être', kHoursWell),
+                    ],
                     if (h.sleepMin > 0) _part('week-hours-sleep', '${spanLabel(h.sleepMin)} de sommeil', kHoursSleep),
                     if (h.leisureMin > 0) _part('week-hours-leisure', '${spanLabel(h.leisureMin)} de détente', kHoursLeisure),
                     if (h.untrackedMin > 0) _part('week-hours-free', '${spanLabel(h.untrackedMin)} libres', kHoursFree),
@@ -540,7 +547,7 @@ class WeekHoursCard extends StatelessWidget {
 
 /// La jauge des 7 jours et le rang en UNE carte, en tête d'Aujourd'hui (proposition B validée le 2026-12-12,
 /// « la jauge en tête ») : elle remplace la tuile carrée de la jauge et la tuile du rang. À gauche le rang, son nom,
-/// la barre jusqu'au suivant, demain si rien et demain à fond (tap = l'échelle de tous les rangs) ; à droite la
+/// ce qu'il faut aujourd'hui (tap = l'échelle de tous les rangs, la stratégie) ; à droite la
 /// jauge, ▼ ce qui tournait il y a 7 jours et les heures actives (tap = la feuille des 7 jours).
 class WeekHoursHero extends StatelessWidget {
   final AppLogic logic;
@@ -683,15 +690,15 @@ class WeekHoursHero extends StatelessWidget {
             ),
           ]),
         ),
-        // La semaine, puis la règle du jour dessous (2026-12-22).
-        if (rule != null) ...[
-          RankWeekChart(logic: logic, h: h, schedules: schedules, now: now),
-          InkWell(
-            key: const ValueKey('day-rule'),
-            onTap: openPlan,
-            child: Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 10), child: DayRuleBar(rule: rule)),
-          ),
-        ],
+        // La semaine, puis les heures actives en deux couleurs sur l'échelle des rangs (2026-12-29, à la place de la
+        // règle du jour : ce qu'il faut aujourd'hui se lit à gauche de la jauge).
+        if (rule != null) RankWeekChart(logic: logic, h: h, schedules: schedules, now: now),
+        const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
+        InkWell(
+          key: const ValueKey('hours-sides'),
+          onTap: () => showActiveSides(context, logic),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 9), child: ActiveSidesBar(h: h, level: r.level)),
+        ),
       ]),
     );
   }
@@ -726,7 +733,7 @@ class HoursMomentLine extends StatelessWidget {
 }
 
 /// Les deux lignes de demain s'affichent quand l'aiguille parle de demain : sans chrono, ou pendant un chrono actif.
-bool hoursShowsTomorrow(WeekHours h) => h.nowKind == HoursKind.free || h.nowKind == HoursKind.active;
+bool hoursShowsTomorrow(WeekHours h) => h.nowKind == HoursKind.free || isActiveKind(h.nowKind);
 
 /// « Demain si rien · ↘ 55 h · −12 h 27 » (où va l'aiguille sans chrono) ou, [full], « Demain à fond · ↗ 79 h ·
 /// +11 h 33 » (où elle va pendant un chrono actif).
@@ -777,10 +784,18 @@ Future<void> showWeekHoursSheet(BuildContext context, AppLogic logic) {
   return showFiche<void>(context, builder: (ctx, scroll) => _WeekHoursSheet(logic: logic, scroll: scroll));
 }
 
-class _WeekHoursSheet extends StatelessWidget {
+class _WeekHoursSheet extends StatefulWidget {
   final AppLogic logic;
   final ScrollController scroll;
   const _WeekHoursSheet({required this.logic, required this.scroll});
+
+  @override
+  State<_WeekHoursSheet> createState() => _WeekHoursSheetState();
+}
+
+class _WeekHoursSheetState extends State<_WeekHoursSheet> {
+  AppLogic get logic => widget.logic;
+  ScrollController get scroll => widget.scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -788,6 +803,7 @@ class _WeekHoursSheet extends StatelessWidget {
     final mute = cs.onSurface.withValues(alpha: .6);
     final h = weekHoursNow(logic, DateTime.now());
     final leisure = h.dayLeisure.sublist(h.dayLeisure.length - 7);
+    final well = h.dayWell.sublist(h.dayWell.length - 7);
     // Les 7 derniers jours calendaires (le plus ancien, en partie dans la fenêtre, n'a pas de barre).
     final days = h.days.sublist(h.days.length - 7);
     final values = h.dayActive.sublist(h.dayActive.length - 7);
@@ -833,8 +849,8 @@ class _WeekHoursSheet extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 1, children: [
-            if (h.activeMin > 0) _sheetPart('${spanLabel(h.activeMin)} actives', kHoursActive),
-            if (h.basicMin > 0) _sheetPart('${spanLabel(h.basicMin)} de besoins', kHoursBasic),
+            if (h.projectMin > 0) _sheetPart('${spanLabel(h.projectMin)} de projets', kHoursActive),
+            if (h.wellMin > 0) _sheetPart('${spanLabel(h.wellMin)} de bien-être', kHoursWell),
             if (h.sleepMin > 0) _sheetPart('${spanLabel(h.sleepMin)} de sommeil', kHoursSleep),
             if (h.leisureMin > 0) _sheetPart('${spanLabel(h.leisureMin)} de détente', kHoursLeisure),
             if (h.untrackedMin > 0) _sheetPart('${spanLabel(h.untrackedMin)} libres', kHoursFree),
@@ -844,6 +860,28 @@ class _WeekHoursSheet extends StatelessWidget {
       const SizedBox(height: 14),
       // Le rang : un toutes les 4 h actives ; tap = l'échelle.
       HoursRankBlock(logic: logic, h: h),
+      const SizedBox(height: 12),
+      // Les deux côtés des heures actives, et la porte du rangement des domaines (2026-12-29).
+      Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+        decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .05), borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level),
+          const SizedBox(height: 9),
+          Text(wellShareSentence(h.wellMin, h.activeMin), key: const ValueKey('week-hours-share'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.35)),
+          InkWell(
+            key: const ValueKey('week-hours-sort'),
+            onTap: () async {
+              await showActiveSides(context, logic);
+              if (mounted) setState(() {});
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text('Ranger mes domaines ›', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kHoursWell)),
+            ),
+          ),
+        ]),
+      ),
       const SizedBox(height: 12),
       // L'aiguille et le triangle, en clair, puis ce que ça change : la minute d'il y a 7 jours sort, celle de maintenant entre.
       Container(
@@ -869,27 +907,27 @@ class _WeekHoursSheet extends StatelessWidget {
         TextSpan(style: TextStyle(fontSize: 12.5, height: 1.45, color: mute), children: [
           TextSpan(text: 'L\'aiguille', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(
-              text: ' suit ce que tu fais. Un chrono actif qui démarre ou s\'arrête : elle monte ou redescend en une minute. Détente, sommeil, besoins : elle fait un tour et se pose dessus. Sans chrono, elle recule dans le vert, là où il s\'arrêtera demain à la même heure si tu ne '
+              text: ' suit ce que tu fais. Un chrono actif qui démarre ou s\'arrête : elle monte ou redescend en une minute. Détente, sommeil : elle fait un tour et se pose dessus. Sans chrono, elle recule dans tes heures actives, là où elles s\'arrêteront demain à la même heure si tu ne '
                   'fais rien : la partie hachurée est ce qui sort de ta fenêtre d\'ici là. Dès qu\'un chrono actif tourne, elle passe de l\'autre côté, au bout de '
-                  'la bande claire : là où ton vert arrivera demain si tu y vas à fond, c\'est-à-dire tout le temps d\'ici là sauf ta nuit. C\'est un plafond. '),
+                  'la bande claire : là où tu arriveras demain si tu y vas à fond, c\'est-à-dire tout le temps d\'ici là sauf ta nuit. C\'est un plafond. '),
           TextSpan(text: 'Le triangle blanc', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(
               text: ' montre de la même façon ce que tu faisais il y a 7 jours à la même minute (rien de tracé : il se pose là où va l\'aiguille sans chrono ; actif : au bout de la bande claire) : '
                   'c\'est la minute qui sort de ta fenêtre. Alignés, tu fais pareil. '),
-          const TextSpan(text: 'Le vert', style: TextStyle(fontWeight: FontWeight.w700, color: kHoursActive)),
-          TextSpan(text: ', tes heures actives, touche ton temps libre et grandit dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
-          const TextSpan(text: 'Les crans dans le vert', style: TextStyle(fontWeight: FontWeight.w700, color: kRankGold)),
+          const TextSpan(text: 'Le vert et le violet', style: TextStyle(fontWeight: FontWeight.w700, color: kHoursActive)),
+          TextSpan(text: ', tes projets et ton bien-être, sont tes heures actives : elles touchent ton temps libre et grandissent dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
+          const TextSpan(text: 'Les crans', style: TextStyle(fontWeight: FontWeight.w700, color: kRankGold)),
           const TextSpan(text: ' : un rang toutes les 4 h actives. Le trait doré est le seuil du rang suivant. '),
-          TextSpan(text: 'Le filet sous le vert', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
+          TextSpan(text: 'Le filet dessous', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           TextSpan(text: ' : les 7 jours d\'avant, ${hoursLabel(h.prevActiveMin)} actives · ${_deltaLabel(h.deltaMin)}.'),
         ]),
         key: const ValueKey('week-hours-reading'),
       ),
       const SizedBox(height: 14),
-      row(kHoursBasic, 'Besoins de base', 'repas, sieste', h.basicMin),
-      row(kHoursSleep, 'Sommeil', 'tes nuits', h.sleepMin),
+      row(kHoursActive, 'Projets', 'ce que tu construis', h.projectMin),
+      row(kHoursWell, 'Bien-être', 'toi, repas compris', h.wellMin),
+      row(kHoursSleep, 'Sommeil', 'tes nuits, tes siestes', h.sleepMin),
       row(kHoursLeisure, 'Détente', leisureActivityIds.isEmpty ? 'aucun domaine' : 'loisirs, jeux', h.leisureMin),
-      row(kHoursActive, 'Actif', 'tout le reste', h.activeMin),
       row(kHoursFree, 'Libre', 'pas encore investi', h.untrackedMin),
       if (leisureActivityIds.isEmpty)
         Padding(
@@ -929,11 +967,16 @@ class _WeekHoursSheet extends StatelessWidget {
                 Container(
                   width: 26,
                   height: math.max(4, 80 * values[i] / maxV),
-                  decoration: BoxDecoration(
-                    color: values[i] == 0 ? cs.onSurface.withValues(alpha: .08) : kHoursActive.withValues(alpha: i == 6 ? 1 : .75),
-                    borderRadius: BorderRadius.circular(5),
-                    border: i == 6 ? Border.all(color: cs.onSurface, width: 1.5) : null,
-                  ),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .08), borderRadius: BorderRadius.circular(5)),
+                  foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: i == 6 ? Border.all(color: cs.onSurface, width: 1.5) : null),
+                  // Les projets en bas, le bien-être dessus.
+                  child: values[i] == 0
+                      ? null
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (well[i] > 0) Expanded(flex: well[i], child: ColoredBox(color: kHoursWell.withValues(alpha: i == 6 ? 1 : .75))),
+                          if (values[i] > well[i]) Expanded(flex: values[i] - well[i], child: ColoredBox(color: kHoursActive.withValues(alpha: i == 6 ? 1 : .75))),
+                        ]),
                 ),
                 const SizedBox(height: 6),
                 Text(_dayLetters[days[i].weekday - 1], style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: i == 6 ? cs.onSurface : mute)),
@@ -953,7 +996,7 @@ class _WeekHoursSheet extends StatelessWidget {
           Text(
               h.leavingMin > 0
                   ? 'D\'ici demain, ${hoursLabel(h.leavingMin)} actives sortent de la fenêtre : il faudra les refaire pour ne pas redescendre.'
-                  : 'Rien d\'actif ne sort de la fenêtre d\'ici demain : tout ce que tu fais d\'actif fait grandir le vert.',
+                  : 'Rien d\'actif ne sort de la fenêtre d\'ici demain : tout ce que tu fais d\'actif fait grandir ton total.',
               style: TextStyle(fontSize: 12.5, color: mute)),
         ]),
       ),

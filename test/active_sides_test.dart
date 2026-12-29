@@ -1,0 +1,148 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/active_sides.dart';
+import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/widgets/active_sides_view.dart';
+import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero;
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final now = DateTime(2026, 12, 29, 15);
+  Domain d(String id, String name) => Domain(id: id, name: name);
+  final domains = [d('b', 'Business'), d('sp', 'Spiritualité'), d('m', 'Musculation'), d('f', 'Finances'), d('c', 'Chill'), d('n', 'Sommeil')];
+  final acts = [
+    Activity(id: 'kingdom', domainId: 'b', name: 'Kingdom'),
+    Activity(id: 'manger', domainId: 'b', name: 'Manger'),
+    Activity(id: 'prier', domainId: 'sp', name: 'Prier'),
+    Activity(id: 'muscu', domainId: 'm', name: 'Muscu'),
+    Activity(id: 'jeux', domainId: 'c', name: 'Jeux vidéo'),
+    Activity(id: 'dodo', domainId: 'n', name: 'Sommeil'),
+    Activity(id: 'sieste', domainId: 'm', name: 'Sieste'),
+  ];
+  Session s(String a, int day, int hour, int min) =>
+      Session(id: '$a$day$hour', activityId: a, startAt: DateTime(2026, 12, day, hour), endAt: DateTime(2026, 12, day, hour).add(Duration(minutes: min)));
+  List<Session> sessions() => [for (var i = 23; i < 29; i++) s('kingdom', i, 6, 290), for (var i = 23; i < 29; i++) s('prier', i, 4, 100), s('muscu', 28, 18, 90), s('manger', 28, 12, 30), s('sieste', 28, 15, 30)];
+
+  Future<void> inter() async {
+    final f = FontLoader('Inter');
+    for (final w in ['Regular', 'SemiBold', 'Bold', 'ExtraBold']) {
+      f.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Inter-$w.ttf').readAsBytesSync())));
+    }
+    await f.load();
+  }
+
+  tearDown(() => wellActivityIds = {});
+
+  test('rangement d\'office par nature, le choix à la main gagne, détente et nuit à part', () {
+    expect(sidedDomains(domains, acts, const {}).map((x) => x.id), ['b', 'sp', 'm', 'f']);
+    expect([for (final x in sidedDomains(domains, acts, const {})) isWellDomain(x, acts, natures: const {}, sides: const {})], [false, true, true, false]);
+    expect(wellIdsOf(domains, acts, natures: const {}, sides: const {}), containsAll(['prier', 'muscu']));
+    final sides = parseActiveSides({'b': 'well', 'sp': 'project', 'x': 'autre'});
+    expect(sides, {'b': 'well', 'sp': 'project'});
+    final ids = wellIdsOf(domains, acts, natures: const {}, sides: sides);
+    expect(ids.contains('kingdom'), isTrue);
+    expect(ids.contains('prier'), isFalse);
+  });
+
+  test('le total ne dépend pas du rangement ; repas en bien-être, sieste avec le sommeil', () {
+    WeekHours h(Set<String> well) => weekHours(sessions: sessions(), activities: acts, now: now, wellIds: well);
+    final a = h({'prier', 'muscu'}), b = h({'kingdom'});
+    expect(a.projectMin, 1740);
+    expect(a.wellMin, 600 + 90 + 30);
+    expect(a.sleepMin, 30);
+    expect(b.activeMin, a.activeMin);
+    expect(b.wellMin, 1740 + 30);
+  });
+
+  testWidgets('la carte et la feuille des 7 jours montrent les deux côtés', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Platform.environment['SHOT_DIR'];
+    if (dir != null) await inter();
+    t.view.physicalSize = const Size(390, 1500);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final n = DateTime.now();
+    final mine = [
+      for (var i = 0; i < 7; i++) ...[
+        Session(id: 'k$i', activityId: 'kingdom', startAt: n.subtract(Duration(hours: 24 * i + 6)), endAt: n.subtract(Duration(hours: 24 * i + 2))),
+        Session(id: 'p$i', activityId: 'prier', startAt: n.subtract(Duration(hours: 24 * i + 9)), endAt: n.subtract(Duration(hours: 24 * i + 7))),
+        Session(id: 'd$i', activityId: 'dodo', startAt: n.subtract(Duration(hours: 24 * i + 18)), endAt: n.subtract(Duration(hours: 24 * i + 11))),
+        Session(id: 'j$i', activityId: 'jeux', startAt: n.subtract(Duration(hours: 24 * i + 10)), endAt: n.subtract(Duration(hours: 24 * i + 9))),
+      ],
+    ];
+    final logic = AppLogic(AppState(domains: domains, activities: acts, sessions: mine, habitProgress: []), () {})..metaLoaded = true;
+    logic.refreshLeisure();
+    final shot = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(
+      key: shot,
+      child: MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+        home: Scaffold(body: SafeArea(child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.all(12), child: WeekHoursHero(logic: logic, hours: weekHoursNow(logic, n)))))),
+      ),
+    ));
+    await t.pump();
+    Future<void> save(String name) async {
+      if (dir == null) return;
+      await t.runAsync(() async {
+        final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+
+    expect(t.widget<Text>(find.byKey(const ValueKey('active-sides-project'))).textSpan!.toPlainText(), 'Projets 28 h');
+    expect(t.widget<Text>(find.byKey(const ValueKey('active-sides-well'))).textSpan!.toPlainText(), 'Bien-être 14 h');
+    await save('carte');
+    await t.tap(find.byKey(const Key('hours-tile')));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(t.widget<Text>(find.byKey(const ValueKey('week-hours-share'))).data, 'Environ une heure active sur 3 est allée à toi.');
+    await save('feuille');
+    await t.ensureVisible(find.byKey(const ValueKey('week-hours-reading')));
+    await t.tap(find.byKey(const ValueKey('week-hours-sort')));
+    await t.pumpAndSettle();
+    expect(find.text('Ce qui compte pour toi'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('la barre et le rangement : toucher un côté déplace les heures, pas le rang', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Platform.environment['SHOT_DIR'];
+    if (dir != null) await inter();
+    t.view.physicalSize = const Size(390, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final logic = AppLogic(AppState(domains: domains, activities: acts, sessions: sessions(), habitProgress: []), () {});
+    final shot = GlobalKey();
+    await t.pumpWidget(MaterialApp(
+      theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+      home: RepaintBoundary(key: shot, child: Scaffold(body: ActiveSidesSheet(logic: logic, scroll: ScrollController(), now: now))),
+    ));
+    String part(String k) => t.widget<Text>(find.byKey(ValueKey(k))).textSpan!.toPlainText();
+    expect(part('active-sides-project'), 'Projets 29 h');
+    expect(part('active-sides-well'), 'Bien-être 12 h');
+    expect(find.text('Heures actives 41 h', findRichText: true), findsOneWidget);
+    expect(find.text('Chill'), findsNothing);
+    expect(t.getSize(find.byKey(const ValueKey('side-b-well'))).height, greaterThanOrEqualTo(44));
+    expect(t.takeException(), isNull);
+    if (dir != null) {
+      await t.runAsync(() async {
+        final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/rangement.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+    await t.tap(find.byKey(const ValueKey('side-sp-project')));
+    await t.pump();
+    expect(logic.activeSides, {'sp': 'project'});
+    expect(part('active-sides-project'), 'Projets 39 h');
+    expect(part('active-sides-well'), 'Bien-être 2 h');
+    expect(find.text('Heures actives 41 h', findRichText: true), findsOneWidget);
+  });
+}

@@ -82,6 +82,7 @@ import 'package:productivitwo_v1/widgets/miracle_passage.dart' show MiraclePassa
 import 'package:productivitwo_v1/widgets/week_review_screen.dart' show showWeekReviewScreen, WeekReviewCard, WeekIntentionCard;
 import 'package:productivitwo_v1/widgets/freedom_screens.dart' show PendingUrgeCard;
 import 'package:productivitwo_v1/utils/modules.dart';
+import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -1221,7 +1222,7 @@ class TodayViewState extends State<TodayView> {
     final st = widget.logic.state;
     final open = [for (final s in st.sessions) if (s.endAt == null && !s.deleted) s.activityId].join(',');
     final night = sleepAheadNow(widget.logic);
-    final key = '${now.day}-${now.hour}-${now.minute}|${st.sessions.length}|$open|${leisureActivityIds.length}|$night';
+    final key = '${now.day}-${now.hour}-${now.minute}|${st.sessions.length}|$open|${leisureActivityIds.length}|${Object.hashAllUnordered(wellActivityIds)}|$night';
     if (key != _hoursKey || _hours == null) {
       _hoursKey = key;
       _hours = weekHoursNow(widget.logic, now);

@@ -10,7 +10,10 @@ import 'package:productivitwo_v1/utils/week_hours.dart';
 class WeekFacts {
   final DayRule rule;
   final Map<String, int> active;
-  const WeekFacts({required this.rule, required this.active});
+
+  /// La part du bien-être, par jour, aujourd'hui compris (2026-12-29).
+  final Map<String, int> well;
+  const WeekFacts({required this.rule, required this.active, this.well = const {}});
 }
 
 /// [known] : la règle du jour déjà calculée.
@@ -20,6 +23,7 @@ WeekFacts weekFacts({
   required DateTime now,
   required List<DateTime> dates,
   Set<String> leisureIds = const {},
+  Set<String> wellIds = const {},
   int dayStartMin = 0,
   DayRule? known,
 }) {
@@ -38,15 +42,22 @@ WeekFacts weekFacts({
   for (var d = DateTime(first.year, first.month, first.day - 7); d.isBefore(rule.today) && !d.isAfter(dates.last); d = DateTime(d.year, d.month, d.day + 1)) {
     days.add(d);
   }
+  final before = days.length;
+  if (!rule.today.isBefore(DateTime(first.year, first.month, first.day - 7)) && !rule.today.isAfter(dates.last)) days.add(rule.today);
   if (days.isEmpty) return WeekFacts(rule: rule, active: const {});
-  final v = activeMinBetween(
+  final v = activeSplitBetween(
     sessions: sessions,
     activities: activities,
     now: now,
     leisureIds: leisureIds,
+    wellIds: wellIds,
     cuts: [for (final d in days) d.add(Duration(minutes: dayStartMin)), livedDayEnd(days.last, dayStartMin)],
   );
-  return WeekFacts(rule: rule, active: {for (var i = 0; i < days.length; i++) planYmd(days[i]): v[i]});
+  return WeekFacts(rule: rule, active: {
+    for (var i = 0; i < before; i++) planYmd(days[i]): v[i].$1,
+  }, well: {
+    for (var i = 0; i < days.length; i++) planYmd(days[i]): v[i].$2,
+  });
 }
 
 class BandDay {

@@ -57,12 +57,12 @@ test("détente : le choix de l'app gagne, sinon le nom", () => {
   assert.deepEqual([...leisureIds([{ id: "c", name: "Chill" }, { id: "b", name: "Business" }], acts, undefined)], ["j"]);
 });
 
-test("posé au programme : sans pause, repas ni détente, le parallèle une fois", () => {
+test("posé au programme : sans pause ni détente, repas compris, le parallèle une fois", () => {
   const b = (startTime, durationMin, o = {}) => ({ title: "Travail", category: "project", status: "pending", startTime, durationMin, ...o });
   const blocks = [b("09:00", 120), b("10:00", 90), b("12:00", 60, { title: "Déjeuner" }), b("14:00", 15, { category: "break" }), b("15:00", 60, { status: "done" }), b("20:00", 60, { timeBlock: "leisure" }), b("21:00", 60, { activityId: "j" })];
   const names = new Map(acts.map((a) => [a.id, a.name]));
-  assert.equal(postedActiveMin(blocks, names, new Set(["j"])), 150);
-  assert.equal(postedActiveMin(blocks, names, new Set(["j"]), 630), 60);
+  assert.equal(postedActiveMin(blocks, names, new Set(["j"])), 210);
+  assert.equal(postedActiveMin(blocks, names, new Set(["j"]), 630), 120);
 });
 
 test("régler : refus clairs, changer de rang efface les jours, le reste est gardé", () => {

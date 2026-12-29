@@ -100,6 +100,7 @@ import 'package:productivitwo_v1/utils/embers.dart' show EmberSpend;
 import 'package:productivitwo_v1/utils/rest_periods.dart' show parseRestPeriods;
 import 'package:productivitwo_v1/utils/hard_days.dart' show parseHardDays;
 import 'package:productivitwo_v1/utils/work_split.dart' show parseProjectSides;
+import 'package:productivitwo_v1/utils/active_sides.dart' show parseActiveSides;
 import 'package:productivitwo_v1/utils/minimum.dart' show parseMinimumPeriods, minimumPeriodsToJson;
 import 'package:productivitwo_v1/utils/seasons.dart' show parseSeasons;
 import 'package:productivitwo_v1/utils/acquired.dart' show parseAcquired, parseAcquireAsked;
@@ -1881,6 +1882,7 @@ class _AppRootState extends State<AppRoot>
       final freezes = parseRestPeriods(m['freezes']);
       final hardDays = parseHardDays(m['hardDays']);
       final sides = parseProjectSides(m['projectSides']);
+      final activeSides = parseActiveSides(m['activeSides']);
       final rankGoal = RankGoal.from(m['rankGoal']);
       unawaited(_shareDeviceChoices(m));
       final rankTopRemote = (m['hoursRankTop'] as num?)?.toInt();
@@ -1936,6 +1938,7 @@ class _AppRootState extends State<AppRoot>
           freezes.map((x) => x.toJson().toString()).join('|') == logic.freezes.map((x) => x.toJson().toString()).join('|') &&
           hardDays.join('|') == logic.hardDays.join('|') &&
           sides.toString() == logic.projectSides.toString() &&
+          mapEquals(activeSides, logic.activeSides) &&
           rankTop == logic.hoursRankTop &&
           (rankGoal == null ? logic.rankGoal == null : rankGoal.sameAs(logic.rankGoal)) &&
           modules.sameAs(logic.modules) &&
@@ -1993,6 +1996,8 @@ class _AppRootState extends State<AppRoot>
       logic.freezes = freezes;
       logic.hardDays = hardDays;
       logic.projectSides = sides;
+      logic.activeSides = activeSides;
+      logic.refreshLeisure();
       logic.hoursRankTop = rankTop;
       logic.rankGoal = rankGoal;
       logic.modules = modules;

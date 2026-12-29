@@ -169,7 +169,7 @@ const kRuleGroceries = GameRule('La liste de courses', [
 const kRuleHoursRank = GameRule('Les rangs', [
   RuleCard('🪜', 'Un rang toutes les 4 heures',
       'Ton rang vient de tes heures actives des 7 derniers jours : un rang toutes les 4 h, 25 rangs, le sommet à 100 h.'),
-  RuleCard('🟢', 'Ce qui compte', 'Tout ton temps actif : le vert de la jauge. Sommeil, repas et détente ne comptent pas.'),
+  RuleCard('🟢', 'Ce qui compte', 'Tout ton temps actif, projets et bien-être ensemble (le vert et le violet), repas et douche compris. Sommeil, sieste et détente ne comptent pas.'),
   RuleCard('⏳', 'Il redescend tout seul',
       'La fenêtre glisse : une heure d’il y a 7 jours qui sort te fait redescendre si tu ne la remplaces pas. La règle du jour, dans Aujourd’hui, dit ce qu’il manque pour le garder ce soir.'),
   RuleCard('📅', 'La barre à dépasser',

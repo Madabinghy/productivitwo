@@ -19,13 +19,16 @@ void main() {
       s('m', DateTime(2026, 11, 11, 12), 30),
       s('w', DateTime(2026, 11, 3, 10), 60), // avant la fenêtre : les 7 jours d'avant
     ]);
-    expect(h.activeMin, 120);
+    // Le repas compte dans le bien-être, donc dans les heures actives (2026-12-29).
+    expect(h.activeMin, 150);
+    expect(h.projectMin, 120);
     expect(h.sleepMin, 420);
-    expect(h.basicMin, 30);
+    expect(h.wellMin, 30);
     expect(h.untrackedMin, kWeekHoursMin - 570);
     expect(h.prevActiveMin, 60);
-    expect(h.deltaMin, 60);
-    expect(h.dayActive.last, 120);
+    expect(h.deltaMin, 90);
+    expect(h.dayActive.last, 150);
+    expect(h.dayWell.last, 30);
   });
 
   test('ce qui sort de la fenêtre d\'ici demain et sommeil prioritaire', () {
@@ -39,28 +42,28 @@ void main() {
     expect(h.sleepMin, 60);
   });
 
-  test('détente : comptée à part, jamais dans l\'actif ; le sommeil et les repas priment', () {
+  test('détente : comptée à part, jamais dans l\'actif ; le sommeil prime', () {
     final all = [...acts, Activity(id: 'j', domainId: 'chill', name: 'Jeux vidéo')];
     final sessions = [
       s('w', DateTime(2026, 11, 11, 9), 120),
       s('j', DateTime(2026, 11, 11, 10), 120), // chevauche 1 h de travail : la détente prime sur l'actif
       s('j', DateTime(2026, 11, 10, 20), 90),
-      s('m', DateTime(2026, 11, 10, 20), 30), // le repas prime sur la détente
+      s('m', DateTime(2026, 11, 10, 20), 30), // manger en jouant : la détente prime
       s('j', DateTime(2026, 11, 2, 20), 45), // les 7 jours d'avant
     ];
     final h = weekHours(now: now, activities: all, sessions: sessions, leisureIds: {'j'});
     expect(h.activeMin, 60);
-    expect(h.leisureMin, 120 + 60);
-    expect(h.basicMin, 30);
-    expect(h.trackedMin, 60 + 180 + 30);
+    expect(h.leisureMin, 120 + 90);
+    expect(h.wellMin, 0);
+    expect(h.trackedMin, 60 + 210);
     expect(h.prevLeisureMin, 45);
     expect(h.dayActive.last, 60);
     expect(h.dayLeisure.last, 120);
-    expect(h.dayLeisure[h.dayLeisure.length - 2], 60);
-    // Sans domaine de détente, tout reste actif comme avant.
+    expect(h.dayLeisure[h.dayLeisure.length - 2], 90);
+    // Sans domaine de détente, tout reste actif, repas compris.
     final plain = weekHours(now: now, activities: all, sessions: sessions);
     expect(plain.leisureMin, 0);
-    expect(plain.activeMin, 180 + 60);
+    expect(plain.activeMin, 180 + 90);
   });
 
   test('petites durées : en minutes sous une heure, et un arc jamais invisible', () {
@@ -78,8 +81,8 @@ void main() {
     expect(f.length, 5);
     expect(f[0], closeTo(12 / 168, 1e-9));
     // 30 min = 0,3 % du cadran : dessiné au plancher de 3° sur 240.
-    expect(f[1], closeTo(3 / 240, 1e-9));
-    expect(f[2], 0);
+    expect(f[2], closeTo(3 / 240, 1e-9));
+    expect(f[1], 0);
     expect(f.fold<double>(0, (a, b) => a + b), closeTo(1, 1e-9));
     // Rien de tracé : tout le cadran est libre.
     final empty = gaugeFractions(weekHours(now: now, activities: all, sessions: const []));
@@ -103,7 +106,7 @@ void main() {
     expect(h.pastKind, HoursKind.active);
     expect(h.pastName, 'Travail');
     expect(hoursMomentLabel(h.nowKind, h.nowName, now: true), 'Détente · Jeux vidéo');
-    expect(hoursMoveSentence(h.nowKind, h.pastKind), 'La détente avance, le vert recule.');
+    expect(hoursMoveSentence(h.nowKind, h.pastKind), 'La détente avance, le temps des projets recule.');
 
     // Rien ne tourne, rien ne tournait : la jauge ne bouge pas.
     final idle = weekHours(now: now, activities: all, sessions: [s('w', DateTime(2026, 11, 4, 15, 1), 60), s('w', DateTime(2026, 11, 11, 13), 60)]);
@@ -121,7 +124,7 @@ void main() {
     ]);
     expect(both.nowKind, HoursKind.sleep);
     expect(hoursMomentLabel(both.nowKind, both.nowName, now: true), 'Sommeil');
-    expect(hoursMoveSentence(HoursKind.active, HoursKind.free), 'Le vert avance, ton temps libre recule.');
+    expect(hoursMoveSentence(HoursKind.active, HoursKind.free), 'Le temps des projets avance, ton temps libre recule.');
   });
 
   test('sans chrono, l\'aiguille dit où sera le vert demain si rien : ce qui sort des 24 premières heures', () {
@@ -184,7 +187,7 @@ void main() {
     expect(g.fullAt, greaterThan(g.activeEnd));
     expect(g.fullAt, lessThanOrEqualTo(g.end));
     // Un cadran presque plein : la bande claire s'arrête au bout du cadran.
-    final full = WeekHours(activeMin: kWeekHoursMin - 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const []);
+    final full = WeekHours(activeMin: kWeekHoursMin - 60, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const []);
     final gf = gaugeLayout(full);
     expect(gf.fullAt, lessThanOrEqualTo(gf.end));
     expect(gf.end - gf.fullAt, lessThan(2 * 3.141592653589793 / 180));

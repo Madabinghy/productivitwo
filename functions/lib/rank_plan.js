@@ -75,7 +75,8 @@ function activeMinBetween(o) {
             continue;
         const id = (_a = s.activityId) !== null && _a !== void 0 ? _a : "";
         const name = names.get(id);
-        const kind = (0, elan_1.isSleepName)(name) || (0, elan_1.isBasicNeedName)(name) || o.leisure.has(id) ? 2 : 1;
+        // Repas et douche comptent dans les heures actives (bien-être, 2026-12-29) ; sommeil, sieste et détente non.
+        const kind = (0, elan_1.isRestName)(name) || (o.leisure.has(id) && !(0, elan_1.isBasicNeedName)(name)) ? 2 : 1;
         const i1 = Math.min(n, Math.floor((end - from) / MIN));
         for (let i = Math.max(0, Math.floor((start - from) / MIN)); i < i1; i++)
             if (kind > cells[i])
@@ -192,7 +193,7 @@ function postedActiveMin(blocks, names, leisure, fromMin = 0) {
         const len = (_a = b.durationMin) !== null && _a !== void 0 ? _a : 0;
         if (((_b = b.status) !== null && _b !== void 0 ? _b : "pending") !== "pending" || b.category === "break" || len <= 0)
             continue;
-        if (b.timeBlock === "leisure" || leisure.has((_c = b.activityId) !== null && _c !== void 0 ? _c : "") || (0, elan_1.isBasicNeedName)(b.title) || (0, elan_1.isBasicNeedName)(names.get((_d = b.activityId) !== null && _d !== void 0 ? _d : "")))
+        if (b.timeBlock === "leisure" || leisure.has((_c = b.activityId) !== null && _c !== void 0 ? _c : "") || (0, elan_1.isRestName)(b.title) || (0, elan_1.isRestName)(names.get((_d = b.activityId) !== null && _d !== void 0 ? _d : "")))
             continue;
         const [h, m] = ((_e = b.startTime) !== null && _e !== void 0 ? _e : "").split(":");
         const at = (parseInt(h, 10) || 0) * 60 + (parseInt(m, 10) || 0);
@@ -246,7 +247,7 @@ function rankPlanText(o) {
         `Au programme : ${span(inPlan)} sur ${span(todo)} à faire.`,
         "",
         "Une journée remplace le même jour de la semaine passée : faire plus = monter, faire moins = descendre.",
-        `Pour remplir une journée : schedule_day(mode:"fill"), blocs de temps ou d'activité, jusqu'à ${exports.PROPOSE_RATIO * 100} % de l'effort visé (le reste du temps actif ne se programme pas), 15 min d'air, déjeuner gardé. Sommeil, repas, pauses et détente ne comptent pas.`,
+        `Pour remplir une journée : schedule_day(mode:"fill"), blocs de temps ou d'activité, jusqu'à ${exports.PROPOSE_RATIO * 100} % de l'effort visé (le reste du temps actif ne se programme pas), 15 min d'air, déjeuner gardé. Sommeil, pauses et détente ne comptent pas.`,
         exports.RANK_NAME_RULE,
     ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
 }

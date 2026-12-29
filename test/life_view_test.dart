@@ -215,7 +215,7 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('week-hours-free'))).data, '160 h libres'); // à part, en menthe
     expect(tester.widget<Text>(find.byKey(const ValueKey('week-hours-free'))).style?.color, kHoursFree);
     // Rien de tracé en besoins de base ni en sommeil : leurs lignes ne s'affichent pas.
-    expect(find.byKey(const ValueKey('week-hours-basic')), findsNothing);
+    expect(find.byKey(const ValueKey('week-hours-well')), findsNothing);
     expect(find.byKey(const ValueKey('week-hours-sleep')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('week-hours-card')));
     await tester.pumpAndSettle();
@@ -236,23 +236,23 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('week-hours-move'))).data, contains('ne bouge pas'));
   });
 
-  testWidgets('carte des 7 jours : besoins de base en jaune, sommeil en bleu, dans l\'ordre du cadran', (tester) async {
+  testWidgets('carte des 7 jours : projets en vert, bien-être en violet, sommeil en bleu, dans l\'ordre du cadran', (tester) async {
     final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
-    const h = WeekHours(activeMin: 62 * 60, basicMin: 30, sleepMin: 52 * 60, leisureMin: 5 * 60, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    const h = WeekHours(activeMin: 62 * 60, wellMin: 30, sleepMin: 52 * 60, leisureMin: 5 * 60, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: h)))));
     Text part(String key) => tester.widget<Text>(find.byKey(ValueKey(key)));
-    expect(part('week-hours-basic').data, '30 min de besoins');
-    expect(part('week-hours-basic').style?.color, kHoursBasic);
+    expect(part('week-hours-well').data, '30 min de bien-être');
+    expect(part('week-hours-well').style?.color, kHoursWell);
     expect(part('week-hours-sleep').data, '52 h de sommeil');
     expect(part('week-hours-sleep').style?.color, kHoursSleep);
     expect(part('week-hours-leisure').data, '5 h de détente');
-    final wrap = tester.widget<Wrap>(find.ancestor(of: find.byKey(const ValueKey('week-hours-basic')), matching: find.byType(Wrap)));
-    expect(wrap.children.map((w) => (w.key as ValueKey).value), ['week-hours-basic', 'week-hours-sleep', 'week-hours-leisure', 'week-hours-free']);
+    final wrap = tester.widget<Wrap>(find.ancestor(of: find.byKey(const ValueKey('week-hours-well')), matching: find.byType(Wrap)));
+    expect(wrap.children.map((w) => (w.key as ValueKey).value), ['week-hours-project', 'week-hours-well', 'week-hours-sleep', 'week-hours-leisure', 'week-hours-free']);
   });
 
   testWidgets('carte des 7 jours : sans chrono, une ligne dit où sera le vert demain si rien', (tester) async {
     final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
-    const idle = WeekHours(activeMin: 4075, basicMin: 465, sleepMin: 2912, leisureMin: 22, prevActiveMin: 3360, leavingMin: 747, dayActive: [], days: []);
+    const idle = WeekHours(activeMin: 4075, wellMin: 465, sleepMin: 2912, leisureMin: 22, prevActiveMin: 3360, leavingMin: 747, dayActive: [], days: []);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: idle)))));
     Text inLine(String key) => tester.widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text))).last;
     expect(find.descendant(of: find.byKey(const ValueKey('week-hours-tomorrow')), matching: find.text('Demain si rien')), findsOneWidget);
@@ -265,7 +265,7 @@ void main() {
     expect(top('week-hours-past'), lessThan(top('week-hours-tomorrow')));
     expect(top('week-hours-tomorrow'), lessThan(top('week-hours-full')));
     // Rien ne sort : en vert.
-    const keep = WeekHours(activeMin: 600, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    const keep = WeekHours(activeMin: 600, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: keep)))));
     expect(inLine('week-hours-tomorrow').data, '10 h · rien ne sort');
     expect(inLine('week-hours-tomorrow').style?.color, kHoursActive);
@@ -274,12 +274,12 @@ void main() {
     expect(inLine('week-hours-full').data, '34 h · +24 h');
     expect(inLine('week-hours-full').style?.color, kHoursActive);
     // Un chrono actif tourne : l'aiguille montre demain à fond, les deux lignes restent.
-    const running = WeekHours(activeMin: 600, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 120, dayActive: [], days: [], nowKind: HoursKind.active, nowName: 'Coder');
+    const running = WeekHours(activeMin: 600, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 120, dayActive: [], days: [], nowKind: HoursKind.active, nowName: 'Coder');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: running)))));
     expect(inLine('week-hours-tomorrow').data, '8 h · −2 h');
     expect(inLine('week-hours-full').data, '32 h · +22 h');
     // Un autre chrono (sommeil) : l'aiguille le suit, les lignes de demain disparaissent.
-    const asleep = WeekHours(activeMin: 600, basicMin: 0, sleepMin: 60, prevActiveMin: 0, leavingMin: 120, dayActive: [], days: [], nowKind: HoursKind.sleep, nowName: 'Sommeil');
+    const asleep = WeekHours(activeMin: 600, wellMin: 0, sleepMin: 60, prevActiveMin: 0, leavingMin: 120, dayActive: [], days: [], nowKind: HoursKind.sleep, nowName: 'Sommeil');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: asleep)))));
     expect(find.byKey(const ValueKey('week-hours-tomorrow')), findsNothing);
     expect(find.byKey(const ValueKey('week-hours-full')), findsNothing);
@@ -288,7 +288,7 @@ void main() {
   testWidgets('carte des 7 jours : deux lignes disent l\'aiguille (maintenant) et le triangle (il y a 7 jours)', (tester) async {
     final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});
     const h = WeekHours(
-        activeMin: 62 * 60, basicMin: 120, sleepMin: 52 * 60, leisureMin: 5 * 60, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: [],
+        activeMin: 62 * 60, wellMin: 120, sleepMin: 52 * 60, leisureMin: 5 * 60, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: [],
         nowKind: HoursKind.leisure, nowName: 'Jeux vidéo', pastKind: HoursKind.active, pastName: 'Coder');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: h)))));
     Text inLine(String key) => tester.widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text))).last;
@@ -296,7 +296,7 @@ void main() {
     expect(inLine('week-hours-now').data, 'Détente · Jeux vidéo');
     expect(inLine('week-hours-now').style?.color, kHoursLeisure);
     expect(find.descendant(of: find.byKey(const ValueKey('week-hours-past')), matching: find.text('Il y a 7 jours')), findsOneWidget);
-    expect(inLine('week-hours-past').data, 'Actif · Coder');
+    expect(inLine('week-hours-past').data, 'Projets · Coder');
     expect(inLine('week-hours-past').style?.color, kHoursActive);
     expect(tester.takeException(), isNull);
   });
