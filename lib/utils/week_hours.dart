@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:productivitwo_v1/models.dart';
-import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedName, isSleepName;
+import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedName, isRestName;
 
 /// Les 7 derniers jours glissants (maquette validée 2026-11-11 « Jauge des 168 heures ») : la fenêtre est
 /// toujours maintenant − 168 h → maintenant, minute par minute. Une minute n'est comptée qu'une fois :
-/// sommeil d'abord, puis besoins de base (repas, sieste), puis détente (2026-11-18 : les activités des
-/// domaines de nature Détente), puis actif ; ce qui n'est couvert par aucun chrono est « dans le flou ».
+/// sommeil d'abord (sieste comprise), puis détente (2026-11-18 : les activités des domaines de nature Détente),
+/// puis les heures ACTIVES, en deux côtés depuis le 2026-12-29 (maquette validée « Heures actives, projets et
+/// bien-être ») : bien-être (ce qu'on fait pour soi, repas et douche compris) puis projets, le reste. Ce qui n'est
+/// couvert par aucun chrono est « dans le flou ».
 const kWeekHoursMin = 168 * 60;
 
 /// « À fond » : tout le temps d'ici demain à la même heure, sauf la nuit ([WeekHours.sleepAheadMin]).
@@ -17,7 +19,11 @@ const kFullDayMin = 24 * 60;
 int sleepAheadOf(int nightMin) => nightMin <= 0 ? 0 : (((nightMin + 59) ~/ 60) * 60).clamp(0, kFullDayMin);
 
 class WeekHours {
-  final int activeMin, basicMin, sleepMin;
+  /// Les heures actives, projets ET bien-être : c'est ce total qui compte pour le rang.
+  final int activeMin;
+  /// La part de [activeMin] passée pour soi (bien-être) ; le reste va aux projets ([projectMin]).
+  final int wellMin;
+  final int sleepMin;
   /// Temps de détente (loisirs, jeux, repos choisi) : jamais compté comme actif.
   final int leisureMin;
   /// Heures actives des 168 h d'avant (maintenant − 336 h → maintenant − 168 h).
@@ -27,6 +33,8 @@ class WeekHours {
   final int leavingMin;
   /// Minutes actives par jour calendaire, du plus ancien (en partie dans la fenêtre) à aujourd'hui.
   final List<int> dayActive;
+  /// Minutes de bien-être par jour calendaire (part de [dayActive]), mêmes jours ; vide = aucune.
+  final List<int> dayWell;
   /// Minutes de détente par jour calendaire, mêmes jours que [dayActive].
   final List<int> dayLeisure;
   final List<DateTime> days;
@@ -39,12 +47,13 @@ class WeekHours {
   final int sleepAheadMin;
   const WeekHours({
     required this.activeMin,
-    required this.basicMin,
     required this.sleepMin,
     required this.prevActiveMin,
     required this.leavingMin,
     required this.dayActive,
     required this.days,
+    this.wellMin = 0,
+    this.dayWell = const [],
     this.leisureMin = 0,
     this.prevLeisureMin = 0,
     this.dayLeisure = const [],
@@ -54,7 +63,8 @@ class WeekHours {
     this.pastName,
     this.sleepAheadMin = 0,
   });
-  int get trackedMin => activeMin + leisureMin + basicMin + sleepMin;
+  int get trackedMin => activeMin + leisureMin + sleepMin;
+  int get projectMin => activeMin - wellMin;
   int get untrackedMin => (kWeekHoursMin - trackedMin).clamp(0, kWeekHoursMin);
   int get deltaMin => activeMin - prevActiveMin;
   /// Les heures actives demain à la même heure si rien n'est fait d'ici là : les 24 premières heures de la fenêtre
@@ -100,13 +110,13 @@ String hoursTomorrowLabel(WeekHours h) =>
 /// « 79 h · +11 h 33 » : où sera le vert demain à la même heure en y allant à fond, et ce qu'il gagne d'ici là.
 String hoursFullLabel(WeekHours h) => '${spanLabel(h.fullTomorrowActiveMin)} · +${spanExact(h.fullGainMin)}';
 
-/// Les morceaux du compteur en part du cadran : actif · détente · besoins de
-/// base · sommeil · libre. Un morceau non nul n'est jamais dessiné plus petit
+/// Les morceaux du compteur en part du cadran : projets · bien-être · détente ·
+/// sommeil · libre. Un morceau non nul n'est jamais dessiné plus petit
 /// que [minFrac] (3° sur 240) ; le temps libre absorbe la différence. Seul le
 /// dessin a un plancher : les totaux affichés restent exacts.
 List<double> gaugeFractions(WeekHours h, {double minFrac = 3 / 240}) {
   final out = [
-    for (final m in [h.activeMin, h.leisureMin, h.basicMin, h.sleepMin])
+    for (final m in [h.projectMin, h.wellMin, h.leisureMin, h.sleepMin])
       m <= 0 ? 0.0 : (m / kWeekHoursMin < minFrac ? minFrac : m / kWeekHoursMin),
   ];
   final used = out.fold<double>(0, (a, b) => a + b);
@@ -127,11 +137,13 @@ class GaugeArc {
 }
 
 /// Où tout se pose sur le cadran. [marks] : la place d'un repère (aiguille, triangle) par catégorie —
-/// sommeil, détente, besoins : au bout de leur morceau ; rien de tracé : [idleAt], dans le vert, là où il
-/// s'arrêtera demain si rien n'est fait ; actif : [fullAt], dans le temps libre, là où il arrivera demain à fond.
+/// sommeil, détente : au bout de leur morceau ; rien de tracé : [idleAt], dans les heures actives, là où elles
+/// s'arrêteront demain si rien n'est fait ; projets et bien-être : [fullAt], dans le temps libre, là où elles
+/// arriveront demain à fond.
 class GaugeLayout {
-  /// Dans l'ordre du cadran : besoins de base, sommeil, détente, actif (les morceaux vides sont absents).
+  /// Dans l'ordre du cadran : sommeil, détente, bien-être, projets (les morceaux vides sont absents).
   final List<GaugeArc> arcs;
+  /// [activeStart] / [activeLen] : les heures actives entières, bien-être puis projets.
   final double activeStart, activeLen, trackedEnd, idleAt, fullAt;
   final Map<HoursKind, double> marks;
   const GaugeLayout({
@@ -149,13 +161,14 @@ class GaugeLayout {
 
 GaugeLayout gaugeLayout(WeekHours h) {
   final f = gaugeFractions(h);
-  const kinds = [HoursKind.active, HoursKind.leisure, HoursKind.basic, HoursKind.sleep];
+  const kinds = [HoursKind.active, HoursKind.well, HoursKind.leisure, HoursKind.sleep];
   final arcs = <GaugeArc>[];
   final marks = <HoursKind, double>{};
   var a = kGaugeStart;
-  var activeStart = kGaugeStart, activeLen = 0.0;
-  // Le socle d'abord : besoins de base, sommeil, détente, puis l'actif.
-  for (final i in const [2, 3, 1, 0]) {
+  double? from;
+  var activeLen = 0.0;
+  // Le socle d'abord : sommeil, détente, puis les heures actives (bien-être, projets).
+  for (final i in const [3, 2, 1, 0]) {
     final sweep = kGaugeSweep * f[i];
     if (sweep <= 0) {
       marks[kinds[i]] = a;
@@ -164,44 +177,50 @@ GaugeLayout gaugeLayout(WeekHours h) {
     final len = sweep > _gaugeGap * 2.3 ? sweep - _gaugeGap : sweep;
     marks[kinds[i]] = a + len;
     arcs.add(GaugeArc(kinds[i], a, len, sweep));
-    if (i == 0) {
-      activeStart = a;
-      activeLen = len;
+    if (i <= 1) {
+      from ??= a;
+      activeLen = a + len - from;
     }
     a += sweep;
   }
   final trackedEnd = a;
-  if (f[0] <= 0) activeStart = trackedEnd;
+  final activeStart = from ?? trackedEnd;
   const end = kGaugeStart + kGaugeSweep;
   final idleAt = activeStart + activeLen * h.tomorrowShare;
   final fullAt = math.min(end, activeStart + activeLen + kGaugeSweep * h.fullGainMin / kWeekHoursMin);
   marks[HoursKind.free] = idleAt;
   marks[HoursKind.active] = fullAt;
+  marks[HoursKind.well] = fullAt;
   return GaugeLayout(arcs: arcs, activeStart: activeStart, activeLen: activeLen, trackedEnd: trackedEnd, idleAt: idleAt, fullAt: fullAt, marks: marks);
 }
 
 /// Ce qu'une minute contient, du plus faible au plus fort : une minute couverte par deux chronos prend le plus fort.
-enum HoursKind { free, active, leisure, basic, sleep }
+/// [active] = les projets, [well] = le bien-être : les deux sont des heures actives ([isActiveKind]).
+enum HoursKind { free, active, well, leisure, sleep }
+
+bool isActiveKind(HoursKind k) => k == HoursKind.active || k == HoursKind.well;
 
 int _rank(HoursKind k) => HoursKind.values.indexOf(k);
 
-HoursKind _kindOf(Session s, Map<String, Activity> byId, Set<String> leisureIds) {
+/// Les besoins de base (repas, douche…) comptent toujours dans le bien-être ; une sieste est du sommeil.
+HoursKind _kindOf(Session s, Map<String, Activity> byId, Set<String> leisureIds, Set<String> wellIds) {
   final name = byId[s.activityId]?.name;
-  return isSleepName(name)
-      ? HoursKind.sleep
-      : (isBasicNeedName(name) ? HoursKind.basic : (leisureIds.contains(s.activityId) ? HoursKind.leisure : HoursKind.active));
+  if (isRestName(name)) return HoursKind.sleep;
+  if (isBasicNeedName(name)) return HoursKind.well;
+  if (leisureIds.contains(s.activityId)) return HoursKind.leisure;
+  return wellIds.contains(s.activityId) ? HoursKind.well : HoursKind.active;
 }
 
 /// Ce qui tourne à l'instant [at] : la catégorie la plus forte parmi les chronos qui le couvrent, et son activité.
 /// [running] : seul un chrono encore ouvert compte (ce qu'on fait maintenant).
-(HoursKind, String?) _momentAt(DateTime at, List<Session> sessions, Map<String, Activity> byId, Set<String> leisureIds, DateTime now,
+(HoursKind, String?) _momentAt(DateTime at, List<Session> sessions, Map<String, Activity> byId, Set<String> leisureIds, Set<String> wellIds, DateTime now,
     {bool running = false}) {
   var kind = HoursKind.free;
   String? name;
   for (final s in sessions) {
     if (s.deleted || s.startAt.isAfter(at)) continue;
     if (running ? s.endAt != null : !(s.endAt ?? now).isAfter(at)) continue;
-    final k = _kindOf(s, byId, leisureIds);
+    final k = _kindOf(s, byId, leisureIds, wellIds);
     if (_rank(k) > _rank(kind)) {
       kind = k;
       name = byId[s.activityId]?.name;
@@ -212,9 +231,9 @@ HoursKind _kindOf(Session s, Map<String, Activity> byId, Set<String> leisureIds)
 
 const _kindLabels = {
   HoursKind.free: 'Rien de tracé',
-  HoursKind.active: 'Actif',
+  HoursKind.active: 'Projets',
   HoursKind.leisure: 'Détente',
-  HoursKind.basic: 'Besoins de base',
+  HoursKind.well: 'Bien-être',
   HoursKind.sleep: 'Sommeil',
 };
 
@@ -238,9 +257,9 @@ String hoursPastShort(WeekHours h) {
 
 const _kindNames = {
   HoursKind.free: 'ton temps libre',
-  HoursKind.active: 'le vert',
+  HoursKind.active: 'le temps des projets',
   HoursKind.leisure: 'la détente',
-  HoursKind.basic: 'les besoins de base',
+  HoursKind.well: 'le bien-être',
   HoursKind.sleep: 'le sommeil',
 };
 
@@ -252,13 +271,14 @@ String hoursMoveSentence(HoursKind now, HoursKind past) {
 }
 
 /// Remplit [cells] (une case par minute depuis [from]) avec la catégorie la plus forte de chaque minute.
-void _paint(List<HoursKind> cells, DateTime from, List<Session> sessions, Map<String, Activity> byId, Set<String> leisureIds, DateTime now) {
+void _paint(List<HoursKind> cells, DateTime from, List<Session> sessions, Map<String, Activity> byId, Set<String> leisureIds, DateTime now,
+    [Set<String> wellIds = const {}]) {
   final to = from.add(Duration(minutes: cells.length));
   for (final s in sessions) {
     if (s.deleted) continue;
     final end = s.endAt ?? now;
     if (!end.isAfter(from) || !s.startAt.isBefore(to)) continue;
-    final kind = _kindOf(s, byId, leisureIds);
+    final kind = _kindOf(s, byId, leisureIds, wellIds);
     final i0 = s.startAt.isBefore(from) ? 0 : s.startAt.difference(from).inMinutes;
     final i1 = (end.isAfter(to) ? cells.length : end.difference(from).inMinutes).clamp(0, cells.length);
     for (var i = i0; i < i1; i++) {
@@ -267,12 +287,14 @@ void _paint(List<HoursKind> cells, DateTime from, List<Session> sessions, Map<St
   }
 }
 
-/// [leisureIds] = les activités de détente (`leisureActivityIds`, `utils/leisure.dart`).
+/// [leisureIds] = les activités de détente (`leisureActivityIds`, `utils/leisure.dart`), [wellIds] = celles du
+/// bien-être (`wellActivityIds`, `utils/active_sides.dart`).
 WeekHours weekHours({
   required List<Session> sessions,
   required List<Activity> activities,
   required DateTime now,
   Set<String> leisureIds = const {},
+  Set<String> wellIds = const {},
   int sleepAheadMin = 0,
 }) {
   final byId = {for (final a in activities) a.id: a};
@@ -280,23 +302,22 @@ WeekHours weekHours({
   final start = nowMin.subtract(const Duration(minutes: kWeekHoursMin));
   final prevStart = start.subtract(const Duration(minutes: kWeekHoursMin));
   final cells = List<HoursKind>.filled(kWeekHoursMin * 2, HoursKind.free);
-  _paint(cells, prevStart, sessions, byId, leisureIds, now);
-  var active = 0, leisure = 0, basic = 0, sleep = 0, prev = 0, prevLeisure = 0, leaving = 0;
+  _paint(cells, prevStart, sessions, byId, leisureIds, now, wellIds);
+  var active = 0, leisure = 0, well = 0, sleep = 0, prev = 0, prevLeisure = 0, leaving = 0;
   for (var i = 0; i < kWeekHoursMin; i++) {
-    if (cells[i] == HoursKind.active) prev++;
+    if (isActiveKind(cells[i])) prev++;
     if (cells[i] == HoursKind.leisure) prevLeisure++;
   }
   final today = DateTime(now.year, now.month, now.day);
   final days = [for (var i = 7; i >= 0; i--) DateTime(today.year, today.month, today.day - i)];
   final dayActive = List<int>.filled(days.length, 0);
+  final dayWell = List<int>.filled(days.length, 0);
   final dayLeisure = List<int>.filled(days.length, 0);
   for (var i = 0; i < kWeekHoursMin; i++) {
     final k = cells[kWeekHoursMin + i];
     if (k == HoursKind.free) continue;
     if (k == HoursKind.sleep) {
       sleep++;
-    } else if (k == HoursKind.basic) {
-      basic++;
     } else {
       final t = start.add(Duration(minutes: i));
       final d = DateTime(t.year, t.month, t.day);
@@ -308,18 +329,23 @@ WeekHours weekHours({
         active++;
         if (i < 24 * 60) leaving++;
         if (idx >= 0) dayActive[idx]++;
+        if (k == HoursKind.well) {
+          well++;
+          if (idx >= 0) dayWell[idx]++;
+        }
       }
     }
   }
-  final (nowKind, nowName) = _momentAt(now, sessions, byId, leisureIds, now, running: true);
-  final (pastKind, pastName) = _momentAt(now.subtract(const Duration(minutes: kWeekHoursMin)), sessions, byId, leisureIds, now);
+  final (nowKind, nowName) = _momentAt(now, sessions, byId, leisureIds, wellIds, now, running: true);
+  final (pastKind, pastName) = _momentAt(now.subtract(const Duration(minutes: kWeekHoursMin)), sessions, byId, leisureIds, wellIds, now);
   return WeekHours(
     nowKind: nowKind,
     nowName: nowName,
     pastKind: pastKind,
     pastName: pastName,
     activeMin: active,
-    basicMin: basic,
+    wellMin: well,
+    dayWell: dayWell,
     sleepMin: sleep,
     prevActiveMin: prev,
     leavingMin: leaving,
@@ -356,31 +382,64 @@ List<int> activeMinAt({
   _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
   final sum = List<int>.filled(n + 1, 0);
   for (var i = 0; i < n; i++) {
-    sum[i + 1] = sum[i] + (cells[i] == HoursKind.active ? 1 : 0);
+    sum[i + 1] = sum[i] + (isActiveKind(cells[i]) ? 1 : 0);
   }
   return [
     for (final e in stops) sum[e.difference(from).inMinutes.clamp(kWeekHoursMin, n)] - sum[e.difference(from).inMinutes.clamp(kWeekHoursMin, n) - kWeekHoursMin],
   ];
 }
 
-/// Les heures actives entre chaque paire d'instants consécutifs de [cuts] (croissants) ; rien après [now].
+/// Les heures actives entre chaque paire d'instants consécutifs de [cuts] (croissants), et ce qui en est allé au
+/// bien-être ; rien après [now].
+List<(int active, int well)> activeSplitBetween({
+  required List<Session> sessions,
+  required List<Activity> activities,
+  required DateTime now,
+  required List<DateTime> cuts,
+  Set<String> leisureIds = const {},
+  Set<String> wellIds = const {},
+}) {
+  if (cuts.length < 2) return const [];
+  final from = cuts.first;
+  final n = cuts.last.difference(from).inMinutes;
+  final cells = List<HoursKind>.filled(n, HoursKind.free);
+  _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now, wellIds);
+  return [
+    for (var k = 0; k + 1 < cuts.length; k++)
+      () {
+        var active = 0, well = 0;
+        for (var i = cuts[k].difference(from).inMinutes; i < cuts[k + 1].difference(from).inMinutes; i++) {
+          if (isActiveKind(cells[i])) active++;
+          if (cells[i] == HoursKind.well) well++;
+        }
+        return (active, well);
+      }(),
+  ];
+}
+
+/// Les heures actives (projets et bien-être) entre chaque paire d'instants consécutifs de [cuts].
 List<int> activeMinBetween({
   required List<Session> sessions,
   required List<Activity> activities,
   required DateTime now,
   required List<DateTime> cuts,
   Set<String> leisureIds = const {},
-}) {
-  if (cuts.length < 2) return const [];
-  final from = cuts.first;
-  final n = cuts.last.difference(from).inMinutes;
-  final cells = List<HoursKind>.filled(n, HoursKind.free);
-  _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
-  final out = List<int>.filled(cuts.length - 1, 0);
-  for (var k = 0; k < out.length; k++) {
-    for (var i = cuts[k].difference(from).inMinutes; i < cuts[k + 1].difference(from).inMinutes; i++) {
-      if (cells[i] == HoursKind.active) out[k]++;
-    }
+}) =>
+    [for (final x in activeSplitBetween(sessions: sessions, activities: activities, now: now, cuts: cuts, leisureIds: leisureIds)) x.$1];
+
+/// Les minutes chronométrées de chaque domaine sur les 168 dernières heures, repos et besoins de base à part (ils ont
+/// toujours le même côté) : l'écran « Ce qui compte pour toi ».
+Map<String, int> activeMinByDomain({required List<Session> sessions, required List<Activity> activities, required DateTime now}) {
+  final byId = {for (final a in activities) a.id: a};
+  final from = now.subtract(const Duration(minutes: kWeekHoursMin));
+  final out = <String, int>{};
+  for (final s in sessions) {
+    final a = byId[s.activityId];
+    final d = a?.domainId;
+    if (s.deleted || d == null || isBasicNeedName(a!.name)) continue;
+    final start = s.startAt.isBefore(from) ? from : s.startAt;
+    final end = s.endAt == null || s.endAt!.isAfter(now) ? now : s.endAt!;
+    if (end.isAfter(start)) out[d] = (out[d] ?? 0) + end.difference(start).inMinutes;
   }
   return out;
 }
@@ -409,8 +468,8 @@ List<int> activeMinBetween({
   _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
   var sum = 0, best = 0, bestEnd = -1;
   for (var i = 0; i < n; i++) {
-    if (cells[i] == HoursKind.active) sum++;
-    if (i >= kWeekHoursMin && cells[i - kWeekHoursMin] == HoursKind.active) sum--;
+    if (isActiveKind(cells[i])) sum++;
+    if (i >= kWeekHoursMin && isActiveKind(cells[i - kWeekHoursMin])) sum--;
     if (sum > best) {
       best = sum;
       bestEnd = i;

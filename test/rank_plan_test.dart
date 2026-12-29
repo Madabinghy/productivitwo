@@ -46,7 +46,6 @@ void main() {
     expect(r.kept, isTrue);
     expect(r.leftFor(16), 150);
     expect(r.tonight, 15);
-    expect(r.marks, [15, 16, 17]);
     expect(dayRuleStatus(r).$1, 'Rang 15 gardé ce soir');
     expect(dayRuleNext(r), 'encore 2 h 30 pour le rang 16');
   });
@@ -126,7 +125,7 @@ void main() {
     expect(await RankGoalStore.take(), isNull);
   });
 
-  test('heures posées au programme : sans pause, repas ni détente, le parallèle compté une fois', () {
+  test('heures posées au programme : sans pause ni détente, repas compris, le parallèle compté une fois', () {
     ScheduleBlock b(String id, String at, int min, {String cat = 'project', String title = 'Travail', String status = 'pending', String? time}) =>
         ScheduleBlock(id: id, startTime: at, durationMin: min, title: title, category: cat, status: status, timeBlock: time);
     final s = DailySchedule(date: '2026-12-22', generatedBy: 'claude', generatedAt: now, blocks: [
@@ -137,9 +136,9 @@ void main() {
       b('5', '15:00', 60, status: 'done'),
       b('6', '20:00', 60, time: 'leisure'),
     ]);
-    expect(postedActiveMin(s, const {}), 150);
+    expect(postedActiveMin(s, const {}), 210);
     // Le même jour, à 10 h 30 : seulement ce qui reste à venir.
-    expect(postedActiveMin(s, const {}, fromMin: 630), 60);
+    expect(postedActiveMin(s, const {}, fromMin: 630), 120);
     expect(postedActiveMin(s, const {}, fromMin: 24 * 60 + 30), 0);
   });
 
@@ -201,16 +200,14 @@ void main() {
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(text('rank-tile-status'), 'Rang 15 gardé ce soir');
     expect(text('rank-tile-next'), 'encore 2 h 30 pour le rang 16');
-    expect(text('day-rule-mark-15'), '✓ 15');
-    expect(text('day-rule-need-16'), '11 h 53');
-    // La semaine du lundi au dimanche, entre la jauge et la règle du jour.
+    // La semaine du lundi au dimanche, entre la jauge et la barre des heures actives.
     expect([for (var i = 0; i < 7; i++) t.getRect(find.byKey(ValueKey('hero-day-$i'))).width].every((w) => w > 40), isTrue);
     expect(t.getRect(find.byKey(const ValueKey('hero-day-0'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const Key('hours-tile'))).bottom - 1));
-    expect(t.getRect(find.byKey(const ValueKey('day-rule'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hero-week'))).bottom - 1));
+    expect(t.getRect(find.byKey(const ValueKey('hours-sides'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hero-week'))).bottom - 1));
     expect(text('hero-said'), startsWith('aujourd\'hui : 9 h 23 sur '));
     expect(find.byKey(const ValueKey('hero-t-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('hero-t-4')), findsNothing);
-    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(362));
+    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(390));
     await save('hero');
     await t.tap(find.byKey(const ValueKey('hero-day-2')));
     await t.pump();
@@ -223,7 +220,7 @@ void main() {
     await t.tapAt(const Offset(10, 10));
     await t.pumpAndSettle();
 
-    await t.tap(find.byKey(const ValueKey('day-rule')));
+    await t.tap(find.byKey(const ValueKey('rank-tile-status')));
     await t.pumpAndSettle();
     expect(text('rank-plan-sunday'), 'RANG VISÉ LE DIM. 27');
     expect(text('rank-plan-end'), 'Dimanche soir : rang 16 · Forgeron occasionnel');

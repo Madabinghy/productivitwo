@@ -15,7 +15,7 @@ import 'package:productivitwo_v1/widgets/day_planner_screen.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showHoursRankSheet;
 import 'package:productivitwo_v1/widgets/info_dot.dart';
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kRankGold;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kHoursWell, kRankGold;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Garder ou gagner un rang (maquette validée 2026-12-21 « Monter de rang ») : la règle du jour de la carte des
@@ -35,77 +35,6 @@ String dayRuleNext(DayRule r) {
   if (r.level >= kRankMax) return 'au sommet';
   final n = r.level + 1;
   return r.reachable(n) ? 'encore ${spanExact(r.leftFor(n))} pour le rang $n' : 'le rang $n se jouera un autre jour';
-}
-
-/// La règle : les heures actives du jour avancent vers les rangs ; sous chaque trait, ce que la journée doit faire.
-class DayRuleBar extends StatelessWidget {
-  final DayRule rule;
-  const DayRuleBar({super.key, required this.rule});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final marks = rule.marks;
-    final span = rule.spanMin;
-    return Semantics(
-      label: 'Aujourd\'hui ${spanExact(rule.done)} actives · ${[for (final l in marks) 'rang $l à ${spanExact(rule.needFor(l))}'].join(' · ')}',
-      child: ExcludeSemantics(
-        child: LayoutBuilder(builder: (context, c) {
-          final w = c.maxWidth;
-          const label = 56.0;
-          return SizedBox(
-            height: 46,
-            child: Stack(children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 18,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: LinearProgressIndicator(
-                      key: const ValueKey('day-rule-bar'), value: (rule.done / span).clamp(0.0, 1.0), minHeight: 10, color: kHoursActive, backgroundColor: cs.onSurface.withValues(alpha: .1)),
-                ),
-              ),
-              for (final l in marks)
-                Builder(builder: (_) {
-                  final ok = rule.done >= rule.needFor(l);
-                  final col = ok ? kHoursActive : kRankGold;
-                  final x = w * rule.needFor(l) / span;
-                  final left = (x - label / 2).clamp(0.0, math.max(0.0, w - label)).toDouble();
-                  return Positioned.fill(
-                    child: Stack(children: [
-                      Positioned(left: (x - 1).clamp(0.0, w - 2).toDouble(), top: 14, child: Container(width: 2, height: 18, color: ok ? cs.onSurface : col)),
-                      Positioned(
-                        left: left,
-                        top: 0,
-                        width: label,
-                        child: Text(ok ? '✓ $l' : '$l',
-                            key: ValueKey('day-rule-mark-$l'),
-                            textAlign: TextAlign.center,
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(fontSize: 12, height: 1.1, fontWeight: FontWeight.w800, color: col)),
-                      ),
-                      Positioned(
-                        left: left,
-                        top: 33,
-                        width: label,
-                        child: Text(spanExact(rule.needFor(l)),
-                            key: ValueKey('day-rule-need-$l'),
-                            maxLines: 1,
-                            softWrap: false,
-                            textAlign: TextAlign.center,
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(fontSize: 11, height: 1.1, color: cs.onSurface.withValues(alpha: .6))),
-                      ),
-                    ]),
-                  );
-                }),
-            ]),
-          );
-        }),
-      ),
-    );
-  }
 }
 
 /// La stratégie vivait sur l'appareil jusqu'au 2026-12-22 : elle passe une fois dans le compte (main.dart).
@@ -376,6 +305,9 @@ class _RankPlanSheetState extends State<RankPlanSheet> {
 /// = plus que la semaine passée, ambre = moins —, le même jour la semaine passée en pointillé, le T du temps posé.
 class RankDayColumn extends StatelessWidget {
   final int level, min, lastWeek, done, posted, maxV;
+
+  /// Ce qui est fait, en deux couleurs : la part du bien-être (null = une seule couleur, comme dans la stratégie).
+  final int? well;
   final bool today, past, picked;
   final double barH;
   final String name, label;
@@ -396,6 +328,7 @@ class RankDayColumn extends StatelessWidget {
     this.picked = false,
     this.done = 0,
     this.posted = 0,
+    this.well,
     this.levelKey,
     this.postedKey,
   });
@@ -403,7 +336,10 @@ class RankDayColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final col = min >= lastWeek ? kHoursActive : kHoursLoss;
+    final split = well != null && (today || past);
+    final col = split || min >= lastWeek ? kHoursActive : kHoursLoss;
+    final made = today ? math.min(done, min) : min;
+    final mine = split ? math.min(well!, made) : 0;
     // Dans la carte (barres courtes), tout se resserre.
     final tight = barH < 100;
     double hh(int m) => barH * m / maxV;
@@ -431,10 +367,19 @@ class RankDayColumn extends StatelessWidget {
                     bottom: 0,
                     height: hh(min),
                     child: DecoratedBox(
-                        decoration: BoxDecoration(color: col.withValues(alpha: today ? .45 : (past ? .6 : 1)), borderRadius: const BorderRadius.vertical(top: Radius.circular(5)))),
+                        decoration: BoxDecoration(color: col.withValues(alpha: today ? .45 : (past && !split ? .6 : 1)), borderRadius: const BorderRadius.vertical(top: Radius.circular(5)))),
                   ),
                   // Aujourd'hui : ce qui est déjà fait, en plein.
-                  if (today) Positioned(left: 5, right: 5, bottom: 0, height: hh(math.min(done, min)), child: ColoredBox(color: col)),
+                  if (today) Positioned(left: 5, right: 5, bottom: 0, height: hh(made), child: ColoredBox(color: col)),
+                  // Le bien-être au-dessus des projets.
+                  if (mine > 0)
+                    Positioned(
+                      left: 5,
+                      right: 5,
+                      bottom: hh(made - mine),
+                      height: hh(mine),
+                      child: DecoratedBox(decoration: BoxDecoration(color: kHoursWell, borderRadius: BorderRadius.vertical(top: Radius.circular(today && done < min ? 0 : 5)))),
+                    ),
                   if (posted > 0)
                     Positioned(
                       key: postedKey,
@@ -520,8 +465,9 @@ class _RankWeekChartState extends State<RankWeekChart> {
     final today = planYmd(rule.today);
     final byId = {for (final a in widget.logic.state.activities) a.id: a};
     final nowMin = (widget.now ?? DateTime.now()).difference(rule.today).inMinutes;
+    final facts = weekFactsNow(widget.logic, widget.h, dates, now: widget.now);
     final band = rankBand(
-      facts: weekFactsNow(widget.logic, widget.h, dates, now: widget.now),
+      facts: facts,
       dates: dates,
       saved: widget.logic.rankGoal,
       posted: {for (final s in _programme) s.date: postedActiveMin(s, byId, fromMin: s.date == today ? nowMin : 0)},
@@ -549,6 +495,7 @@ class _RankWeekChartState extends State<RankWeekChart> {
                 today: isToday(d),
                 past: !d.planned,
                 done: d.done,
+                well: facts.well[planYmd(d.day)] ?? 0,
                 posted: d.posted,
                 maxV: maxV,
                 barH: 66,

@@ -1,7 +1,7 @@
 // « Monter de rang » côté Claude (outils MCP get_rank_plan / set_rank_goal, 2026-12-22).
 // Port de lib/utils/{rank_plan,hours_rank,week_hours,life_natures}.dart : GARDER ALIGNÉS.
 // Logique pure, testée dans test/rank_plan.test.mjs. Les heures sont des « heures murales » en ms UTC.
-import { isBasicNeedName, isSleepName, parisOffsetMin } from "./elan";
+import { isBasicNeedName, isRestName, parisOffsetMin } from "./elan";
 
 export const RANK_STEP_MIN = 240;
 export const RANK_MAX = 25;
@@ -64,7 +64,8 @@ export function activeMinBetween(o: {
     if (!isFinite(start) || !isFinite(end) || end <= from) continue;
     const id = s.activityId ?? "";
     const name = names.get(id);
-    const kind = isSleepName(name) || isBasicNeedName(name) || o.leisure.has(id) ? 2 : 1;
+    // Repas et douche comptent dans les heures actives (bien-être, 2026-12-29) ; sommeil, sieste et détente non.
+    const kind = isRestName(name) || (o.leisure.has(id) && !isBasicNeedName(name)) ? 2 : 1;
     const i1 = Math.min(n, Math.floor((end - from) / MIN));
     for (let i = Math.max(0, Math.floor((start - from) / MIN)); i < i1; i++) if (kind > cells[i]) cells[i] = kind;
   }
@@ -183,7 +184,7 @@ export function postedActiveMin(blocks: PlanBlock[], names: Map<string, string |
   for (const b of blocks) {
     const len = b.durationMin ?? 0;
     if ((b.status ?? "pending") !== "pending" || b.category === "break" || len <= 0) continue;
-    if (b.timeBlock === "leisure" || leisure.has(b.activityId ?? "") || isBasicNeedName(b.title) || isBasicNeedName(names.get(b.activityId ?? ""))) continue;
+    if (b.timeBlock === "leisure" || leisure.has(b.activityId ?? "") || isRestName(b.title) || isRestName(names.get(b.activityId ?? ""))) continue;
     const [h, m] = (b.startTime ?? "").split(":");
     const at = (parseInt(h, 10) || 0) * 60 + (parseInt(m, 10) || 0);
     spans.push([at, at + len]);
@@ -239,7 +240,7 @@ export function rankPlanText(o: { rule: DayRule; goal: RankGoal; chosen: boolean
     `Au programme : ${span(inPlan)} sur ${span(todo)} à faire.`,
     "",
     "Une journée remplace le même jour de la semaine passée : faire plus = monter, faire moins = descendre.",
-    `Pour remplir une journée : schedule_day(mode:"fill"), blocs de temps ou d'activité, jusqu'à ${PROPOSE_RATIO * 100} % de l'effort visé (le reste du temps actif ne se programme pas), 15 min d'air, déjeuner gardé. Sommeil, repas, pauses et détente ne comptent pas.`,
+    `Pour remplir une journée : schedule_day(mode:"fill"), blocs de temps ou d'activité, jusqu'à ${PROPOSE_RATIO * 100} % de l'effort visé (le reste du temps actif ne se programme pas), 15 min d'air, déjeuner gardé. Sommeil, pauses et détente ne comptent pas.`,
     RANK_NAME_RULE,
   ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
 }

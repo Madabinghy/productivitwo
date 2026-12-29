@@ -3107,6 +3107,22 @@ une ligne par mois (plus bas en vert, moyenne en trait blanc, plus haut ; tap = 
 trop de trous ; à défaut 7 jours après le premier chrono ; 400 jours au plus). Logique pure `utils/rank_history.dart`. Rien d'autre à
 ajouter en statistiques (choix assumé), et pas dans Aujourd'hui. Tests : `test/rank_history_test.dart`.
 
+## Heures actives : projets et bien-être (2026-12-29, maquette validée, choix « une barre, deux couleurs »)
+
+Demande user : voir, dans les heures actives, ce qui va aux projets et ce qui va à soi. **Deux côtés, UN rang** : le rang compte les deux.
+Les besoins de base (repas, douche) ne sont plus une part séparée : ils comptent dans le bien-être, donc dans les heures actives et le
+rang ; la sieste compte avec le sommeil. Les sections plus haut qui parlent de « besoins de base » dans la jauge décrivent l'état d'avant.
+- `HoursKind` = free · active (projets) · well · leisure · sleep (`isActiveKind`) ; `WeekHours.activeMin` = le TOTAL, `projectMin` /
+  `wellMin` / `dayWell` = la répartition (`utils/week_hours.dart`). Force : sommeil > détente > bien-être > projets.
+- Le côté suit le DOMAINE (`utils/active_sides.dart`) : choix à la main `data/meta.activeSides {<domaine>: well|project}`
+  (`AppLogic.setActiveSide`, `kBackupMetaKeys`), sinon la nature : travail, argent, entretien → projets, le reste → bien-être ; détente
+  et nuit à part. Registre `wellActivityIds`, posé par `refreshLeisure` ; vide sur le web, qui ne montre que le total.
+- Écrans (`widgets/active_sides_view.dart`) : `ActiveSidesBar` (25 crans, projets en vert puis bien-être en violet `kHoursWell`) en bas de la
+  carte des 7 jours (`hours-sides`, à la place de la règle du jour `DayRuleBar`, supprimée) et dans la feuille des 7 jours (« Ranger mes
+  domaines › ») ; tap = « Ce qui compte pour toi » (`showActiveSides`). Cadran, colonnes de la semaine et jour par jour en deux couleurs.
+- Serveur aligné (`functions/src/rank_plan.ts`) : repas comptés, faits comme posés au programme (`postedActiveMin`).
+Tests : `test/active_sides_test.dart` (`SHOT_DIR=<dossier>` y dépose des captures).
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

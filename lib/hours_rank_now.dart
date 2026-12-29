@@ -1,4 +1,5 @@
 import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
@@ -39,6 +40,7 @@ WeekHours weekHoursNow(AppLogic logic, DateTime now) => weekHours(
       sessions: logic.state.sessions,
       activities: logic.state.activities,
       leisureIds: leisureActivityIds,
+      wellIds: wellActivityIds,
       now: now,
       sleepAheadMin: sleepAheadNow(logic),
     );
@@ -113,6 +115,7 @@ WeekFacts weekFactsNow(AppLogic logic, WeekHours h, List<DateTime> dates, {DateT
       now: now ?? DateTime.now(),
       dates: dates,
       leisureIds: leisureActivityIds,
+      wellIds: wellActivityIds,
       dayStartMin: logic.dayStartMin,
       known: dayRuleNow(logic, h, now: now),
     );

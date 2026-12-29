@@ -50,6 +50,7 @@ import 'package:productivitwo_v1/utils/parole.dart';
 import 'package:productivitwo_v1/utils/week_review.dart';
 import 'package:productivitwo_v1/utils/miracle_morning.dart';
 import 'package:productivitwo_v1/utils/leisure.dart';
+import 'package:productivitwo_v1/utils/active_sides.dart';
 import 'package:productivitwo_v1/utils/life_natures.dart' show leisureIdsOf;
 import 'package:productivitwo_v1/utils/rank_plan.dart' show RankGoal;
 import 'package:productivitwo_v1/life_nature_store.dart';
@@ -1194,9 +1195,11 @@ class AppLogic implements HuntStore {
   final Set<String> _flemmeAnnounced = {};
 
   /// Temps de détente (2026-11-18) : recalcule les activités des domaines de
-  /// nature Détente (nom du domaine, ou nature choisie dans Organisation).
+  /// nature Détente (nom du domaine, ou nature choisie dans Organisation),
+  /// et celles du bien-être (2026-12-29, `utils/active_sides.dart`).
   void refreshLeisure() {
     leisureActivityIds = leisureIdsOf(state.domains, state.activities, LifeNatureStore.overrides);
+    wellActivityIds = wellIdsOf(state.domains, state.activities, natures: LifeNatureStore.overrides, sides: activeSides);
   }
 
   void _checkFlemmeChrono() {
@@ -2724,6 +2727,17 @@ class AppLogic implements HuntStore {
   /// Projets rangés à la main dans « Mes projets » ou « Mon travail » (`data/meta.projectSides`, `utils/work_split.dart`) ;
   /// sans choix, le côté est deviné (un projet à séances = du travail).
   Map<String, String> projectSides = const {};
+
+  /// Domaines rangés à la main côté bien-être ou projets (`data/meta.activeSides`, `utils/active_sides.dart`) ; les
+  /// autres suivent leur nature.
+  Map<String, String> activeSides = const {};
+
+  Future<void> setActiveSide(String domainId, bool well) async {
+    activeSides = {...activeSides, domainId: well ? kSideWell : kSideProject};
+    refreshLeisure();
+    onChange();
+    await sync?.setMetaFields({'activeSides': {domainId: activeSides[domainId]}});
+  }
 
   /// Range un projet d'un côté ([side] = `own` | `work`), ou rend le choix au tri automatique (null).
   Future<void> setProjectSide(String projectId, String? side) async {

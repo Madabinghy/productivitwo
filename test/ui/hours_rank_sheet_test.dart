@@ -15,7 +15,7 @@ void main() {
   }
 
   // 62 h 40 actives, 7 h 30 sortent d'ici demain.
-  const h = WeekHours(activeMin: 62 * 60 + 40, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 7 * 60 + 30, dayActive: [], days: []);
+  const h = WeekHours(activeMin: 62 * 60 + 40, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 7 * 60 + 30, dayActive: [], days: []);
 
   Future<void> pump(WidgetTester t, AppLogic logic) async {
     t.view.physicalSize = const Size(900, 4200);
@@ -106,7 +106,7 @@ void main() {
       return logic;
     }
 
-    const h48 = WeekHours(activeMin: 48 * 60, basicMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    const h48 = WeekHours(activeMin: 48 * 60, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
 
     Future<void> pumpStrip(WidgetTester t, AppLogic logic, {double width = 390}) async {
       t.view.physicalSize = Size(width * 2, 1600);
