@@ -105,7 +105,7 @@ void main() {
     expect(t.takeException(), isNull);
     expect(t.widget<Text>(find.byKey(const ValueKey('week-hours-share'))).data, 'Environ une heure active sur 3 est allée à toi.');
     await save('feuille');
-    await t.ensureVisible(find.byKey(const ValueKey('week-hours-reading')));
+    await t.ensureVisible(find.byKey(const ValueKey('week-hours-sort')));
     await t.tap(find.byKey(const ValueKey('week-hours-sort')));
     await t.pumpAndSettle();
     expect(find.text('Ce qui compte pour toi'), findsOneWidget);
