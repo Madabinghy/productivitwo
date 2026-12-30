@@ -3119,6 +3119,8 @@ Programme en mode « Frise », écran « Planifier » d'un jour) se manipule ; n
   messages et « Annuler » s'y lisent. Sous les cartes, des onglets (`tray-domains`, demande user : toutes les activités ne se glissaient
   pas) : « Suggérés » puis un par domaine = TOUTES ses activités-temps en cartes (`trayItems(only:)`),
   à leur durée habituelle (`usualMin`, médiane des chronos sur 90 jours ; sinon le minimum réclamé, sinon 1 h).
+- **En-tête et bascule « Liste | Frise » fixes** en haut de la feuille Programme (`_programTop`, `today_view.dart`, demande user) : seul le
+  programme défile dessous (`_programBody`).
 - Règles pures `utils/block_push.dart` (`pushDay`, `firstFree`) : pas de 15 min, rien dans le passé ; ne bougent pas : fait, commencé, rendez-vous
   d'agenda, séance 🎯, Sommeil, prépa. Un bloc poussé sans place passe après l'obstacle ; aucune place = rien ne bouge.
 - Écriture d'un geste en une fois : `FirestoreSync.placeScheduleBlocks`. Sons `UiSound.blockTick` / `blockDrop`, vibrations.
