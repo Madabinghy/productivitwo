@@ -48,7 +48,7 @@ void main() {
         home: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
             child: Scaffold(body: SizedBox(width: 190, child: WeekPriorityTitle(h: x, priority: p(x)))))));
-    expect(find.text('🎯'), findsOneWidget);
+    expect(find.byIcon(Icons.flag_rounded), findsOneWidget);
     expect(find.text('2 h 32 de bien-être', findRichText: true), findsOneWidget);
     await t.tap(find.byType(WeekPriorityTitle));
     await t.pumpAndSettle();

@@ -3191,7 +3191,7 @@ REMPLACE ce qui précède sur la place de l'aiguille et le grand chiffre. Chrono
 `kReflectLoop` 2,4 s) et le point de sa légende bat ; sans chrono rien ne bouge ; animations coupées = la partie est plus claire. Boucle sans
 fin : un test avec un chrono en cours utilise `pump`, jamais `pumpAndSettle`.
 
-**L'objectif du moment** (2026-12-30, règle d'Emeric, maquette validée) : en haut d'Aujourd'hui, À LA PLACE DE LA DATE (« 🎯 8 h 13 de projets »,
+**L'objectif du moment** (2026-12-30, règle d'Emeric, maquette validée) : en haut d'Aujourd'hui, À LA PLACE DE LA DATE (icône drapeau à la couleur de la partie + « 8 h 13 de projets », coche une fois tenu,
 `WeekPriorityTitle`, `week-priority` ; tap = l'objectif en entier, `WeekPriorityLine` ; sans objectif la date revient), une ligne dit quoi faire grandir (`utils/week_priority.dart`, `weekPriorityNow`). Deux règles : heures actives > sommeil seul, bien-être >
 détente seule. Ordre : bien-être s'il ne dépasse pas la détente (il compte aussi dans l'actif), sinon projets, sinon « Objectif tenu, profite » avec
 le temps de détente possible. Dormir moins ne fait pas gagner : le sommeil à dépasser a pour plancher 7 × (cible − 30 min) (`sleepToBeat`), trait

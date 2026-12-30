@@ -334,8 +334,8 @@ class WeekPriorityTitle extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(priority.emoji, style: const TextStyle(fontSize: 20)),
-              const SizedBox(width: 8),
+              Icon(priority.kind == HoursKind.leisure ? Icons.check_circle_rounded : Icons.flag_rounded, size: 24, color: ink),
+              const SizedBox(width: 6),
               Text.rich(
                 TextSpan(children: [
                   TextSpan(text: spanExact(priority.minutes), style: TextStyle(color: cs.onSurface)),
