@@ -18,8 +18,7 @@ class WeekPriority {
         _ => 'Objectif tenu, profite',
       };
 
-  /// En haut d'Aujourd'hui, à la place de la date : l'emoji, puis « 8 h 13 » et « de projets ».
-  String get emoji => kind == HoursKind.leisure ? '✅' : '🎯';
+  /// En haut d'Aujourd'hui, à la place de la date : « 8 h 13 » puis « de projets ».
   String get shortPart => switch (kind) {
         HoursKind.well => 'de bien-être',
         HoursKind.active => 'de projets',

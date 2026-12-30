@@ -4181,6 +4181,7 @@ class _AppRootState extends State<AppRoot>
             },
             onOpenRoutines: () => _showRoutinesSheet(context),
             onOpenActivities: () => _showLaunchActivitySheet(context),
+            onOpenGoal: (h, g) => _showLaunchActivitySheet(context, goal: (hours: h, priority: g)),
             onOpenActions: () => setState(() => _tab = _visibleTabs.contains(_Tab.projets) ? _Tab.projets : _Tab.actions),
             onOpenProjects: _state?.hideProjectsTab == true ? null : () => setState(() => _tab = _Tab.projets),
             onOpenTask: (project, task) => showProjectSheet(
@@ -4516,10 +4517,11 @@ class _AppRootState extends State<AppRoot>
   }
 
   /// Lanceur d'activités (FAB) : `widgets/activity_launcher_sheet.dart`.
-  Future<void> _showLaunchActivitySheet(BuildContext context) {
+  Future<void> _showLaunchActivitySheet(BuildContext context, {LauncherGoal? goal}) {
     return showActivityLauncher(
       context,
       logic: logic,
+      goal: goal,
       onStart: (a) {
         logic.start(a.id);
         logic.rev.value++;

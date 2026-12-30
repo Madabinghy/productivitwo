@@ -207,6 +207,10 @@ bool isActiveKind(HoursKind k) => k == HoursKind.active || k == HoursKind.well;
 int _rank(HoursKind k) => HoursKind.values.indexOf(k);
 
 /// Les besoins de base (repas, douche…) comptent toujours dans le bien-être ; une sieste est du sommeil.
+/// Le côté d'une activité, comme la jauge le compte (détente et bien-être déjà rangés par l'app).
+HoursKind hoursKindOfActivity(Activity a, Set<String> leisureIds, Set<String> wellIds) => _kindOf(
+    Session(id: '', activityId: a.id, startAt: DateTime(2000)), {a.id: a}, leisureIds, wellIds);
+
 HoursKind _kindOf(Session s, Map<String, Activity> byId, Set<String> leisureIds, Set<String> wellIds) {
   final name = byId[s.activityId]?.name;
   if (isRestName(name)) return HoursKind.sleep;
