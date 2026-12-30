@@ -53,6 +53,22 @@ List<LauncherRow> goalRows(List<LauncherRow> rows, HoursKind kind,
   return l.take(kGoalActivities).toList();
 }
 
+/// Une activité cachée et le jour où elle revient.
+typedef HiddenActivity = ({Activity a, DateTime back});
+
+/// Les activités cachées jusqu'à une date (pas celles mises de côté sans date), la première à revenir d'abord.
+List<HiddenActivity> hiddenActivities(AppLogic logic, DateTime now) => [
+      for (final a in logic.state.activities)
+        if (!a.deleted && !a.isHabit && a.role != ActivityRole.shopping && logic.isActivitySnoozed(a.id, now) && !logic.isActivityHidden(a.id))
+          if (logic.snoozedUntilOf(a.id) case final u?) (a: a, back: DateTime(u.year, u.month, u.day + 1)),
+    ]..sort((x, y) => x.back.compareTo(y.back));
+
+const _days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const _months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/// « lundi 4 janvier ».
+String backDayLabel(DateTime d) => '${_days[d.weekday - 1]} ${d.day}${d.day == 1 ? 'er' : ''} ${_months[d.month - 1]}';
+
 const _kChrono = Color(0xFF3FC7A0);
 const _kLate = Color(0xFFE8A33D);
 const _kOnTrack = Color(0xFF4CBF75);
@@ -192,6 +208,8 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
   bool _dormantOpen = false;
   late LauncherGoal? _goal = widget.goal;
   Map<String, String> _startOf = const {};
+  Activity? _justHidden;
+  bool _hiddenOpen = false;
   // Focus (défaut à chaque ouverture) = seulement les activités dont la cible
   // du jour n'est pas atteinte, toujours rangées par domaine. Une recherche
   // montre tout.
@@ -358,6 +376,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
           style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: .65)),
         ),
         const SizedBox(height: 12),
+        if (_justHidden != null) _hiddenBanner(cs, now),
         if (running != null) _liveCard(cs, running, now),
         TextField(
           controller: _search,
@@ -452,6 +471,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
             for (final r in dormant) _row(cs, r, running),
           ],
         ],
+        ..._hiddenSection(cs, [for (final h in hiddenActivities(logic, now)) if (q.isEmpty || h.a.name.toLowerCase().contains(q)) h], open: q.isNotEmpty),
       ],
     );
   }
@@ -476,6 +496,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       children: [
         Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 16), child: WeekPriorityLine(h: goal.hours, priority: goal.priority)),
+        if (_justHidden != null) _hiddenBanner(cs, now),
         if (running != null) _liveCard(cs, running, now),
         for (final r in rows) KeyedSubtree(key: ValueKey('goal-row-${r.a.id}'), child: _row(cs, r, running)),
         if (rows.isEmpty)
@@ -495,6 +516,68 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
       ],
     );
   }
+
+  void _hide(Activity a, DateTime back) {
+    logic.hideActivityUntil(a.id, back);
+    setState(() => _justHidden = a);
+  }
+
+  void _show(Activity a) {
+    logic.clearSnooze(a.id);
+    setState(() => _justHidden = null);
+  }
+
+  /// Dit que l'activité est cachée, dans la feuille même (un message du bas serait derrière elle).
+  Widget _hiddenBanner(ColorScheme cs, DateTime now) {
+    final h = hiddenActivities(logic, now).where((h) => h.a.id == _justHidden!.id).firstOrNull;
+    if (h == null) return const SizedBox.shrink();
+    return Container(
+      key: const ValueKey('launcher-just-hidden'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .07), borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        Expanded(
+          child: Text('${h.a.name} revient ${backDayLabel(h.back)}.', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+        ),
+        TextButton(onPressed: () => _show(h.a), child: const Text('Annuler')),
+      ]),
+    );
+  }
+
+  /// Les activités cachées, repliées tout en bas : on les retrouve et on les remet avant la date.
+  List<Widget> _hiddenSection(ColorScheme cs, List<HiddenActivity> hidden, {required bool open}) => [
+        if (hidden.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Material(
+            color: cs.onSurface.withValues(alpha: .05),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              key: const ValueKey('launcher-hidden'),
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => setState(() => _hiddenOpen = !_hiddenOpen),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                child: Row(children: [
+                  Icon(Icons.visibility_off_outlined, size: 18, color: cs.onSurface.withValues(alpha: .55)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Cachées · ${hidden.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5))),
+                  Icon(open || _hiddenOpen ? Icons.expand_less : Icons.expand_more, size: 20, color: cs.onSurface.withValues(alpha: .5)),
+                ]),
+              ),
+            ),
+          ),
+          if (open || _hiddenOpen)
+            for (final h in hidden)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                title: Text(h.a.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                subtitle: Text('revient ${backDayLabel(h.back)}', style: TextStyle(fontSize: 12.5, color: cs.onSurface.withValues(alpha: .6))),
+                trailing: TextButton(key: ValueKey('launcher-show-${h.a.id}'), onPressed: () => _show(h.a), child: const Text('Remettre')),
+                onTap: () => widget.onOpenFiche(h.a),
+              ),
+        ],
+      ];
 
   Widget _focusToggle(ColorScheme cs, int toReach) {
     final searching = _search.text.trim().isNotEmpty;
@@ -747,10 +830,13 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     );
   }
 
-  /// Appui long : lancer sans limite, avec une durée, ou un Deep work.
+  /// Appui long : lancer sans limite, avec une durée, ou un Deep work ; ou la cacher jusqu'à une date.
   Future<void> _openLaunchOptions(Activity a, LauncherRow r) async {
     final domain = logic.state.domains.where((d) => d.id == a.domainId).firstOrNull;
     final dc = domainColor(a.domainId, logic.state.activeDomains) ?? _kChrono;
+    final today = logic.livedToday;
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final monday = DateTime(today.year, today.month, today.day + 8 - today.weekday);
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -796,12 +882,40 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
                 for (final m in const [10, 20, 30, 45]) dur('$m min', () => widget.onStartTimed(a, m)),
                 dur('Deep work 90', () => widget.onDeepWork(a), deep: true),
               ]),
+              if (logic.runningActivity()?.id != a.id) ...[
+                const SizedBox(height: 16),
+                Text('CACHER JUSQU\'À', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1, color: cs.onSurface.withValues(alpha: .45))),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  dur('Demain', () => _hide(a, tomorrow)),
+                  if (monday != tomorrow) dur('Lundi ${monday.day}', () => _hide(a, monday)),
+                  ActionChip(
+                    key: const ValueKey('hide-pick-date'),
+                    avatar: const Icon(Icons.calendar_today_rounded, size: 16),
+                    label: const Text('Une date…', style: TextStyle(fontWeight: FontWeight.w800)),
+                    onPressed: () async {
+                      final d = await showDatePicker(
+                          context: ctx,
+                          initialDate: monday,
+                          firstDate: tomorrow,
+                          lastDate: DateTime(today.year + 1, today.month, today.day),
+                          locale: const Locale('fr', 'FR'),
+                          helpText: 'Elle revient le');
+                      if (d == null || !ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      if (mounted) _hide(a, d);
+                    },
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Text('D\'ici là, elle ne réclame rien et ne casse rien.', style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .5))),
+              ],
               const SizedBox(height: 6),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 leading: const Icon(Icons.description_outlined, size: 20),
                 title: const Text('Fiche de l\'activité', style: TextStyle(fontWeight: FontWeight.w700)),
-                trailing: Text('semaine, actions, réglages', style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .5))),
+                subtitle: Text('semaine, actions, réglages', style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .5))),
                 onTap: () {
                   Navigator.pop(ctx);
                   widget.onOpenFiche(a);

@@ -120,6 +120,26 @@ List<RestPeriod> withFreezeLifted(List<RestPeriod> periods, String activityId, S
   ];
 }
 
+/// Activité cachée de [todayYmd] à [lastYmd] inclus : gelée d'autant, en AJOUTANT une période (un gel déjà posé,
+/// vacances à venir comprises, ne bouge pas).
+List<RestPeriod> withHideFreeze(List<RestPeriod> periods, String activityId, String todayYmd, String lastYmd) {
+  if (lastYmd.compareTo(todayYmd) < 0) return periods;
+  if (periods.any((p) => p.domainId == activityId && p.covers(todayYmd) && p.covers(lastYmd))) return periods;
+  return _capped([...periods, RestPeriod(domainId: activityId, from: todayYmd, to: lastYmd)]);
+}
+
+/// L'activité revient avant la date : le gel posé en la cachant (celui qui finit le [lastYmd]) s'arrête hier.
+List<RestPeriod> withHideFreezeLifted(List<RestPeriod> periods, String activityId, String todayYmd, String lastYmd) {
+  final yesterday = _shift(todayYmd, -1);
+  return [
+    for (final p in periods)
+      if (p.domainId != activityId || p.to != lastYmd || !p.covers(todayYmd))
+        p
+      else if (p.from.compareTo(yesterday) <= 0)
+        RestPeriod(domainId: activityId, from: p.from, to: yesterday),
+  ];
+}
+
 /// Le gel en cours ou à venir de [activityId], sinon null.
 RestPeriod? currentFreezeOf(List<RestPeriod> periods, String activityId, String todayYmd) {
   RestPeriod? best;

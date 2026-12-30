@@ -838,9 +838,30 @@ class AppLogic implements HuntStore {
     onChange();
   }
 
+  /// L'activité revient : le gel posé en la cachant se lève avec elle.
   void clearSnooze(String activityId) {
+    final until = snoozedUntilOf(activityId);
     state.snoozedUntil.remove(activityId);
+    if (until != null) {
+      final next = withHideFreezeLifted(freezes, activityId, livedTodayYmd, _ymdDash(until));
+      if (next.length != freezes.length || !next.every(freezes.contains)) {
+        freezes = next;
+        sync?.setFreezes([for (final p in freezes) p.toJson()]);
+      }
+    }
     onChange();
+  }
+
+  static String _ymdDash(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Cache une activité jusqu'au jour où elle revient ([back], exclu) : hors des listes, et gelée d'autant — elle ne
+  /// réclame rien et ne casse rien pendant ce temps.
+  void hideActivityUntil(String activityId, DateTime back) {
+    final last = DateTime(back.year, back.month, back.day - 1);
+    freezes = withHideFreeze(freezes, activityId, livedTodayYmd, _ymdDash(last));
+    sync?.setFreezes([for (final p in freezes) p.toJson()]);
+    snoozeActivityUntil(activityId, DateTime(last.year, last.month, last.day, 23, 59, 59));
   }
 
   String? _lastRolloverDay;

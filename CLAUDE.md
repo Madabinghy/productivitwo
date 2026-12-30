@@ -3198,6 +3198,12 @@ le temps de détente possible. Dormir moins ne fait pas gagner : le sommeil à d
 blanc sur la barre des heures actives. Titre = l'objectif chiffré, phrase = ce qu'on y gagne. Un conseil : ne bloque rien, ne touche ni le rang ni
 les badges ; absent pendant Le minimum. Mobile seulement. Tests : `test/week_priority_test.dart`.
 
+**Cacher une activité jusqu'à une date** (2026-12-30, demande user : « pas d'intervention avant lundi ») : appui long dans le lanceur (et la
+feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le jour où elle REVIENT. `AppLogic.hideActivityUntil` = `snoozedUntil`
+(23:59 la veille) + un gel de la même durée (`withHideFreeze`, ajouté sans toucher aux gels déjà posés), donc rien n'est réclamé d'ici là ;
+`clearSnooze` lève les deux. Confirmation avec « Annuler » dans la feuille même, puis « Cachées · n » repliée en bas du lanceur (« Remettre »).
+La « pause jusqu'à » de la fiche masque toujours sans geler.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
