@@ -519,6 +519,7 @@ class WeekHoursHero extends StatelessWidget {
         '${tomorrow ? ' · demain si rien : ${hoursTomorrowLabel(h)} · demain à fond : ${hoursFullLabel(h)}' : ''}'
         ' · il y a 7 jours : ${hoursMomentLabel(h.pastKind, h.pastName)}';
     void openPlan() => showRankPlanSheet(context, logic, h, schedules: schedules, now: now);
+    final goal = weekPriorityNow(logic, h);
     return Material(
       key: const Key('hours-hero'),
       color: kBSurface,
@@ -646,7 +647,7 @@ class WeekHoursHero extends StatelessWidget {
         InkWell(
           key: const ValueKey('hours-sides'),
           onTap: () => showActiveSides(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 6), child: ActiveSidesBar(h: h, level: r.level)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 6), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep)),
         ),
         // Le reste de la semaine : sommeil et détente sur 68 h, et ce qui est tracé en tout ; tap = le détail des 7 jours.
         InkWell(
@@ -654,6 +655,11 @@ class WeekHoursHero extends StatelessWidget {
           onTap: () => showWeekHoursSheet(context, logic),
           child: Padding(padding: const EdgeInsets.fromLTRB(14, 7, 14, 9), child: RestBar(h: h)),
         ),
+        // Ce que les deux barres disent de faire maintenant (2026-12-30).
+        if (goal != null) ...[
+          const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
+          Padding(key: const ValueKey('week-priority'), padding: const EdgeInsets.fromLTRB(14, 11, 14, 12), child: WeekPriorityLine(h: h, priority: goal.priority)),
+        ],
         if (rule != null) ...[
           const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
           const SizedBox(height: 5),

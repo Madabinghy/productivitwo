@@ -207,7 +207,7 @@ void main() {
     expect(text('hero-said'), startsWith('aujourd\'hui : 9 h 23 sur '));
     expect(find.byKey(const ValueKey('hero-t-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('hero-t-4')), findsNothing);
-    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(500));
+    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(590));
     await save('hero');
     await t.tap(find.byKey(const ValueKey('hero-day-2')));
     await t.pump();
