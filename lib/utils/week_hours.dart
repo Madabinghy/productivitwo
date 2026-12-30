@@ -143,7 +143,8 @@ class GaugeArc {
 }
 
 /// Où tout se pose sur le cadran. Depuis le 2026-12-30 (demande user), la jauge dit TOUT le temps tracé sur 168 h :
-/// l'aiguille est au bout de ce qui est tracé ([needleAt]), les deux barres dessous donnent le détail.
+/// sans chrono, l'aiguille est au bout de ce qui est tracé ; un chrono qui tourne l'amène sur SA partie ([needleAt]).
+/// Les deux barres dessous donnent le détail.
 /// [marks] : le milieu de chaque partie, où se pose le triangle de ce qui tournait il y a 7 jours (rien de tracé : absent).
 class GaugeLayout {
   /// Dans l'ordre du cadran : sommeil, détente, bien-être, projets (les morceaux vides sont absents).
@@ -152,7 +153,7 @@ class GaugeLayout {
   final double activeStart, activeLen, trackedEnd;
   /// Là où les heures actives s'arrêteront demain si rien n'est fait : au-delà, elles sont foncées.
   final double idleAt;
-  /// Le bout de tout ce qui est tracé : l'aiguille.
+  /// L'aiguille : le milieu de la partie qui tourne, sinon le bout de tout ce qui est tracé.
   final double needleAt;
   final Map<HoursKind, double> marks;
   const GaugeLayout({
@@ -192,7 +193,7 @@ GaugeLayout gaugeLayout(WeekHours h) {
   final trackedEnd = a;
   final activeStart = from ?? trackedEnd;
   final idleAt = activeStart + activeLen * h.tomorrowShare;
-  final needleAt = arcs.isEmpty ? kGaugeStart : arcs.last.start + arcs.last.len;
+  final needleAt = marks[h.nowKind] ?? (arcs.isEmpty ? kGaugeStart : arcs.last.start + arcs.last.len);
   return GaugeLayout(arcs: arcs, activeStart: activeStart, activeLen: activeLen, trackedEnd: trackedEnd, idleAt: idleAt, needleAt: needleAt, marks: marks);
 }
 
