@@ -12,7 +12,7 @@ import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, hoursKindColor, hoursKindInk, kHoursActive, kHoursFree, kHoursLeisure;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, hoursKindColor, hoursKindInk, kHoursActive, kHoursFree, kHoursLeisure, softDomainColor;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -77,8 +77,8 @@ void main() {
     final a = h(sessions(), colors);
     // 600 min de Spiritualité contre 90 de Musculation ; la sieste de Musculation est tout le sommeil.
     expect(a.topDomain, {HoursKind.active: 'b', HoursKind.well: 'sp', HoursKind.sleep: 'm'});
-    expect(hoursKindColor(HoursKind.active, a), const Color(0xFF4FA3F7));
-    expect(hoursKindColor(HoursKind.well, a), const Color(0xFFF2B84B));
+    expect(hoursKindColor(HoursKind.active, a), softDomainColor(const Color(0xFF4FA3F7)));
+    expect(hoursKindColor(HoursKind.well, a), softDomainColor(const Color(0xFFF2B84B)));
     // Plus de Musculation que de Spiritualité : la couleur suit.
     final b = h([...sessions(), for (var i = 23; i < 29; i++) s('muscu', i, 18, 120)], colors);
     expect(b.topDomain[HoursKind.well], 'm');
@@ -88,6 +88,16 @@ void main() {
     expect(hoursKindColor(HoursKind.free, a), kHoursFree);
     // Un bleu nuit reste lisible en texte.
     expect(hoursKindInk(HoursKind.active, h(sessions(), {'b': 0xFF1A237E})).computeLuminance(), greaterThanOrEqualTo(.24));
+  });
+
+  test('la couleur d\'un domaine est adoucie, sa teinte reste la sienne', () {
+    for (final c in const [Color(0xFF2196F3), Color(0xFF9C27B0), Color(0xFF3F51B5), Color(0xFFFFEB3B), Color(0xFF795548)]) {
+      final from = HSLColor.fromColor(c), to = HSLColor.fromColor(softDomainColor(c));
+      expect(to.hue, closeTo(from.hue, 1.5));
+      expect(to.lightness, inInclusiveRange(.64, .77));
+    }
+    // Un gris reste un gris.
+    expect(HSLColor.fromColor(softDomainColor(const Color(0xFF9E9E9E))).saturation, lessThan(.02));
   });
 
   test('au-delà de 68 h de sommeil et de détente, le pourcentage reste à 100', () {

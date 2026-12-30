@@ -3180,6 +3180,9 @@ jour, « Ce qui compte pour toi ». `weekHours(domainColors:)` → `WeekHours.to
 couleur exacte) ou `hoursKindInk(kind, h)` (texte, éclairci si trop sombre), jamais `kHoursActive` / `kHoursWell`… pour une partie. Rien de
 tracé ou domaine absent = couleur d'origine. Le total des heures actives est en blanc. Ne changent pas : temps libre, rang doré, vert / ambre
 d'un état (rang gardé, effort visé). Les couleurs vert / violet citées plus haut décrivent l'état d'avant.
+**Couleurs adoucies** (2026-12-30, retour user : plus facile à comprendre, mais il aimait le côté « apaisant » d'avant) : on garde la TEINTE du
+domaine, on la ramène à la douceur des couleurs d'origine (`softDomainColor`, appliqué par `hoursKindColor`) et chaque part s'éclaircit
+doucement vers la fin (`hoursGlow`, jauge à aiguille et deux barres). Rien ne change dans les couleurs choisies ni ailleurs dans l'app.
 
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
