@@ -21,7 +21,9 @@ import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 /// dit ce qui tournait il y a 7 jours à la même minute.
 /// L'aiguille qui redescend (maquette validée 2026-11-19, demande user) : sans chrono, l'aiguille quitte les tirets et
 /// se pose DANS le vert, là où il s'arrêtera demain à la même heure si rien n'est fait ; le bout du vert qui la
-/// dépasse est hachuré (ce qui sort de la fenêtre d'ici là).
+/// dépasse passe en foncé (ce qui sort de la fenêtre d'ici là).
+/// Partie verte éclaircie (2026-12-30, demande user : « on ne sait plus à quoi correspondent les différents traits ») :
+/// le foncé ne veut dire qu'une chose, ce qui part demain si rien ; plus de crans, de trait doré, de bande « à fond ».
 /// L'aiguille suit ce que tu fais (maquette validée 2026-11-20) : chrono actif = elle montre demain à fond.
 const kHoursActive = Color(0xFF3DDC84);
 const kHoursActiveHi = Color(0xFFB4F7D0);
@@ -33,7 +35,6 @@ const kHoursFree = Color(0xFF7FF0D6);
 const kHoursLoss = Color(0xFFF5B041);
 /// Le doré des rangs (`utils/hours_rank.dart`).
 const kRankGold = Color(0xFFFFD98A);
-const _kHatchBase = Color(0xFF0F2A1E);
 
 Color hoursKindColor(HoursKind k) => switch (k) {
       HoursKind.active => kHoursActive,
@@ -52,14 +53,13 @@ String _deltaLabel(int min) {
 
 /// Le compteur : arc de 240° (les 168 h). Le socle d'abord (choix user 2026-11-18) : sommeil (il remplit le bout
 /// arrondi du départ) → détente, puis les heures actives (bien-être en violet, projets en vert), puis le temps libre en tirets. L'actif touche le
-/// temps libre, dans lequel il grandit. Le filet intérieur, sous le vert = les heures actives des 7 jours d'avant
-/// ([showPrev]).
+/// temps libre, dans lequel il grandit.
 ///
 /// L'aiguille suit ce que tu fais (maquette validée 2026-11-20, variante A) : sommeil, détente →
 /// au bout du morceau en cours, qui s'éclaire ; sans chrono → elle recule dans le vert, là où il s'arrêtera demain
-/// à la même heure si rien n'est fait ([GaugeLayout.idleAt]), le bout du vert qui la dépasse est hachuré ; chrono
+/// à la même heure si rien n'est fait ([GaugeLayout.idleAt]), le bout du vert qui la dépasse est foncé ; chrono
 /// ACTIF → elle passe de l'autre côté, là où le vert arrivera demain à fond ([GaugeLayout.fullAt], 24 h moins
-/// la nuit). La bande vert clair après le vert, fermée par un trait, est ce plafond. Le triangle blanc se pose de la
+/// la nuit). Le triangle blanc se pose de la
 /// même façon sur ce qui tournait il y a 7 jours : alignés = tu fais pareil.
 ///
 /// Deux façons de changer de place (demande user 2026-11-21) :
@@ -80,8 +80,7 @@ bool needleSpins(HoursKind from, HoursKind to) {
 class WeekHoursGauge extends StatefulWidget {
   final WeekHours h;
   final double size;
-  final bool showPrev;
-  const WeekHoursGauge({super.key, required this.h, required this.size, this.showPrev = true});
+  const WeekHoursGauge({super.key, required this.h, required this.size});
 
   @override
   State<WeekHoursGauge> createState() => _WeekHoursGaugeState();
@@ -267,7 +266,7 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with SingleTickerProvid
     return CustomPaint(
       size: Size(widget.size, widget.size * .76),
       painter: _GaugePainter(widget.h, _layout,
-          track: cs.onSurface.withValues(alpha: .09), needle: cs.onSurface, hole: cs.surface, showPrev: widget.showPrev),
+          track: cs.onSurface.withValues(alpha: .09), needle: cs.onSurface, hole: cs.surface),
     );
   }
 }
@@ -276,8 +275,7 @@ class _GaugePainter extends CustomPainter {
   final WeekHours h;
   final GaugeLayout g;
   final Color track, needle, hole;
-  final bool showPrev;
-  _GaugePainter(this.h, this.g, {required this.track, required this.needle, required this.hole, required this.showPrev})
+  _GaugePainter(this.h, this.g, {required this.track, required this.needle, required this.hole})
       : super(repaint: HoursNeedle.moves);
 
   /// Où est l'aiguille en ce moment (elle glisse vers `g.marks[h.nowKind]`) : la même pour toutes les jauges.
@@ -334,77 +332,21 @@ class _GaugePainter extends CustomPainter {
     final end = g.end;
     final idle = h.nowKind == HoursKind.free;
     final working = isActiveKind(h.nowKind);
-    // Ce qui sort d'ici demain si rien : hachuré (sans chrono, et pendant un chrono actif : c'est ce qu'il rattrape).
+    // Ce qui sort d'ici demain si rien : le bout de l'actif s'éteint, chaque côté dans sa couleur (sans chrono, et pendant
+    // un chrono actif : c'est ce qu'il rattrape).
     if ((idle || working) && h.leavingMin > 0 && g.activeLen > 0) {
-      final from = g.idleAt, to = g.activeEnd;
-      canvas.drawArc(rect, from, to - from, false, band(_kHatchBase));
-      // Les rayures gardent la couleur de leur côté.
-      final wellEnd = g.arcs.where((a) => a.kind == HoursKind.well).fold(from, (_, a) => a.start + a.len);
-      final px = math.max(1.3, w * .0085);
-      final step = px / r;
-      for (var d = from + step; d < to - .001; d += step * 2) {
-        canvas.drawArc(rect, d, math.min(step, to - d), false, band((d < wellEnd ? kHoursWell : kHoursActive).withValues(alpha: .8)));
+      for (final arc in g.arcs.where((a) => isActiveKind(a.kind))) {
+        final from = math.max(arc.start, g.idleAt), to = arc.start + arc.len;
+        if (to > from) canvas.drawArc(rect, from, to - from, false, band(Color.alphaBlend(hoursKindColor(arc.kind).withValues(alpha: .38), hole)));
       }
-    }
-
-    // Demain à fond : la bande claire après le vert, fermée par un trait. Elle s'allume quand un chrono actif tourne.
-    final ghostFrom = g.activeLen > 0 ? g.activeEnd + .4 * _deg : g.trackedEnd;
-    final ghost = g.fullAt - ghostFrom > .6 * _deg;
-    if (ghost) {
-      canvas.drawArc(rect, ghostFrom, g.fullAt - ghostFrom, false, band(kHoursActive.withValues(alpha: working ? .62 : .32)));
     }
 
     // Le temps libre : des tirets, des cases à remplir.
     const dash = 4.3 * _deg, space = 3.4 * _deg;
     final free = band(kHoursFree.withValues(alpha: .85));
-    for (var d = math.max(g.trackedEnd, ghost ? g.fullAt : 0) + _deg; d < end - .002; d += dash + space) {
+    for (var d = g.trackedEnd + _deg; d < end - .002; d += dash + space) {
       canvas.drawArc(rect, d, math.min(dash, end - d), false, free);
     }
-    if (ghost) {
-      canvas.drawLine(
-          at(r - stroke / 2 - w * .012, g.fullAt),
-          at(r + stroke / 2 + w * .012, g.fullAt),
-          Paint()
-            ..color = kHoursActiveHi
-            ..strokeWidth = math.max(1.6, w * .011)
-            ..strokeCap = StrokeCap.round);
-    }
-
-    // Les rangs (2026-12-09) : un cran par rang passé dans le vert (jauges assez grandes), et le seuil du rang
-    // suivant en doré, dans le temps libre.
-    final marks = rankMarks(g, h.activeMin);
-    if (w >= 100) {
-      final cut = Paint()
-        ..color = hole
-        ..strokeWidth = math.max(1.2, w * .0075);
-      for (final a in marks.notches) {
-        canvas.drawLine(at(r - stroke / 2 - .5, a), at(r + stroke / 2 + .5, a), cut);
-      }
-    }
-    final na0 = marks.nextAt;
-    if (na0 != null && na0 < end - .5 * _deg) {
-      canvas.drawLine(
-          at(r - stroke / 2 - w * .018, na0),
-          at(r + stroke / 2 + w * .03, na0),
-          Paint()
-            ..color = kRankGold
-            ..strokeWidth = math.max(1.8, w * .013)
-            ..strokeCap = StrokeCap.round);
-    }
-
-    if (showPrev && h.prevActiveMin > 0) {
-      canvas.drawArc(
-          Rect.fromCircle(center: c, radius: r - stroke / 2 - w * .027),
-          g.activeStart,
-          math.min(_sweep * h.prevActiveMin / kWeekHoursMin, end - g.activeStart),
-          false,
-          Paint()
-            ..color = needle.withValues(alpha: .42)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1.2, w * .0125)
-            ..strokeCap = StrokeCap.round);
-    }
-
     // Le triangle blanc, au-dessus du cadran : ce qui tournait il y a 7 jours à la même minute.
     final pa = g.marks[h.pastKind]!;
     final t0 = at(r + stroke / 2 + w * .008, pa), tb = at(r + stroke / 2 + w * .05, pa);
@@ -458,7 +400,6 @@ class _GaugePainter extends CustomPainter {
       o.h.leisureMin != h.leisureMin ||
       o.h.wellMin != h.wellMin ||
       o.h.sleepMin != h.sleepMin ||
-      o.h.prevActiveMin != h.prevActiveMin ||
       o.h.leavingMin != h.leavingMin ||
       o.h.nowKind != h.nowKind ||
       o.h.pastKind != h.pastKind ||
@@ -902,24 +843,22 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
         ]),
       ),
       const SizedBox(height: 12),
-      // Comment lire le compteur : ses deux repères et le filet intérieur.
+      // Comment lire le compteur : ses deux repères et ses couleurs.
       Text.rich(
         TextSpan(style: TextStyle(fontSize: 12.5, height: 1.45, color: mute), children: [
           TextSpan(text: 'L\'aiguille', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(
               text: ' suit ce que tu fais. Un chrono actif qui démarre ou s\'arrête : elle monte ou redescend en une minute. Détente, sommeil : elle fait un tour et se pose dessus. Sans chrono, elle recule dans tes heures actives, là où elles s\'arrêteront demain à la même heure si tu ne '
-                  'fais rien : la partie hachurée est ce qui sort de ta fenêtre d\'ici là. Dès qu\'un chrono actif tourne, elle passe de l\'autre côté, au bout de '
-                  'la bande claire : là où tu arriveras demain si tu y vas à fond, c\'est-à-dire tout le temps d\'ici là sauf ta nuit. C\'est un plafond. '),
+                  'fais rien : la partie foncée est ce qui sort de ta fenêtre d\'ici là. Dès qu\'un chrono actif tourne, elle passe de l\'autre côté, dans ton temps libre : '
+                  'là où tu arriveras demain si tu y vas à fond, c\'est-à-dire tout le temps d\'ici là sauf ta nuit. C\'est un plafond. '),
           TextSpan(text: 'Le triangle blanc', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(
-              text: ' montre de la même façon ce que tu faisais il y a 7 jours à la même minute (rien de tracé : il se pose là où va l\'aiguille sans chrono ; actif : au bout de la bande claire) : '
+              text: ' montre de la même façon ce que tu faisais il y a 7 jours à la même minute (rien de tracé : il se pose là où va l\'aiguille sans chrono ; actif : dans ton temps libre) : '
                   'c\'est la minute qui sort de ta fenêtre. Alignés, tu fais pareil. '),
           const TextSpan(text: 'Le vert et le violet', style: TextStyle(fontWeight: FontWeight.w700, color: kHoursActive)),
           TextSpan(text: ', tes projets et ton bien-être, sont tes heures actives : elles touchent ton temps libre et grandissent dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
-          const TextSpan(text: 'Les crans', style: TextStyle(fontWeight: FontWeight.w700, color: kRankGold)),
-          const TextSpan(text: ' : un rang toutes les 4 h actives. Le trait doré est le seuil du rang suivant. '),
-          TextSpan(text: 'Le filet dessous', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
-          TextSpan(text: ' : les 7 jours d\'avant, ${hoursLabel(h.prevActiveMin)} actives · ${_deltaLabel(h.deltaMin)}.'),
+          TextSpan(text: 'Les 7 jours d\'avant', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
+          TextSpan(text: ' : ${hoursLabel(h.prevActiveMin)} actives · ${_deltaLabel(h.deltaMin)}.'),
         ]),
         key: const ValueKey('week-hours-reading'),
       ),

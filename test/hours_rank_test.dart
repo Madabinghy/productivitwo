@@ -73,24 +73,6 @@ void main() {
     expect(rankChangeLine(from: 15, to: 14, activeMin: 57 * 60), 'Rétrogradé : Pilier solide · 57 h actives sur 7 jours');
   });
 
-  test('les crans du cadran : un par rang passé dans le vert, le seuil suivant après le vert', () {
-    final h = hours(62 * 60 + 40);
-    final g = gaugeLayout(h);
-    final m = rankMarks(g, h.activeMin);
-    expect(m.notches.length, 15);
-    for (final a in m.notches) {
-      expect(a, greaterThan(g.activeStart));
-      expect(a, lessThan(g.activeEnd));
-    }
-    expect(m.notches, orderedEquals([...m.notches]..sort()));
-    expect(m.nextAt, greaterThan(g.activeEnd));
-    expect(m.nextAt, lessThanOrEqualTo(g.end));
-    // Au sommet : plus de seuil suivant. Pile sur un seuil : pas de cran au bout du vert.
-    expect(rankMarks(gaugeLayout(hours(100 * 60)), 100 * 60).nextAt, isNull);
-    expect(rankMarks(gaugeLayout(hours(8 * 60)), 8 * 60).notches.length, 1);
-    expect(rankMarks(gaugeLayout(hours(0)), 0).notches, isEmpty);
-  });
-
   test('le record : la meilleure fenêtre de 168 h', () {
     final now = DateTime(2026, 12, 9, 15, 0);
     final acts = [Activity(id: 'w', domainId: 'd', name: 'Travail'), Activity(id: 's', domainId: 'd', name: 'Sommeil')];

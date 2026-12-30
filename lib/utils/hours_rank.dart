@@ -79,25 +79,6 @@ String rankChangeLine({required int from, required int to, required int activeMi
   return 'Rétrogradé : $name · ${spanLabel(activeMin)} actives sur 7 jours';
 }
 
-/// Les crans du cadran : un trait par rang déjà passé, dans le vert ([notches]), et le seuil du rang suivant
-/// ([nextAt], dans le temps libre ; null au sommet). Angles en radians, comme [GaugeLayout].
-class RankMarks {
-  final List<double> notches;
-  final double? nextAt;
-  const RankMarks(this.notches, this.nextAt);
-}
-
-RankMarks rankMarks(GaugeLayout g, int activeMin) {
-  final r = rankOf(activeMin);
-  final notches = <double>[
-    if (activeMin > 0 && g.activeLen > 0)
-      for (var k = 1; k <= r.level; k++)
-        if (k * kRankStepMin < activeMin) g.activeStart + g.activeLen * (k * kRankStepMin / activeMin),
-  ];
-  final nextAt = r.isMax ? null : math.min(g.end, g.activeEnd + kGaugeSweep * r.toNextMin / kWeekHoursMin);
-  return RankMarks(notches, nextAt);
-}
-
 /// Le rang d'un jour de la semaine : celui de la FIN de sa journée vécue (maintenant, pour aujourd'hui).
 class RankDay {
   /// Le jour vécu (minuit du jour calendaire qui le porte).
