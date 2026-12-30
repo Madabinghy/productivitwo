@@ -45,12 +45,9 @@ void main() {
     expect(top.progress, 1);
   });
 
-  test('demain si rien, et ce qu\'il faut pour garder son rang', () {
+  test('demain si rien', () {
     final h = hours(62 * 60 + 40, leavingMin: 7 * 60 + 30); // demain : 55 h 10
     expect(rankTomorrow(h).level, 13);
-    expect(rankKeepNeedMin(h), 4 * 60 + 50);
-    // Rien ne sort : le rang tient tout seul.
-    expect(rankKeepNeedMin(hours(62 * 60 + 40)), 0);
     expect(rankTomorrow(hours(62 * 60 + 40)).level, 15);
   });
 
@@ -61,10 +58,6 @@ void main() {
     expect(rankUnlocked(0, null), isFalse);
     expect(rankLabel(16, 15), 'Rang 16');
     expect(rankLabel(16, 17), 'Forgeron occasionnel');
-    final r = rankOf(62 * 60 + 40);
-    expect(rankNextLine(r, 15), 'Encore 1 h 20 pour découvrir le rang 16.');
-    expect(rankNextLine(r, 18), 'Encore 1 h 20 pour passer Forgeron occasionnel.');
-    expect(rankNextLine(rankOf(100 * 60), 25), 'Tu es au sommet. Tiens-le.');
   });
 
   test('promu, rétrogradé', () {

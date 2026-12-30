@@ -142,44 +142,6 @@ void main() {
     });
   }
 
-  testWidgets('feuille des 7 jours : un jour avec détente et moins d\'une heure active ne déborde pas', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(720, 4000);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    addTearDown(() => leisureActivityIds = const {});
-    final now = DateTime.now();
-    final d2 = DateTime(now.year, now.month, now.day - 2);
-    final d3 = DateTime(now.year, now.month, now.day - 3);
-    final st = AppState(
-      domains: [Domain(id: 'c', name: 'Chill'), Domain(id: 'b', name: 'Business')],
-      activities: [
-        Activity(id: 'jeu', domainId: 'c', name: 'Jeux vidéo', role: ActivityRole.generic, type: 'time', createdAt: DateTime(2026)),
-        Activity(id: 'code', domainId: 'b', name: 'Coder', role: ActivityRole.generic, type: 'time', createdAt: DateTime(2026)),
-      ],
-      sessions: [
-        // Le même jour : 3 h de détente et 57 min actives (« 57 min », l'étiquette la plus large).
-        Session(activityId: 'jeu', startAt: d3.add(const Duration(hours: 12)), endAt: d3.add(const Duration(hours: 15))),
-        Session(activityId: 'code', startAt: d3.add(const Duration(hours: 16)), endAt: d3.add(const Duration(hours: 16, minutes: 57))),
-        // Le lendemain : 4 h 03 actives, le plus grand jour.
-        Session(activityId: 'code', startAt: d2.add(const Duration(hours: 10)), endAt: d2.add(const Duration(hours: 14, minutes: 3))),
-      ],
-      habitProgress: [],
-    );
-    final logic = AppLogic(st, () {})..dayStartMin = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: LifeView(logic: logic, sync: FirestoreSync(), projects: const [], onOpenDomain: (d) async => null, onOpenSleep: () {}, onManageDomains: () {})),
-    ));
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('week-hours-card')));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('JOUR PAR JOUR · ACTIF ET DÉTENTE'), 200, scrollable: find.byType(Scrollable).last);
-    await tester.scrollUntilVisible(find.text('TA ZONE D\'ACCÉLÉRATION'), 200, scrollable: find.byType(Scrollable).last);
-    expect(find.text('57 min'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('un domaine Chill : son temps est de la détente, à part dans la jauge des 7 jours', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(720, 4000);
@@ -219,22 +181,17 @@ void main() {
     expect(find.byKey(const ValueKey('week-hours-sleep')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('week-hours-card')));
     await tester.pumpAndSettle();
-    // Le total tracé sur les 168 h, puis la part active.
     expect(find.text('tracées sur 168 h'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('week-hours-sheet-active')), matching: find.text('Dont 5 h actives', findRichText: true)), findsOneWidget);
-    // La feuille est plus longue (le total tout compris) : la légende est plus bas, on y descend.
-    await tester.scrollUntilVisible(find.text('Détente'), 200, scrollable: find.byType(Scrollable).last);
-    expect(find.text('Détente'), findsOneWidget);
-    // La feuille est plus longue (la ligne « Demain à fond ») : le titre est plus bas, on y descend.
-    await tester.scrollUntilVisible(find.text('JOUR PAR JOUR · ACTIF ET DÉTENTE'), 200, scrollable: find.byType(Scrollable).last);
-    expect(find.text('JOUR PAR JOUR · ACTIF ET DÉTENTE'), findsOneWidget);
+    expect(find.text('OÙ VA TON TEMPS'), findsOneWidget);
+    String part(String k) => tester.widgetList<Text>(find.descendant(of: find.byKey(ValueKey('week-part-$k')), matching: find.byType(Text))).map((w) => w.data).join(' | ');
+    expect(part('project'), 'Projets | surtout Business | 5 h');
+    expect(part('leisure'), 'Détente | surtout Chill | 3 h');
+    expect(part('free'), 'Libre | pas encore tracé | 160 h');
     expect(find.byKey(const ValueKey('week-hours-leisure-hint')), findsNothing);
-    expect(find.text('Libre'), findsOneWidget);
-    expect(find.textContaining('dans le flou'), findsNothing);
-    expect(find.byKey(const ValueKey('week-hours-reading')), findsOneWidget);
     // Aucun chrono ne tourne, rien ne tournait il y a 7 jours : la feuille le dit.
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('week-hours-sheet-past')), 200, scrollable: find.byType(Scrollable).last);
     expect(find.byKey(const ValueKey('week-hours-sheet-now')), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const ValueKey('week-hours-move'))).data, contains('ne bouge pas'));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('carte des 7 jours : projets en vert, bien-être en violet, sommeil en bleu, dans l\'ordre du cadran', (tester) async {

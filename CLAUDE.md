@@ -3191,6 +3191,16 @@ REMPLACE ce qui précède sur la place de l'aiguille et le grand chiffre. Chrono
 `kReflectLoop` 2,4 s) et le point de sa légende bat ; sans chrono rien ne bouge ; animations coupées = la partie est plus claire. Boucle sans
 fin : un test avec un chrono en cours utilise `pump`, jamais `pumpAndSettle`.
 
+**Carte des 7 jours allégée, feuille à deux onglets** (2026-12-30, maquette validée « Allégée ») : la carte garde l'essentiel, le détail vit
+dans la feuille. REMPLACE ce que ce fichier dit du trophée (`rank-tile-pill`, retiré), des légendes et pourcentages sous les deux barres, de la ligne
+du jour touché et de « Ma semaine › » (`hero-said`, `hero-week`), de la feuille des 7 jours (jour par jour, zone d'accélération, bloc du rang) et de
+l'échelle `ranksOnly`. Carte : « 7 JOURS · RANG n », nom, état du jour, jauge ; `ActiveSidesBar(compact: true)` (« record : rang 17 » + case dorée) ;
+`RestBar` = « Sommeil et détente 54 h » + barre ; la semaine en colonnes. Touchers : titre du rang = onglet des rangs · reste à gauche = « Monter de
+rang » · un jour = « Monter de rang » sur ce jour · jauge et barres = onglet « Ma semaine ». Feuille `showWeekHoursSheet(ranks:)` : « Ma semaine »
+(jauge, OÙ VA TON TEMPS = les cinq parts `week-part-<k>` avec leur domaine principal, Ranger mes domaines, DEMAIN À LA MÊME HEURE en heures et
+rang, l'aiguille et le triangle, explication repliée) et « Les 25 rangs » (rangs découverts · record, « Ma progression › » =
+`showHoursRankSheet(progressOnly: true)`, liste `RankRows` ouverte sur le rang du moment). Tout nouveau détail va dans la feuille, pas sur la carte.
+
 **L'objectif du moment** (2026-12-30, règle d'Emeric, maquette validée) : en haut d'Aujourd'hui, À LA PLACE DE LA DATE (icône drapeau à la couleur de la partie + « 8 h 13 de projets », coche une fois tenu,
 `WeekPriorityTitle`, `week-priority` ; tap = l'objectif en entier, `WeekPriorityLine`, puis les 5 activités qui le font avancer avec les lignes du lanceur : `ActivityLauncher(goal:)`, tri `goalRows` = au programme d'abord, puis le plus en manque sur 7 jours, puis les plus chronométrées, jamais un besoin de base ; sans objectif la date revient), une ligne dit quoi faire grandir (`utils/week_priority.dart`, `weekPriorityNow`). Deux règles : heures actives > sommeil seul, bien-être >
 détente seule. Ordre : bien-être s'il ne dépasse pas la détente (il compte aussi dans l'actif), sinon projets, sinon « Objectif tenu, profite » avec

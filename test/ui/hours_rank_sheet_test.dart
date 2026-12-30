@@ -5,6 +5,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/minimum.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show showWeekHoursSheet;
 
 void main() {
   AppLogic logicWith({int? top}) {
@@ -21,26 +22,15 @@ void main() {
     t.view.physicalSize = const Size(900, 4200);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: HoursRankBlock(logic: logic, h: h)))));
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) => TextButton(onPressed: () => showHoursRankSheet(c, logic, h), child: const Text('ouvrir'))))));
+    await t.tap(find.text('ouvrir'));
+    await t.pumpAndSettle();
   }
 
   String text(WidgetTester t, String key) => t.widget<Text>(find.byKey(ValueKey(key))).data!;
 
-  testWidgets('le bloc du rang : nom, rang suivant caché, demain si rien, ce qu\'il faut pour le garder', (t) async {
-    await pump(t, logicWith(top: 15));
-    expect(find.text('RANG 15 SUR 25'), findsOneWidget);
-    expect(text(t, 'hours-rank-name'), 'Pilier indispensable');
-    expect(text(t, 'hours-rank-next'), 'Encore 1 h 20 pour découvrir le rang 16.');
-    expect(text(t, 'hours-rank-tomorrow'), '↘ 55 h · Pilier fiable');
-    expect(text(t, 'hours-rank-keep'), '4 h 50 d\'ici demain');
-    expect(t.takeException(), isNull);
-  });
-
   testWidgets('l\'échelle : les rangs pas encore atteints sont cachés, le sommet aussi', (t) async {
     await pump(t, logicWith(top: 16));
-    expect(text(t, 'hours-rank-next'), 'Encore 1 h 20 pour passer Forgeron occasionnel.');
-    await t.tap(find.byKey(const ValueKey('hours-rank-block')));
-    await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('rank-row-0')), findsOneWidget);
     expect(text(t, 'rank-known'), '16 rangs découverts sur 25');
     String name(int l) => t.widget<Text>(find.byKey(ValueKey('rank-name-$l'))).textSpan!.toPlainText();
@@ -79,12 +69,15 @@ void main() {
   testWidgets('pendant Le minimum, le rang est figé', (t) async {
     final logic = logicWith(top: 15);
     logic.minimumPeriods = [MinimumPeriod(from: logic.livedYesterdayYmd, keep: const [], checkAt: logic.livedTodayYmd)];
-    await pump(t, logic);
-    // Aucun chrono au début de la période : figé au plancher, les heures réelles restent dites.
-    expect(find.text('RANG 0 SUR 25 · FIGÉ ❄'), findsOneWidget);
+    t.view.physicalSize = const Size(900, 4200);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) => TextButton(onPressed: () => showWeekHoursSheet(c, logic, ranks: true), child: const Text('ouvrir'))))));
+    await t.tap(find.text('ouvrir'));
+    await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('hours-rank-frozen')), findsOneWidget);
-    expect(text(t, 'hours-rank-frozen'), contains('Pilier indispensable'));
-    expect(find.byKey(const ValueKey('hours-rank-tomorrow')), findsNothing);
+    // Aucun chrono au début de la période : figé au plancher.
+    expect(t.widget<Text>(find.byKey(const ValueKey('rank-name-0'))).textSpan!.toPlainText(), endsWith('· toi ❄'));
     expect(t.takeException(), isNull);
   });
 

@@ -199,7 +199,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('carte de la jauge en tête : le rang à gauche (titre = tous les rangs, dessous = la stratégie), la jauge à droite (tap = les 7 jours)', (t) async {
+  testWidgets('carte de la jauge en tête : le rang à gauche (titre = l\'onglet des rangs, dessous = la stratégie), la jauge à droite (tap = les 7 jours)', (t) async {
     t.view.physicalSize = const Size(800, 3200);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -217,10 +217,10 @@ void main() {
     await t.pump();
     final hero = t.getRect(find.byKey(const Key('hours-hero')));
     expect(hero.width, closeTo(344, .5));
-    expect(hero.height, lessThanOrEqualTo(595));
+    expect(hero.height, lessThanOrEqualTo(420));
     expect(hero.bottom, lessThan(box(t, 'PROGRAMME').top));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
-    expect(text('rank-tile-level'), '7 JOURS · RANG 18 SUR 25');
+    expect(text('rank-tile-level'), '7 JOURS · RANG 18');
     expect(text('rank-tile-name'), 'Forgeron irrécupérable');
     // Aucun chrono dans ce test : la journée ne peut plus garder le rang.
     expect(text('rank-tile-status'), 'Ce soir, rang 0 si tu t\'arrêtes là');
@@ -251,7 +251,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(gauge);
     await t.pumpAndSettle();
-    expect(find.text('Tes 7 derniers jours'), findsOneWidget);
+    expect(find.text('OÙ VA TON TEMPS'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

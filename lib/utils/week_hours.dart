@@ -263,21 +263,6 @@ String hoursPastShort(WeekHours h) {
   return n.isEmpty ? hoursKindLabel(h.pastKind) : n;
 }
 
-const _kindNames = {
-  HoursKind.free: 'ton temps libre',
-  HoursKind.active: 'le temps des projets',
-  HoursKind.leisure: 'la détente',
-  HoursKind.well: 'le bien-être',
-  HoursKind.sleep: 'le sommeil',
-};
-
-/// La minute d'il y a 7 jours sort de la fenêtre, celle de maintenant y entre : ce qui avance, ce qui recule.
-String hoursMoveSentence(HoursKind now, HoursKind past) {
-  if (now == past) return 'Tu fais comme il y a 7 jours : la minute qui sort est remplacée par la même, la jauge ne bouge pas.';
-  final gain = _kindNames[now]!;
-  return '${gain[0].toUpperCase()}${gain.substring(1)} avance, ${_kindNames[past]} recule.';
-}
-
 /// Remplit [cells] (une case par minute depuis [from]) avec la catégorie la plus forte de chaque minute ; [who] (même
 /// taille) retient l'activité qui l'a remportée.
 void _paint(List<HoursKind> cells, DateTime from, List<Session> sessions, Map<String, Activity> byId, Set<String> leisureIds, DateTime now,

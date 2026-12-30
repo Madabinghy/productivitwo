@@ -26,7 +26,10 @@ class ActiveSidesBar extends StatelessWidget {
 
   /// Le meilleur rang atteint (`rankBarScale`) ; null = la barre va jusqu'au rang 25.
   final int? top;
-  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin, this.top});
+
+  /// Sur la carte d'Aujourd'hui : la barre et son record seulement ; le détail est dans la feuille des 7 jours.
+  final bool compact;
+  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin, this.top, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -50,13 +53,16 @@ class ActiveSidesBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text.rich(
-              TextSpan(text: 'rang ', children: [
-                TextSpan(text: '$level', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kRankGold)),
-                TextSpan(text: ' / $max'),
-              ]),
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute),
-            ),
+            if (compact && scale.next != null)
+              Text('record : rang $max', key: const ValueKey('active-sides-top'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute))
+            else
+              Text.rich(
+                TextSpan(text: 'rang ', children: [
+                  TextSpan(text: '$level', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kRankGold)),
+                  TextSpan(text: ' / $max'),
+                ]),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute),
+              ),
           ]),
           const SizedBox(height: 7),
           Row(children: [
@@ -69,12 +75,14 @@ class ActiveSidesBar extends StatelessWidget {
               Expanded(child: _NextRank(rank: scale.next!, fill: scale.nextFill)),
             ],
           ]),
-          const SizedBox(height: 7),
-          Wrap(spacing: 16, runSpacing: 2, children: [
-            _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h, t),
-            _part('active-sides-well', 'Bien-être', HoursKind.well, h.wellMin, h, t),
-          ]),
-          if (scale.line != null) ...[
+          if (!compact) ...[
+            const SizedBox(height: 7),
+            Wrap(spacing: 16, runSpacing: 2, children: [
+              _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h, t),
+              _part('active-sides-well', 'Bien-être', HoursKind.well, h.wellMin, h, t),
+            ]),
+          ],
+          if (!compact && scale.line != null) ...[
             const SizedBox(height: 4),
             Text(scale.line!, key: const ValueKey('active-sides-record'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mute)),
           ],
@@ -259,69 +267,44 @@ Widget _part(String key, String label, HoursKind kind, int min, WeekHours h, Ani
     ]);
 
 /// Le reste de la semaine (maquette validée 2026-12-30) : les 68 h qui complètent les 100 h de la barre des rangs, avec ce
-/// qui en est tracé en sommeil et en détente. Des cases de 4 h, sur 68 % de la largeur : le pourcentage tient à droite.
+/// qui en est tracé en sommeil et en détente. Des cases de 4 h, alignées sur celles de l'autre barre ; le détail est dans
+/// la feuille des 7 jours.
 class RestBar extends StatelessWidget {
   final WeekHours h;
-  const RestBar({super.key, required this.h});
+
+  /// Le meilleur rang atteint, comme sur la barre des heures actives : il fixe la largeur d'une case.
+  final int? top;
+  const RestBar({super.key, required this.h, this.top});
 
   @override
   Widget build(BuildContext context) {
-    final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .7);
     final got = h.sleepMin + h.leisureMin;
-    final pct = restTracedPct(h), week = weekTracedPct(h);
+    final scale = rankBarScale(h.activeMin, kRankBarOnBest ? top : null);
+    const cells = kRestHoursMin ~/ kRankStepMin;
+    // Même taille de case que la barre du dessus ; un petit record laisse la barre à peine plus courte.
+    final free = math.max(1, scale.cells + (scale.next == null ? 0 : 1) - cells);
     return _Running(on: h.nowKind == HoursKind.sleep || h.nowKind == HoursKind.leisure, builder: (context, t) => Semantics(
-      label: 'Sommeil et détente ${spanExact(got)} sur 68 h, $pct % tracé · sommeil ${spanExact(h.sleepMin)} · détente ${spanExact(h.leisureMin)} · '
-          'semaine tracée ${spanExact(h.trackedMin)} sur 168 h, $week %',
+      label: 'Sommeil et détente ${spanExact(got)} sur 68 h · sommeil ${spanExact(h.sleepMin)} · détente ${spanExact(h.leisureMin)}',
       child: ExcludeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text.rich(
-                  TextSpan(text: 'Sommeil et détente ', children: [TextSpan(text: spanExact(got), style: const TextStyle(fontWeight: FontWeight.w800))]),
-                  maxLines: 1,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-              ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(text: 'Sommeil et détente ', children: [TextSpan(text: spanExact(got), style: const TextStyle(fontWeight: FontWeight.w800))]),
+              maxLines: 1,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
-            const SizedBox(width: 8),
-            Text('sur 68 h', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute)),
-          ]),
+          ),
           const SizedBox(height: 7),
           Row(children: [
             Expanded(
-              flex: kRestHoursMin,
+              flex: cells,
               child: SizedBox(key: const ValueKey('rest-bar'), height: 14, child: CustomPaint(painter: _RestPainter(h.sleepMin, h.leisureMin, hoursKindColor(HoursKind.sleep, h), hoursKindColor(HoursKind.leisure, h), running: h.nowKind, t: t))),
             ),
-            Expanded(
-              flex: kRankMax * kRankStepMin - kRestHoursMin,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Text.rich(
-                  TextSpan(text: '$pct %', children: [TextSpan(text: ' tracé', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute))]),
-                  key: const ValueKey('rest-pct'),
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1),
-                ),
-              ),
-            ),
+            SizedBox(width: scale.next == null ? 0 : 5),
+            Spacer(flex: free),
           ]),
-          const SizedBox(height: 7),
-          Wrap(spacing: 16, runSpacing: 2, children: [
-            _part('rest-sleep', 'Sommeil', HoursKind.sleep, h.sleepMin, h, t),
-            _part('rest-leisure', 'Détente', HoursKind.leisure, h.leisureMin, h, t),
-          ]),
-          const SizedBox(height: 11),
-          Text.rich(
-            TextSpan(text: 'Semaine tracée ', children: [
-              TextSpan(text: spanExact(h.trackedMin), style: const TextStyle(fontWeight: FontWeight.w800)),
-              TextSpan(text: ' sur 168 h · $week %', style: TextStyle(color: mute)),
-            ]),
-            key: const ValueKey('week-traced'),
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-          ),
         ]),
       ),
     ));

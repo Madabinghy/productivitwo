@@ -11,93 +11,15 @@ import 'package:productivitwo_v1/widgets/info_dot.dart';
 import 'package:productivitwo_v1/widgets/rank_history.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kRankGold;
 
-/// Les rangs de la jauge des 7 jours (maquette validée 2026-12-09) : le bloc du rang dans la feuille de la jauge,
+/// Les rangs de la jauge des 7 jours (maquette validée 2026-12-09) : la liste des 25 rangs,
 /// l'échelle complète (les noms pas encore atteints sont cachés) et la carte du sommet.
 
 const _masked = '? ? ?';
 
-/// Le rang, en clair : nom, barre jusqu'au suivant, où on sera demain si rien, ce qu'il faut pour le garder.
-class HoursRankBlock extends StatelessWidget {
-  final AppLogic logic;
-  final WeekHours h;
-  const HoursRankBlock({super.key, required this.logic, required this.h});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final mute = cs.onSurface.withValues(alpha: .6);
-    final now = hoursRankNow(logic, h);
-    final r = now.rank;
-    final tom = rankTomorrow(h);
-    final keep = rankKeepNeedMin(h);
-    Widget line(String label, String value, Color color, String key) => Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Row(children: [
-            Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: mute))),
-            Flexible(child: Text(value, key: ValueKey(key), textAlign: TextAlign.right, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color))),
-          ]),
-        );
-    return Material(
-      color: kRankGold.withValues(alpha: .08),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        key: const ValueKey('hours-rank-block'),
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => showHoursRankSheet(context, logic, h),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: kRankGold.withValues(alpha: .45))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                child: Text('RANG ${r.level} SUR $kRankMax${now.frozen ? ' · FIGÉ ❄' : ''}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: kRankGold)),
-              ),
-              Text('Les rangs ›', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute)),
-            ]),
-            const SizedBox(height: 4),
-            Text(r.name, key: const ValueKey('hours-rank-name'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.15)),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: LinearProgressIndicator(value: r.progress, minHeight: 9, color: kRankGold, backgroundColor: cs.onSurface.withValues(alpha: .1)),
-            ),
-            const SizedBox(height: 4),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(spanExact(r.floorMin), style: TextStyle(fontSize: 11.5, color: mute)),
-              if (!r.isMax) Text(spanExact(r.nextMin), style: TextStyle(fontSize: 11.5, color: mute)),
-            ]),
-            const SizedBox(height: 6),
-            Text(rankNextLine(r, now.top), key: const ValueKey('hours-rank-next'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-            if (now.frozen)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                    'Figé pendant Le minimum : ton rang ne monte ni ne descend. En vrai : ${spanLabel(h.activeMin)} actives, ${rankName(now.real.level)}.',
-                    key: const ValueKey('hours-rank-frozen'),
-                    style: TextStyle(fontSize: 12.5, color: mute)),
-              )
-            else ...[
-              const SizedBox(height: 4),
-              Divider(height: 1, thickness: 1, color: cs.onSurface.withValues(alpha: .1)),
-              line(
-                  'Demain si rien',
-                  tom.level < r.level ? '↘ ${spanLabel(h.tomorrowActiveMin)} · ${rankName(tom.level)}' : 'tu gardes ton rang',
-                  tom.level < r.level ? kHoursLoss : kHoursActive,
-                  'hours-rank-tomorrow'),
-              line('Pour garder ton rang', keep > 0 ? '${spanExact(keep)} d\'ici demain' : 'rien à refaire', keep > 0 ? cs.onSurface : kHoursActive, 'hours-rank-keep'),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// L'échelle : du sommet au plancher. Un nom se découvre en atteignant son rang. [ranksOnly] : la liste des 25 rangs
-/// seule, sans la semaine ni le calendrier (le trophée de la carte des 7 jours).
-Future<void> showHoursRankSheet(BuildContext context, AppLogic logic, WeekHours h, {bool ranksOnly = false}) {
-  return showFiche<void>(context, builder: (ctx, scroll) => _RankLadder(logic: logic, h: h, scroll: scroll, ranksOnly: ranksOnly));
+/// L'échelle : du sommet au plancher, avec la semaine et le calendrier. [progressOnly] : la semaine et le calendrier
+/// seuls (l'onglet « Les 25 rangs » de la feuille des 7 jours porte déjà la liste).
+Future<void> showHoursRankSheet(BuildContext context, AppLogic logic, WeekHours h, {bool progressOnly = false}) {
+  return showFiche<void>(context, builder: (ctx, scroll) => _RankLadder(logic: logic, h: h, scroll: scroll, progressOnly: progressOnly));
 }
 
 /// Combien de rangs sont découverts : le meilleur atteint, celui du moment compris.
@@ -107,8 +29,40 @@ class _RankLadder extends StatelessWidget {
   final AppLogic logic;
   final WeekHours h;
   final ScrollController scroll;
-  final bool ranksOnly;
-  const _RankLadder({required this.logic, required this.h, required this.scroll, this.ranksOnly = false});
+  final bool progressOnly;
+  const _RankLadder({required this.logic, required this.h, required this.scroll, this.progressOnly = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
+    final known = ranksFound(hoursRankNow(logic, h).rank.level, logic.hoursRankTop);
+    return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
+      FicheHeader(title: progressOnly ? 'Ma progression' : 'Les rangs', chip: 'un rang toutes les 4 h', chipColor: kRankGold, info: const InfoDot(kRuleHoursRank)),
+      const SizedBox(height: 6),
+      Text('Tes heures actives des 7 derniers jours : ${spanExact(h.activeMin)}.${progressOnly ? '' : ' Un nom se découvre en atteignant son rang.'}',
+          style: TextStyle(fontSize: 13, color: mute)),
+      const SizedBox(height: 4),
+      Text('$known ${known > 1 ? 'rangs découverts' : 'rang découvert'} sur $kRankMax', key: const ValueKey('rank-known'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kRankGold)),
+      const SizedBox(height: 14),
+      RankWeekStrip(logic: logic, h: h),
+      RankHistory(logic: logic, h: h),
+      if (!progressOnly) ...[
+        const SizedBox(height: 18),
+        const FicheTitle('TOUS LES RANGS'),
+        const SizedBox(height: 4),
+        RankRows(logic: logic, h: h),
+      ],
+    ]);
+  }
+}
+
+/// Les 25 rangs, du sommet au plancher : le sien en doré, celui de demain si rien en ambre, les noms pas encore atteints
+/// cachés. [meKey] se pose sur la ligne du rang du moment, pour y amener la liste.
+class RankRows extends StatelessWidget {
+  final AppLogic logic;
+  final WeekHours h;
+  final Key? meKey;
+  const RankRows({super.key, required this.logic, required this.h, this.meKey});
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +71,6 @@ class _RankLadder extends StatelessWidget {
     final now = hoursRankNow(logic, h);
     final me = now.rank.level;
     final fall = now.frozen ? me : rankTomorrow(h).level;
-    final known = [for (var l = 1; l <= kRankMax; l++) if (rankUnlocked(l, now.top) || l == me) l].length;
     Widget row(int level) {
       final open = rankUnlocked(level, now.top) || level == me;
       final mine = level == me;
@@ -125,6 +78,7 @@ class _RankLadder extends StatelessWidget {
       final summit = level == kRankMax;
       final color = mine ? cs.onSurface : (open ? cs.onSurface.withValues(alpha: .85) : cs.onSurface.withValues(alpha: .4));
       return Padding(
+        key: mine ? meKey : null,
         padding: const EdgeInsets.only(bottom: 4),
         child: Material(
           color: mine ? kRankGold.withValues(alpha: .16) : Colors.transparent,
@@ -164,28 +118,7 @@ class _RankLadder extends StatelessWidget {
       );
     }
 
-    if (ranksOnly) {
-      return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
-        FicheHeader(title: 'Les 25 rangs', chip: '$known ${known > 1 ? 'découverts' : 'découvert'}', chipColor: kRankGold, info: const InfoDot(kRuleHoursRank)),
-        const SizedBox(height: 10),
-        for (var l = kRankMax; l >= 0; l--) row(l),
-      ]);
-    }
-    return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
-      const FicheHeader(title: 'Les rangs', chip: 'un rang toutes les 4 h', chipColor: kRankGold, info: InfoDot(kRuleHoursRank)),
-      const SizedBox(height: 6),
-      Text('Tes heures actives des 7 derniers jours : ${spanExact(h.activeMin)}. Un nom se découvre en atteignant son rang.',
-          style: TextStyle(fontSize: 13, color: mute)),
-      const SizedBox(height: 4),
-      Text('$known ${known > 1 ? 'rangs découverts' : 'rang découvert'} sur $kRankMax', key: const ValueKey('rank-known'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kRankGold)),
-      const SizedBox(height: 14),
-      RankWeekStrip(logic: logic, h: h),
-      RankHistory(logic: logic, h: h),
-      const SizedBox(height: 18),
-      const FicheTitle('TOUS LES RANGS'),
-      const SizedBox(height: 4),
-      for (var l = kRankMax; l >= 0; l--) row(l),
-    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (var l = kRankMax; l >= 0; l--) row(l)]);
   }
 }
 

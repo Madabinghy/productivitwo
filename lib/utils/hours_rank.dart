@@ -55,9 +55,6 @@ HoursRank rankOf(int activeMin) => HoursRank(rankLevelOf(activeMin), math.max(0,
 /// Le rang de demain à la même heure si rien n'est fait d'ici là.
 HoursRank rankTomorrow(WeekHours h) => rankOf(h.tomorrowActiveMin);
 
-/// Ce qu'il faut faire d'actif d'ici demain à la même heure pour garder son rang (0 = il tient tout seul).
-int rankKeepNeedMin(WeekHours h) => math.max(0, rankFloorMin(rankLevelOf(h.activeMin)) - h.tomorrowActiveMin);
-
 /// Les noms sont cachés tant que le rang n'a pas été atteint (demande user 2026-12-09) : [top] = le plus haut rang
 /// atteint (`data/meta.hoursRankTop`) ; tout ce qui est en dessous est connu.
 bool rankUnlocked(int level, int? top) => top != null && level <= top;
@@ -100,13 +97,6 @@ RankBarScale rankBarScale(int activeMin, int? top) {
 
 /// Le nom s'il est connu, sinon « Rang 16 ».
 String rankLabel(int level, int? top) => rankUnlocked(level, top) ? rankName(level) : 'Rang $level';
-
-/// « Encore 1 h 20 pour passer Forgeron occasionnel. » — le nom du rang suivant seulement s'il a déjà été atteint.
-String rankNextLine(HoursRank r, int? top) {
-  if (r.isMax) return 'Tu es au sommet. Tiens-le.';
-  final next = r.level + 1;
-  return 'Encore ${spanExact(r.toNextMin)} pour ${rankUnlocked(next, top) ? 'passer ${rankName(next)}' : 'découvrir le rang $next'}.';
-}
 
 /// « Promu : Forgeron occasionnel · nouveau rang découvert » / « Rétrogradé : Pilier solide · 57 h actives sur 7 jours ».
 String rankChangeLine({required int from, required int to, required int activeMin, bool discovered = false}) {
@@ -185,9 +175,3 @@ String rankDayLine(RankDay d, int? top) {
 
 /// Le reste de la semaine : 168 h moins les 100 h de l'échelle des rangs = 68 h, pour le sommeil et la détente.
 const int kRestHoursMin = kWeekHoursMin - kRankMax * kRankStepMin;
-
-/// La part tracée de ces 68 h, en pour cent (100 au plus : dormir et souffler peuvent dépasser 68 h).
-int restTracedPct(WeekHours h) => (100 * (h.sleepMin + h.leisureMin) / kRestHoursMin).round().clamp(0, 100);
-
-/// La part tracée des 168 h.
-int weekTracedPct(WeekHours h) => (100 * h.trackedMin / kWeekHoursMin).round().clamp(0, 100);

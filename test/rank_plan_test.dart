@@ -151,9 +151,6 @@ void main() {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: WeekHoursHero(logic: logic, hours: weekHours(sessions: all, activities: acts, now: wed), now: wed))));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(find.byType(RankDayColumn), findsNWidgets(7));
-    await t.tap(find.byKey(const ValueKey('hero-day-1')));
-    await t.pump();
-    expect(text('hero-said'), 'mardi : 4 h faites');
     expect(text('hero-level-1'), '${((past.reduce((a, b) => a + b) - past[0] + done) - past[1] + 240) ~/ 240}');
     expect(t.takeException(), isNull);
   });
@@ -204,17 +201,12 @@ void main() {
     expect([for (var i = 0; i < 7; i++) t.getRect(find.byKey(ValueKey('hero-day-$i'))).width].every((w) => w > 40), isTrue);
     expect(t.getRect(find.byKey(const ValueKey('hours-sides'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const Key('hours-tile'))).bottom - 1));
     expect(t.getRect(find.byKey(const ValueKey('hero-day-0'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hours-rest'))).bottom - 1));
-    expect(text('hero-said'), startsWith('aujourd\'hui : 9 h 23 sur '));
     expect(find.byKey(const ValueKey('hero-t-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('hero-t-4')), findsNothing);
-    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(525));
+    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(385));
     await save('hero');
+    // Toucher un jour ouvre la stratégie sur ce jour-là.
     await t.tap(find.byKey(const ValueKey('hero-day-2')));
-    await t.pump();
-    expect(text('hero-said'), startsWith('mercredi : '));
-    expect(t.widget<Text>(find.byKey(const ValueKey('hero-detail'))).textSpan!.toPlainText(), 'semaine passée 5 h 47 · posé 4 h');
-    // « Ma semaine › » ouvre la stratégie sur ce jour-là.
-    await t.tap(find.byKey(const ValueKey('hero-week')));
     await t.pumpAndSettle();
     expect(text('rank-plan-picked'), startsWith('Mercredi'));
     await t.tapAt(const Offset(10, 10));
