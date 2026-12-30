@@ -9,7 +9,7 @@ import 'package:productivitwo_v1/utils/active_sides.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursGlow, hoursKindColor, hoursKindInk, kRankGold;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, hoursKindInk, kRankGold;
 
 /// Les heures actives sur l'échelle des 25 rangs, en UNE barre à deux couleurs (maquette validée 2026-12-29, choix B) :
 /// les projets puis le bien-être, chacun à la couleur du domaine qui y pèse le plus. Un seul rang : il compte les deux.
@@ -72,8 +72,8 @@ class _SidesPainter extends CustomPainter {
     canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(5)));
     double x(int min) => size.width * math.min(1, min / top);
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
-    _fill(canvas, 0, x(project), size.height, projectCol);
-    _fill(canvas, x(project), x(project + well), size.height, wellCol);
+    canvas.drawRect(Rect.fromLTRB(0, 0, x(project), size.height), Paint()..color = projectCol);
+    canvas.drawRect(Rect.fromLTRB(x(project), 0, x(project + well), size.height), Paint()..color = wellCol);
     if (project > 0 && well > 0) _split(canvas, x(project), size.height);
     // Un cran par rang.
     final cut = Paint()..color = const Color(0xFF0E1813);
@@ -88,13 +88,6 @@ class _SidesPainter extends CustomPainter {
 
 /// La limite entre deux parts : elle se voit même si leurs domaines ont des couleurs proches.
 void _split(Canvas canvas, double x, double height) => canvas.drawRect(Rect.fromLTWH(x - 1.5, 0, 3, height), Paint()..color = const Color(0xFFF2FBF6));
-
-/// Une part d'une barre : sa couleur, qui s'éclaircit doucement comme sur la jauge à aiguille.
-void _fill(Canvas canvas, double from, double to, double height, Color col) {
-  if (to <= from) return;
-  final rect = Rect.fromLTRB(from, 0, to, height);
-  canvas.drawRect(rect, Paint()..shader = LinearGradient(colors: [col, hoursGlow(col)]).createShader(rect));
-}
 
 /// « ● Projets 28 h » : une part d'une barre, à sa couleur.
 Widget _part(String key, String label, HoursKind kind, int min, WeekHours h) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -190,8 +183,8 @@ class _RestPainter extends CustomPainter {
     final top = math.max(kRestHoursMin, sleep + leisure);
     double x(int min) => size.width * min / top;
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
-    _fill(canvas, 0, x(sleep), size.height, sleepCol);
-    _fill(canvas, x(sleep), x(sleep + leisure), size.height, leisureCol);
+    canvas.drawRect(Rect.fromLTRB(0, 0, x(sleep), size.height), Paint()..color = sleepCol);
+    canvas.drawRect(Rect.fromLTRB(x(sleep), 0, x(sleep + leisure), size.height), Paint()..color = leisureCol);
     if (sleep > 0 && leisure > 0) _split(canvas, x(sleep), size.height);
     final cut = Paint()..color = const Color(0xFF0E1813);
     for (var m = kRankStepMin; m < kRestHoursMin; m += kRankStepMin) {

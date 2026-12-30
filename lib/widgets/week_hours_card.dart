@@ -40,19 +40,9 @@ const kRankGold = Color(0xFFFFD98A);
 /// 2026-12-30), sinon sa couleur d'origine. Le temps libre garde toujours la sienne.
 Color hoursKindColor(HoursKind k, [WeekHours? h]) {
   final own = h?.kindColors[k];
-  if (own != null) return softDomainColor(Color(own));
+  if (own != null) return Color(own);
   return _baseKindColor(k);
 }
-
-/// La teinte du domaine, dans la douceur des couleurs d'origine de la jauge (retour user 2026-12-30 : « un côté apaisant ») :
-/// on garde la teinte, on ramène l'intensité et la clarté à celles de [kHoursWell], [kHoursSleep], [kHoursLeisure].
-Color softDomainColor(Color c) {
-  final x = HSLColor.fromColor(c);
-  return x.withSaturation(x.saturation < .12 ? x.saturation : x.saturation.clamp(.6, .85)).withLightness(x.lightness.clamp(.65, .76)).toColor();
-}
-
-/// Le léger dégradé d'une partie : sa couleur, qui s'éclaircit vers la fin.
-Color hoursGlow(Color c) => Color.lerp(c, Colors.white, .32)!;
 
 /// La même, éclaircie juste ce qu'il faut pour se lire en texte sur le fond sombre.
 Color hoursKindInk(HoursKind k, WeekHours h) {
@@ -349,18 +339,8 @@ class _GaugePainter extends CustomPainter {
         canvas.drawArc(rect, arc.start, .2 * _deg, false, band(col)..strokeCap = StrokeCap.round);
         first = false;
       }
-      // La couleur s'éclaircit doucement le long du morceau.
-      canvas.drawArc(
-          rect,
-          arc.start,
-          arc.len,
-          false,
-          band(col)
-            ..shader = SweepGradient(
-              colors: [col, hoursGlow(col)],
-              endAngle: math.max(arc.len, .01),
-              transform: GradientRotation(arc.start),
-            ).createShader(rect));
+      // Sans dégradé : c'est exactement la couleur du domaine.
+      canvas.drawArc(rect, arc.start, arc.len, false, band(col));
     }
     final end = g.end;
     final idle = h.nowKind == HoursKind.free;
