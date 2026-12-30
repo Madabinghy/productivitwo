@@ -54,9 +54,11 @@ void main() {
     addTearDown(tray.dispose);
     final at = now ?? DateTime(2026, 12, 21, 19);
     final logic = AppLogic(
-        AppState(domains: [Domain(id: 'd', name: 'Business', colorValue: 0xFF4FC3F7)], activities: [
+        AppState(domains: [Domain(id: 'd', name: 'Business', colorValue: 0xFF4FC3F7), Domain(id: 's', name: 'Santé', colorValue: 0xFF81C784)], activities: [
           Activity(id: 'k', domainId: 'd', name: 'Kingdom', createdAt: DateTime(2026, 9))..goalMin = 60,
           Activity(id: 'g', domainId: 'd', name: 'Lecture', createdAt: DateTime(2026, 9))..goalMin = 20,
+          Activity(id: 'm', domainId: 's', name: 'Marche', createdAt: DateTime(2026, 9)),
+          Activity(id: 'c', domainId: 's', name: 'Cuisiner', createdAt: DateTime(2026, 9)),
         ], sessions: [], habitProgress: []),
         () {});
     final io = DayTimelineIo(
@@ -205,7 +207,7 @@ void main() {
   testWidgets('une carte se glisse vers la journée, ou se touche pour le premier trou', (t) async {
     await pump(t, sample());
     final card = find.byKey(const ValueKey('tray-small'));
-    final lane = t.getTopLeft(block('Sport'));
+    final lane = t.getTopLeft(block('Dentiste'));
     final g = await t.startGesture(t.getCenter(card));
     await g.moveBy(const Offset(0, -30));
     await g.moveTo(Offset(200, lane.dy - 100 + 36));
@@ -213,11 +215,36 @@ void main() {
     await capture(t, 'nouveau');
     await g.up();
     await t.pumpAndSettle();
-    expect(times(), contains('Petites choses 14:00 45'));
+    expect(times(), contains('Petites choses 12:00 45'));
     await t.tap(find.byKey(const ValueKey('tray-small')));
     await t.pumpAndSettle();
     expect(times(), startsWith('Petites choses 08:00 45 · Deep 09:00 90'));
     await capture(t, 'pose');
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('toucher un domaine montre toutes ses activités, à glisser aussi', (t) async {
+    await pump(t, sample());
+    expect(find.byKey(const ValueKey('tray-m')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('tray-domain-s')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tray-m')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tray-c')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tray-deep')), findsNothing);
+    await capture(t, 'domaine');
+    final lane = t.getTopLeft(block('Dentiste'));
+    final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('tray-m'))));
+    await g.moveBy(const Offset(0, -30));
+    await g.moveTo(Offset(200, lane.dy - 100 + 36));
+    await t.pump(const Duration(milliseconds: 200));
+    await g.up();
+    await t.pumpAndSettle();
+    expect(times(), contains('Marche 12:00 30'));
+    expect(doc.last.activityId, 'm');
+    expect(find.byKey(const ValueKey('tray-c')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('tray-domain-~suggested')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tray-deep')), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
   });
 
