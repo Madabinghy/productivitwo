@@ -212,7 +212,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('la grille des 25 rangs : les rangs seuls, noms cachés au-delà du meilleur', (t) async {
+  testWidgets('la liste des 25 rangs : les rangs seuls, noms cachés au-delà du meilleur', (t) async {
     final dir = Platform.environment['SHOT_DIR'];
     if (dir != null) await inter();
     t.view.physicalSize = const Size(780, 1960);
@@ -243,18 +243,18 @@ void main() {
     if (dir != null) await save('pastille');
     await t.tap(find.byKey(const ValueKey('rank-tile-pill')));
     await t.pumpAndSettle();
-    String name(int l) => t.widget<Text>(find.byKey(ValueKey('rank-grid-name-$l'))).data!;
-    expect(name(1), 'Flemmard\nassumé');
-    expect(name(17), 'Forgeron\ndéterminé');
+    String name(int l) => t.widget<Text>(find.byKey(ValueKey('rank-name-$l'))).textSpan!.toPlainText();
+    expect(find.text('17 découverts'), findsOneWidget);
+    // Du sommet au plancher, une ligne par rang.
+    expect(name(25), '? ? ?  ★');
     expect(name(18), '? ? ?');
-    expect(find.text('ton rang'), findsOneWidget);
-    expect(find.text('le prochain'), findsOneWidget);
+    expect(name(17), 'Forgeron déterminé');
     // Ni semaine ni calendrier.
     expect(find.byKey(const ValueKey('rank-week')), findsNothing);
     expect(find.byKey(const ValueKey('rank-history')), findsNothing);
-    if (dir != null) await save('grille');
-    await t.scrollUntilVisible(find.byKey(const ValueKey('rank-grid-25')), 200, scrollable: find.byType(Scrollable).last);
-    expect(name(25), '? ? ?');
+    if (dir != null) await save('liste');
+    await t.scrollUntilVisible(find.byKey(const ValueKey('rank-row-11')), 200, scrollable: find.byType(Scrollable).last);
+    expect(name(11), 'Bosseur appliqué  · toi');
     expect(t.takeException(), isNull);
   });
 

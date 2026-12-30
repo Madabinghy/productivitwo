@@ -94,16 +94,21 @@ class HoursRankBlock extends StatelessWidget {
   }
 }
 
-/// L'échelle : du sommet au plancher. Un nom se découvre en atteignant son rang.
-Future<void> showHoursRankSheet(BuildContext context, AppLogic logic, WeekHours h) {
-  return showFiche<void>(context, builder: (ctx, scroll) => _RankLadder(logic: logic, h: h, scroll: scroll));
+/// L'échelle : du sommet au plancher. Un nom se découvre en atteignant son rang. [ranksOnly] : la liste des 25 rangs
+/// seule, sans la semaine ni le calendrier (le trophée de la carte des 7 jours).
+Future<void> showHoursRankSheet(BuildContext context, AppLogic logic, WeekHours h, {bool ranksOnly = false}) {
+  return showFiche<void>(context, builder: (ctx, scroll) => _RankLadder(logic: logic, h: h, scroll: scroll, ranksOnly: ranksOnly));
 }
+
+/// Combien de rangs sont découverts : le meilleur atteint, celui du moment compris.
+int ranksFound(int level, int? top) => (top == null || level > top ? level : top).clamp(0, kRankMax);
 
 class _RankLadder extends StatelessWidget {
   final AppLogic logic;
   final WeekHours h;
   final ScrollController scroll;
-  const _RankLadder({required this.logic, required this.h, required this.scroll});
+  final bool ranksOnly;
+  const _RankLadder({required this.logic, required this.h, required this.scroll, this.ranksOnly = false});
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +164,13 @@ class _RankLadder extends StatelessWidget {
       );
     }
 
+    if (ranksOnly) {
+      return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
+        FicheHeader(title: 'Les 25 rangs', chip: '$known ${known > 1 ? 'découverts' : 'découvert'}', chipColor: kRankGold, info: const InfoDot(kRuleHoursRank)),
+        const SizedBox(height: 10),
+        for (var l = kRankMax; l >= 0; l--) row(l),
+      ]);
+    }
     return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
       const FicheHeader(title: 'Les rangs', chip: 'un rang toutes les 4 h', chipColor: kRankGold, info: InfoDot(kRuleHoursRank)),
       const SizedBox(height: 6),
