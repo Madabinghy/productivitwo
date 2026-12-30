@@ -3032,8 +3032,8 @@ garde). Mobile seulement. Logique pure `utils/rank_plan.dart`.
   demande user) : le temps déjà posé au programme se voit sur chaque jour, un T dont le trait monte avec les blocs (`_PostedT`,
   `rank-plan-t-<i>` ; aujourd'hui il part de ce qui est fait et ne compte que ce qui reste à venir), rien de posé = pas de T ; sous la
   légende « au programme : 25 h 30 sur 58 h 38 à faire » (`postedOverPlan`, `rank-plan-ratio`). « Répartir à parts égales » efface les réglages. Rang visé et jours réglés
-  gardés sur l'appareil (`RankGoalStore`, SharedPreferences `rank_goal`) jusqu'à ce dimanche. « Tous les rangs › » = l'échelle ; elle s'ouvre
-  aussi DIRECTEMENT au tap sur le titre du rang de la carte (« 7 JOURS · RANG 15 SUR 25 » + son nom, `rank-tile-title`, demande user 2026-12-22). Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
+  gardés sur l'appareil (`RankGoalStore`, SharedPreferences `rank_goal`) jusqu'à ce dimanche. « Tous les rangs › » = l'échelle ; la grille des rangs
+  s'ouvre au tap sur le titre du rang de la carte (« 7 JOURS · RANG 15 SUR 25 » + son nom, `rank-tile-title`, demande user 2026-12-22). Rien d'écrit dans le programme. Tests : `test/rank_plan_test.dart` (police Inter chargée ;
   `SHOT_DIR=<dossier>` y dépose deux captures).
 
 **La semaine dans la carte des 7 jours** (2026-12-22, maquette validée « La semaine sous le widget des 7 jours », version A + la règle
@@ -3197,6 +3197,11 @@ détente seule. Ordre : bien-être s'il ne dépasse pas la détente (il compte a
 le temps de détente possible. Dormir moins ne fait pas gagner : le sommeil à dépasser a pour plancher 7 × (cible − 30 min) (`sleepToBeat`), trait
 blanc sur la barre des heures actives. Titre = l'objectif chiffré, phrase = ce qu'on y gagne. Un conseil : ne bloque rien, ne touche ni le rang ni
 les badges ; absent pendant Le minimum. Mobile seulement. Tests : `test/week_priority_test.dart`.
+
+**La grille des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
+de rangs découverts ; toucher le titre ou le trophée ouvre `showRankGridSheet` (`widgets/rank_grid_sheet.dart`) : les 25 rangs SEULS, trois par ligne
+(une famille par ligne), le sommet en bas, noms cachés au-delà du meilleur rang, le prochain cerclé de doré. L'échelle avec la semaine et le
+calendrier (`showHoursRankSheet`) reste derrière « Les rangs › » (feuille des 7 jours) et « Tous les rangs › » (stratégie).
 
 **La barre des heures actives va jusqu'au meilleur rang** (2026-12-30, maquette validée, À L'ESSAI : « si je perds la vision globale sur les
 168 heures, on fera marche arrière » ; `kRankBarOnBest = false` = retour aux 25 rangs) : REMPLACE les 25 crans d'`ActiveSidesBar`. « rang 12 / 17 » =
