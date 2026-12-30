@@ -3183,8 +3183,8 @@ d'un état (rang gardé, effort visé). Les couleurs vert / violet citées plus 
 **Couleurs adoucies : essayées puis retirées** (2026-12-30, décision user) : la jauge montre les couleurs exactes des domaines, sans dégradé.
 
 **La jauge à aiguille = tout le temps tracé, et le reflet** (2026-12-30, demande user : les deux barres séparent déjà l'actif du reste) :
-REMPLACE ce qui précède sur la place de l'aiguille et le grand chiffre. L'aiguille est au bout de TOUT ce qui est tracé sur 168 h
-(`GaugeLayout.needleAt`), chrono ou pas ; le chiffre dit ce total (« 98 h sur 168 h », `hours-tile-tracked`), les heures actives suivent
+REMPLACE ce qui précède sur la place de l'aiguille et le grand chiffre. Chrono en cours : l'aiguille pointe le MILIEU de la partie qui tourne
+(retour user le même jour, sieste en cours) ; sans chrono, le bout de TOUT ce qui est tracé sur 168 h (`GaugeLayout.needleAt`) ; le chiffre dit ce total (« 98 h sur 168 h », `hours-tile-tracked`), les heures actives suivent
 (« Dont 42 h actives »). Triangle = au milieu de la partie qui tournait il y a 7 jours, absent si rien n'était tracé. Gardés : le bout foncé
 (actif qui part demain si rien), le tour de l'aiguille au changement de mode, « Demain si rien / à fond » en texte (« 55 h actives · … »).
 **Reflet** (maquette validée, animation A) sur `ActiveSidesBar` et `RestBar` : chrono en cours = une lumière glisse dans SA partie (boucle

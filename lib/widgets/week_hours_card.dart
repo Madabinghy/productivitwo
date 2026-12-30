@@ -67,11 +67,12 @@ String _deltaLabel(int min) {
 /// arrondi du départ) → détente, puis les heures actives (bien-être, projets), puis le temps libre en tirets. L'actif touche le
 /// temps libre, dans lequel il grandit.
 ///
-/// L'aiguille est au bout de tout ce qui est tracé ([GaugeLayout.needleAt]) ; la partie en cours s'éclaire. Le triangle
+/// L'aiguille est sur la partie qui tourne en ce moment, qui s'éclaire (demande user 2026-12-30, « ma sieste tourne ») ;
+/// sans chrono, au bout de tout ce qui est tracé ([GaugeLayout.needleAt]). Le triangle
 /// blanc est au-dessus de la partie qui tournait il y a 7 jours à la même minute (absent si rien n'était tracé).
 ///
-/// Quand le total change d'un coup (un chrono corrigé), l'aiguille y va en une minute ([kNeedleTravel]) ; quand on
-/// change de MODE, vers ou depuis la détente ou le sommeil, elle fait un tour entier et revient à sa place
+/// Quand un chrono d'heures actives démarre ou s'arrête, l'aiguille y va en une minute ([kNeedleTravel]) ; quand on
+/// change de MODE, vers ou depuis la détente ou le sommeil, elle fait un tour entier et se pose à sa nouvelle place
 /// ([kNeedleSpin]), pendant qu'un rond à la couleur du mode s'ouvre au centre.
 const kNeedleTravel = Duration(seconds: 60);
 const kNeedleSpin = Duration(milliseconds: 1800);
@@ -375,7 +376,7 @@ class _GaugePainter extends CustomPainter {
             ..strokeWidth = math.max(1.5, w * .02 * (1 - e)));
     }
 
-    // L'aiguille, effilée : elle traverse la bande, au bout de ce qui est tracé.
+    // L'aiguille, effilée : elle traverse la bande.
     final na = needleAt;
     final tip = at(r + stroke / 2 + w * .004, na);
     final b1 = at(w * .022, na + math.pi / 2), b2 = at(w * .022, na - math.pi / 2);
@@ -874,7 +875,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
         TextSpan(style: TextStyle(fontSize: 12.5, height: 1.45, color: mute), children: [
           TextSpan(text: 'L\'aiguille', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(
-              text: ' montre tout le temps que tu as tracé sur 168 h : heures actives, sommeil et détente. La partie qui tourne en ce moment s\'éclaire. '
+              text: ' se pose sur ce que tu fais en ce moment, et cette partie s\'éclaire. Sans chrono, elle va au bout de tout le temps que tu as tracé. Le chiffre dit ce total sur 168 h : heures actives, sommeil et détente. '
                   'Le bout foncé de tes heures actives est ce qui sort de ta fenêtre d\'ici demain si tu ne fais rien. '),
           TextSpan(text: 'Le triangle blanc', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           const TextSpan(

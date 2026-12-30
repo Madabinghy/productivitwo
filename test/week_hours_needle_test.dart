@@ -154,6 +154,19 @@ void main() {
     expect(needleSpins(HoursKind.sleep, HoursKind.sleep), isFalse);
   });
 
+  test('la place de l\'aiguille : sur la partie qui tourne, sinon au bout de tout ce qui est tracé', () {
+    final idle = gaugeLayout(hours());
+    expect(idle.needleAt, closeTo(idle.arcs.last.start + idle.arcs.last.len, 1e-9));
+    final nap = gaugeLayout(hours(now: HoursKind.sleep));
+    final arc = nap.arcs.firstWhere((a) => a.kind == HoursKind.sleep);
+    expect(nap.needleAt, closeTo(arc.start + arc.len / 2, 1e-9));
+    final work = gaugeLayout(hours(now: HoursKind.active));
+    expect(work.needleAt, closeTo(work.marks[HoursKind.active]!, 1e-9));
+    // Rien de tracé encore dans cette partie : le bout de ce qui est tracé.
+    final chill = gaugeLayout(hours(now: HoursKind.leisure));
+    expect(chill.needleAt, closeTo(idle.needleAt, 1e-9));
+  });
+
   testWidgets('un chrono de détente démarre : l\'aiguille fait un tour entier puis se pose dessus', (t) async {
     final idle = hours();
     await show(t, idle);
