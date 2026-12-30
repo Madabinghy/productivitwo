@@ -1,5 +1,6 @@
 import 'package:productivitwo_v1/gamification_flags.dart';
 import 'dart:convert' show jsonDecode, jsonEncode;
+import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
@@ -87,7 +88,7 @@ import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
-import 'package:productivitwo_v1/hours_rank_now.dart' show sleepAheadNow, weekHoursNow;
+import 'package:productivitwo_v1/hours_rank_now.dart' show sleepAheadNow, weekHoursNow, weekPriorityNow;
 import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
@@ -986,7 +987,7 @@ class TodayViewState extends State<TodayView> {
     );
   }
 
-  /// En-tête : « Lundi 28 » et le mode du jour sur une ligne (le compte des blocs est sur la tuile Programme).
+  /// En-tête : l'objectif du moment (sinon « Lundi 28 ») et le mode du jour sur une ligne (le compte des blocs est sur la tuile Programme).
   /// Sur Demain : le titre, une phrase, et les lanceurs à droite.
   Widget _header(ColorScheme cs, DateTime now, Color text3) {
     final day = _showTomorrow ? widget.logic.livedToday.add(const Duration(days: 1)) : widget.logic.livedToday;
@@ -996,13 +997,18 @@ class TodayViewState extends State<TodayView> {
         : '${name[0].toUpperCase()}${name.substring(1)} ${day.day}';
     // Aujourd'hui sur un écran (proposition B, 2026-12-12) : la date et le mode du jour sur une ligne. Le compte
     // des blocs est sur la tuile Programme, les lanceurs en bas à gauche, face aux boutons flottants.
+    // L'objectif du moment prend la place de la date (2026-12-30) ; sans objectif, la date revient.
     if (!_showTomorrow) {
+      final hours = _on(AppModule.analysis) ? _hoursNow(now) : null;
+      final goal = hours == null ? null : weekPriorityNow(widget.logic, hours);
       return Row(children: [
         Expanded(
-          child: Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -.3, color: cs.onSurface)),
+          child: goal != null
+              ? Align(alignment: Alignment.centerLeft, child: WeekPriorityTitle(key: const ValueKey('week-priority'), h: hours!, priority: goal.priority))
+              : Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -.3, color: cs.onSurface)),
         ),
         const SizedBox(width: 8),
         ModePill(logic: widget.logic, badges: widget.badges),

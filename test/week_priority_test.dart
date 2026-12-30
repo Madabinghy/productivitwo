@@ -42,6 +42,20 @@ void main() {
     expect(p(h(project: 1900, well: 200, sleep: 1800, leisure: 0)).kind, HoursKind.active);
   });
 
+  testWidgets('en haut de la page : le court, et l\'objectif entier au toucher', (t) async {
+    final x = h(project: 2017, well: 569, sleep: 3078, leisure: 720);
+    await t.pumpWidget(MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+            child: Scaffold(body: SizedBox(width: 190, child: WeekPriorityTitle(h: x, priority: p(x)))))));
+    expect(find.text('🎯'), findsOneWidget);
+    expect(find.text('2 h 32 de bien-être', findRichText: true), findsOneWidget);
+    await t.tap(find.byType(WeekPriorityTitle));
+    await t.pumpAndSettle();
+    expect(find.text('Objectif : 2 h 32 pour toi'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('la ligne tient sur un écran étroit, texte agrandi', (t) async {
     final x = h(project: 2017, well: 569, sleep: 3078, leisure: 720);
     await t.pumpWidget(MaterialApp(
