@@ -15,11 +15,11 @@ import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/utils/block_push.dart';
 import 'package:productivitwo_v1/utils/challenge_reminders.dart';
 import 'package:productivitwo_v1/utils/interventions.dart';
-import 'package:productivitwo_v1/utils/planning.dart' show kTimeBlockColors;
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow, kDefaultDayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
 import 'package:productivitwo_v1/widgets/block_tray.dart';
+import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/routine_match.dart';
 import 'package:productivitwo_v1/utils/schedule_suggest.dart';
@@ -325,7 +325,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
       ? Colors.blueGrey
       : b.challenge
           ? const Color(0xFFB8860B)
-          : kTimeBlockColors[b.timeBlock] ?? domainColor(_byId[b.activityId]?.domainId, widget.logic.state.activeDomains) ?? _categoryColor(b.category, cs);
+          : blockDomainColor(b, activities: widget.logic.state.activities, projects: widget.logic.currentProjects, domains: widget.logic.state.activeDomains) ?? _categoryColor(b.category, cs);
 
   void _say(String text, {VoidCallback? undo}) {
     final tray = widget.tray;
