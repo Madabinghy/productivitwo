@@ -11,9 +11,11 @@ import 'package:productivitwo_v1/utils/lived_day.dart';
 import 'package:productivitwo_v1/utils/planning.dart' show kTimeBlockColors;
 import 'package:productivitwo_v1/utils/tray_items.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
+import 'package:productivitwo_v1/widgets/activity_picker.dart' show ActivityGroup, groupActivitiesByDomain;
 
 /// La réserve de blocs sous la frise d'une journée (maquette validée 2026-12-30) : une carte se glisse vers la
-/// journée, ou se touche pour se poser au premier trou ; un bloc de la journée ramené ici s'enlève.
+/// journée, ou se touche pour se poser au premier trou ; un bloc de la journée ramené ici s'enlève. Sous les cartes,
+/// « Suggérés » puis un onglet par domaine : toutes ses activités deviennent des cartes.
 
 /// La frise, vue par la réserve.
 abstract class DayDropTarget {
@@ -84,7 +86,7 @@ class BlockTrayController extends ChangeNotifier {
   }
 }
 
-class BlockTray extends StatelessWidget {
+class BlockTray extends StatefulWidget {
   final BlockTrayController controller;
   final AppLogic logic;
 
@@ -93,7 +95,35 @@ class BlockTray extends StatelessWidget {
   final DateTime? now;
   const BlockTray({super.key, required this.controller, required this.logic, required this.date, this.now});
 
-  List<TrayItem> _items() {
+  @override
+  State<BlockTray> createState() => _BlockTrayState();
+}
+
+class _BlockTrayState extends State<BlockTray> {
+  static const _suggested = '~suggested', _noDomain = '~none';
+  final _cards = ScrollController();
+  String _tab = _suggested;
+
+  BlockTrayController get controller => widget.controller;
+  AppLogic get logic => widget.logic;
+  String get date => widget.date;
+  DateTime? get now => widget.now;
+
+  @override
+  void dispose() {
+    _cards.dispose();
+    super.dispose();
+  }
+
+  List<ActivityGroup> _groups() =>
+      groupActivitiesByDomain([for (final a in logic.state.activities) if (!a.isHabit && !a.deleted) a], logic.state.activeDomains);
+
+  void _open(String tab) {
+    setState(() => _tab = tab);
+    if (_cards.hasClients) _cards.jumpTo(0);
+  }
+
+  List<TrayItem> _items(List<Activity>? only) {
     final n = now ?? DateTime.now();
     final st = logic.state;
     final today = livedDate(n, logic.dayStartMin);
@@ -110,6 +140,7 @@ class BlockTray extends StatelessWidget {
       blocks: controller.blocks,
       now: n,
       daysAhead: ahead,
+      only: only,
       fromMin: ahead == 0 ? livedNowMin(n, logic.dayStartMin) : 0,
     );
   }
@@ -119,8 +150,12 @@ class BlockTray extends StatelessWidget {
         listenable: controller,
         builder: (context, _) {
           final cs = Theme.of(context).colorScheme;
+          final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
           final c = controller;
           final msg = c.message;
+          final groups = _groups();
+          final group = groups.where((g) => (g.domainId ?? _noDomain) == _tab).firstOrNull;
+          final items = _items(group?.activities);
           return Container(
             key: c.trayKey,
             decoration: BoxDecoration(
@@ -173,14 +208,33 @@ class BlockTray extends StatelessWidget {
                       child: AnimatedOpacity(
                         duration: const Duration(milliseconds: 120),
                         opacity: c.removing ? .12 : 1,
-                        child: SizedBox(
-                          height: 62 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5),
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            children: [for (final it in _items()) _tile(cs, it)],
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          SizedBox(
+                            height: 62 * scale,
+                            child: ListView(
+                              controller: _cards,
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              children: [for (final it in items) _tile(cs, it)],
+                            ),
                           ),
-                        ),
+                          if (groups.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: SizedBox(
+                                height: 40 * scale,
+                                child: ListView(
+                                  key: const ValueKey('tray-domains'),
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  children: [
+                                    _domainTab(cs, _suggested, 'Suggérés', null, group == null),
+                                    for (final g in groups) _domainTab(cs, g.domainId ?? _noDomain, g.name, g.color, g == group),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ]),
                       ),
                     ),
                     if (c.removing) Icon(Icons.delete_outline_rounded, size: 30, color: c.over ? cs.onSurface : cs.onSurface.withValues(alpha: .6)),
@@ -195,6 +249,37 @@ class BlockTray extends StatelessWidget {
   Color colorOf(TrayItem it, ColorScheme cs) => it.timeBlock != null
       ? kTimeBlockColors[it.timeBlock]!
       : domainColor(it.activity?.domainId, logic.state.activeDomains) ?? cs.tertiary;
+
+  Widget _domainTab(ColorScheme cs, String tab, String name, Color? color, bool on) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            key: ValueKey('tray-domain-$tab'),
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => _open(tab),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              decoration: BoxDecoration(
+                color: on ? (color ?? cs.onSurface).withValues(alpha: .24) : cs.onSurface.withValues(alpha: .06),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: on ? (color ?? cs.onSurface).withValues(alpha: .8) : Colors.transparent, width: 1.4),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (color != null) ...[
+                  Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                  const SizedBox(width: 7),
+                ],
+                Text(name,
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: cs.onSurface.withValues(alpha: on ? 1 : .75))),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   Widget _tile(ColorScheme cs, TrayItem it) {
     final color = colorOf(it, cs);

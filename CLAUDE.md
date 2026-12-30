@@ -3116,7 +3116,9 @@ Programme en mode « Frise », écran « Planifier » d'un jour) se manipule ; n
 - **Réserve** en bas (`BlockTray`, `BlockTrayController`, `widgets/block_tray.dart` ; cartes = `trayItems`, `utils/tray_items.dart` : Deep
   work · Petites choses · Détente, activités avec ce qu'il leur reste) : glisser une carte vers la journée, ou la toucher = premier trou de la
   journée active. Ramener un bloc en bas l'enlève (à l'instant ou jour à venir : direct ; bloc d'aujourd'hui : « Pourquoi ? »). Les
-  messages et « Annuler » s'y lisent.
+  messages et « Annuler » s'y lisent. Sous les cartes, des onglets (`tray-domains`, demande user : toutes les activités ne se glissaient
+  pas) : « Suggérés » puis un par domaine = TOUTES ses activités-temps en cartes (`trayItems(only:)`),
+  à leur durée habituelle (`usualMin`, médiane des chronos sur 90 jours ; sinon le minimum réclamé, sinon 1 h).
 - Règles pures `utils/block_push.dart` (`pushDay`, `firstFree`) : pas de 15 min, rien dans le passé ; ne bougent pas : fait, commencé, rendez-vous
   d'agenda, séance 🎯, Sommeil, prépa. Un bloc poussé sans place passe après l'obstacle ; aucune place = rien ne bouge.
 - Écriture d'un geste en une fois : `FirestoreSync.placeScheduleBlocks`. Sons `UiSound.blockTick` / `blockDrop`, vibrations.
