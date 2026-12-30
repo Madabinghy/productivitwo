@@ -3134,6 +3134,13 @@ blocs, « 1h30 libre » (`freeSlots`, `today_logic.dart`, ≥ 15 min, jamais dan
 Couleur = `blockDomainColor` (`utils/block_colors.dart`), la même qu'en frise : domaine de l'activité, sinon du projet. Un bloc qui passe minuit
 montre sa vraie fin ; le Sommeil est hors du résumé (prévu, fait, nombre de blocs). Tests : `test/daily_schedule_list_test.dart` (`preview:`).
 
+**Glisser dans la liste** (2026-12-30, maquette validée « Glisser dans la liste ») : la réserve de blocs est aussi sous la liste, et les lignes se
+manipulent comme en frise (`ProgramListDrag`, `widgets/program_list_drag.dart` ; règles pures `dropInGap` / `dropBeside`, `utils/block_push.dart`).
+Lâcher sur « 30 min libre » remplit le trou depuis son début, raccourci s'il le faut (la durée visée se lit avant de lâcher) ; lâcher entre deux
+lignes (trait bleu) s'insère, les heures qui changent passent en jaune en direct ; ramener en bas enlève ; pas de place = rien ne bouge.
+L'appui long DÉPLACE désormais une ligne : « Ajuster » reste dans le bloc ouvert et au toucher. La liste « à faire » (`onlyToDo`) et toute liste
+sans `tray` gardent l'ancien appui long. Tests : `test/list_drop_test.dart`, `test/program_list_drag_test.dart` (`DailyScheduleView(io:)`).
+
 ## Heures actives : projets et bien-être (2026-12-29, maquette validée, choix « une barre, deux couleurs »)
 
 Demande user : voir, dans les heures actives, ce qui va aux projets et ce qui va à soi. **Deux côtés, UN rang** : le rang compte les deux.

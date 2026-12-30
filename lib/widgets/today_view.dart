@@ -2334,12 +2334,12 @@ class TodayViewState extends State<TodayView> {
     final text3 = dark ? kBText3 : cs.onSurface.withOpacity(.55);
     // « Demain » bascule DANS la feuille (retour user 2026-10-30) : la page ne bouge pas.
     var tomorrow = false;
-    // Une réserve de blocs par jour affiché, sous la frise.
+    // Une réserve de blocs par jour affiché, sous la liste comme sous la frise.
     final trays = <String, BlockTrayController>{};
     showFiche<void>(context, builder: (ctx, scroll) {
       return StatefulBuilder(builder: (ctx, setLocal) {
         final date = tomorrow ? _ymd(widget.logic.livedToday.add(const Duration(days: 1))) : widget.logic.livedTodayYmd;
-        final tray = _timeline ? trays.putIfAbsent(date, BlockTrayController.new) : null;
+        final tray = trays.putIfAbsent(date, BlockTrayController.new);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           // En-tête et bascule Liste / Frise fixes : seul le programme défile dessous.
           Padding(
@@ -2359,7 +2359,7 @@ class TodayViewState extends State<TodayView> {
               children: [_programBody(date, tomorrow: tomorrow, tray: tray)],
             ),
           ),
-          if (tray != null) BlockTray(key: ValueKey('tray-$date'), controller: tray, logic: widget.logic, date: date),
+          BlockTray(key: ValueKey('tray-$date'), controller: tray, logic: widget.logic, date: date),
         ]);
       });
     }).whenComplete(() {
@@ -2423,6 +2423,7 @@ class TodayViewState extends State<TodayView> {
       onStop: tomorrow ? null : widget.onStopTimer,
       onOpenSource: widget.onOpenSource,
       onRegisterScrollToMinute: (fn) => _listScrollToMinute = fn,
+      tray: tray,
       title: '',
       emptyText: tomorrow
           ? 'Rien de prévu pour demain.\nTouche pour ajouter un bloc, ou demande à Claude/ORION de planifier ta journée.'
