@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:math' show min;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:productivitwo_v1/utils/planning.dart'
     show kTimeBlockLabels, kTimeBlockColors, deepWorkTitle, timeBlockCategory, timeBlockDefaultMin;
+import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/offensive.dart' show offensiveFronts, frontLine;
 import 'package:productivitwo_v1/widgets/activity_picker.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/widgets/mode_sheet.dart' show modeChipFor;
 import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart';
+import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/widgets/remove_block_sheet.dart';
 import 'package:productivitwo_v1/widgets/guerilla_screen.dart' show showGuerillaScreen;
@@ -39,7 +42,7 @@ import 'package:productivitwo_v1/widgets/moment_item.dart';
 import 'package:productivitwo_v1/widgets/progress_bricks.dart' show StepDots;
 import 'package:productivitwo_v1/widgets/undo_snack.dart';
 import 'package:productivitwo_v1/utils/mode.dart' show DayMode;
-import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock;
+import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock, isSleepBlock, isSleepName;
 
 class DailyScheduleView extends StatefulWidget {
   final String date; // YYYY-MM-DD
@@ -65,6 +68,11 @@ class DailyScheduleView extends StatefulWidget {
   /// Journée parfaite : seulement les blocs qui comptent et restent à faire
   /// (ni faits, ni miroirs d'agenda), sans résumé, « Plus tôt » ni ajout.
   final bool onlyToDo;
+  /// Arrêter le chrono depuis le bloc en cours (la carte MAINTENANT n'est plus sur la page).
+  final VoidCallback? onStop;
+  /// Tests d'écran : ce programme, sans rien lire ni écrire dans Firestore.
+  @visibleForTesting
+  final DailySchedule? preview;
 
   const DailyScheduleView(
       {super.key,
@@ -77,14 +85,16 @@ class DailyScheduleView extends StatefulWidget {
       this.emptyText,
       this.onRegisterScrollToMinute,
       this.visible = true,
-      this.onlyToDo = false});
+      this.onlyToDo = false,
+      this.onStop,
+      this.preview});
 
   @override
   State<DailyScheduleView> createState() => _DailyScheduleViewState();
 }
 
 class _DailyScheduleViewState extends State<DailyScheduleView> {
-  final _sync = FirestoreSync();
+  late final _sync = FirestoreSync();
   DailySchedule? _schedule;
   // Journée vécue : le doc du lendemain apporte les blocs de la nuit (avant la
   // bascule) ; `_schedule` est la fusion des deux (`mergeLivedDay`).
@@ -165,6 +175,23 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     super.initState();
     // Expose « scroll vers HH:mm » au parent (saut minimap de la jauge).
     widget.onRegisterScrollToMinute?.call(_scrollToMinute);
+    if (widget.preview != null) {
+      _schedule = widget.preview;
+    } else {
+      _listen();
+    }
+    // Un chrono lancé / arrêté redessine aussitôt le bloc en cours (bug user
+    // 2026-11-02 : dans la feuille Programme, rien ne bougeait avant la minute).
+    widget.logic.addListener(_onLogic);
+    // Le trait « maintenant » suit la minute (affichage seul, zéro écriture).
+    if (_isToday) {
+      _nowTick = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  void _listen() {
     _sub = _sync.streamDailySchedule(widget.date).listen((s) {
       if (!mounted) return;
       _dayDoc = s;
@@ -182,15 +209,6 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
       final s = _schedule;
       if (s != null && applyMirrorMemory(s.blocks, _mirrorMemory) > 0) setState(() {});
     });
-    // Un chrono lancé / arrêté redessine aussitôt le bloc en cours (bug user
-    // 2026-11-02 : dans la feuille Programme, rien ne bougeait avant la minute).
-    widget.logic.addListener(_onLogic);
-    // Le trait « maintenant » suit la minute (affichage seul, zéro écriture).
-    if (_isToday) {
-      _nowTick = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (mounted) setState(() {});
-      });
-    }
   }
 
   void _onLogic() {
@@ -727,6 +745,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                 : -1;
             final nowAtEnd = _isToday && nowBlock == null && nowIndex == -1;
             if (nowAtEnd) nowIndex = rows.length;
+            final free = widget.onlyToDo ? const <String, ({int start, int end})>{} : freeSlots(visible, nowMin: _isToday ? nowMin : null);
             return Column(children: [
               if (fold.folded.isNotEmpty) _earlierRow(cs, fold.folded),
               if (_isToday && _showEarlier && foldEarlierBlocks(visible, nowMin).folded.isNotEmpty)
@@ -734,6 +753,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
               for (var i = 0; i < rows.length; i++) ...[
                 if (i == nowIndex)
                   KeyedSubtree(key: _nowKey, child: _nowLine(now)),
+                if (free[rows[i].id] case final slot?) _freeRow(cs, slot),
                 // GlobalKey par bloc : cible du saut minimap (jauge) ; le
                 // bloc qui porte le trait est aussi la cible de l'auto-scroll.
                 if (nowBlock != null && rows[i].id == nowBlock.id)
@@ -992,6 +1012,27 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
   }
 
   /// Rangée « + Ajouter un bloc » (44 px) en fin de liste.
+  /// Un trou entre deux blocs : « 1h30 libre », toucher = poser un bloc là.
+  Widget _freeRow(ColorScheme cs, ({int start, int end}) slot) {
+    final c = cs.onSurface.withValues(alpha: .5);
+    return InkWell(
+      key: ValueKey('free-${slot.start}'),
+      onTap: () => _addManualBlock(context, slot: slot),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(children: [
+          SizedBox(width: 24, child: Icon(Icons.add, size: 16, color: c)),
+          const SizedBox(width: 10),
+          Text('${fmtMin(slot.end - slot.start)} libre', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c)),
+          const SizedBox(width: 10),
+          Expanded(child: Container(height: 1, color: cs.onSurface.withValues(alpha: .1))),
+        ]),
+      ),
+    );
+  }
+
   Widget _addRow(ColorScheme cs) => InkWell(
         onTap: () => _addManualBlock(context),
         borderRadius: BorderRadius.circular(12),
@@ -1015,7 +1056,9 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
   /// qu'on a fait, d'un coup d'œil. Le « fait » (temps loggué du jour, toutes
   /// sessions) n'apparaît que pour aujourd'hui — demain n'a pas de réel.
   Widget _daySummary(ColorScheme cs, List<ScheduleBlock> visible) {
-    final real = visible.where((b) => !b.isPrep).toList();
+    // La nuit ne compte pas : elle gonflait les heures prévues et ne se règle que le lendemain.
+    final acts = {for (final a in widget.logic.state.activities) a.id: a};
+    final real = visible.where((b) => !b.isPrep && !isSleepBlock(b, acts)).toList();
     if (real.isEmpty) return const SizedBox.shrink();
     final plannedMin = real.fold<int>(0, (s, b) => s + b.durationMin);
     final doneCount = real.where((b) => b.status == 'done').length;
@@ -1025,7 +1068,11 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     if (_isToday) {
       final now = DateTime.now();
       final dayStart = livedDayStart(now, widget.logic.dayStartMin);
-      final loggedMin = widget.logic.totalForRange(dayStart, now).inMinutes;
+      final loggedMin = widget.logic.state.sessions.where((s) => !s.deleted && !isSleepName(acts[s.activityId]?.name)).fold<Duration>(Duration.zero, (sum, s) {
+        final from = s.startAt.isBefore(dayStart) ? dayStart : s.startAt;
+        final to = s.endAt ?? now;
+        return to.isAfter(from) ? sum + to.difference(from) : sum;
+      }).inMinutes;
       parts.add(TextSpan(text: '  ·  '));
       parts.add(TextSpan(
         text: '${fmtMin(loggedMin)} fait',
@@ -1152,6 +1199,58 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     }
   }
 
+  static String _launchLabel(ScheduleBlock b, bool current) => switch (b.timeBlock) {
+        'deep' => 'Lancer l’offensive',
+        'small' => 'Lancer la guérilla',
+        'morning' => 'Lancer le Sniper',
+        'leisure' => 'Me détendre',
+        _ => current ? 'Lancer' : 'Commencer',
+      };
+
+  bool _smallStep(ScheduleBlock b) =>
+      b.timeBlock == null &&
+      widget.onLaunchTimed != null &&
+      widget.logic.mode == DayMode.low &&
+      !isBasicNeedBlock(b, {for (final a in widget.logic.state.activities) a.id: a});
+
+  /// Le bouton du bloc en cours, sans l'ouvrir : le lancer, ou arrêter SON chrono.
+  /// (Bloc de temps : tout chrono y compte, le bouton lance toujours son mode.)
+  Widget _currentButton(ScheduleBlock block, Color color) {
+    final run = widget.logic.state.sessions.where((s) => s.endAt == null && !s.deleted).lastOrNull;
+    final stop = run != null && widget.onStop != null && block.timeBlock == null && widget.logic.sessionOnBlock(run, block);
+    final small = !stop && _smallStep(block);
+    final bg = stop ? const Color(0xFFE5484D) : color;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      child: SizedBox(
+        width: double.infinity,
+        height: 44,
+        child: FilledButton.icon(
+          key: ValueKey(stop ? 'block-stop' : 'block-launch'),
+          style: FilledButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: ThemeData.estimateBrightnessForColor(bg) == Brightness.dark ? Colors.white : const Color(0xFF10201A),
+            textStyle: TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          icon: Icon(stop ? Icons.stop_rounded : (small ? Icons.timer_outlined : Icons.play_arrow_rounded), size: 20),
+          label: Text(stop
+              ? 'Arrêter · ${fmtMin(DateTime.now().difference(run.startAt).inMinutes)}'
+              : (small ? '10 min, malgré tout' : _launchLabel(block, true))),
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            if (stop) {
+              widget.onStop!();
+            } else if (small) {
+              widget.onLaunchTimed!(block, 10);
+            } else {
+              widget.onLaunch!(block);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   /// Bloc ouvert = carte du bloc (grammaire de Projets) : créneau, « Projet ›
   /// Tâche », l'action visée et ses étapes, UN bouton (Lancer / Fait /
   /// Rouvrir), liens Détail · Autres (modifier, ajuster, pas disponible, supprimer).
@@ -1176,12 +1275,8 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     final launchable = widget.onLaunch != null && !isDone && (block.projectId != null || block.activityId != null || block.timeBlock != null);
     // Flemme (maquette « Malgré tout ») : le petit pas d'abord, « Tout le bloc » à côté.
     // Les deux comptent : c'est démarrer, 10 min, qui fait la victoire.
-    final smallStep = launchable &&
-        block.timeBlock == null &&
-        widget.onLaunchTimed != null &&
-        widget.logic.mode == DayMode.low &&
-        !isBasicNeedBlock(block, {for (final a in widget.logic.state.activities) a.id: a});
-    final accent = isDone ? kPalierGreen : (block.challenge ? const Color(0xFFB8860B) : _categoryColor(block.category, cs));
+    final smallStep = launchable && _smallStep(block);
+    final accent = isDone ? kPalierGreen : (_colorOf(block, cs));
     final pill = isDone
         ? 'fait'
         : current
@@ -1212,7 +1307,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
           ? 'Rouvrir'
           : (smallStep
               ? '10 min, malgré tout'
-              : (launchable ? (block.timeBlock == 'deep' ? 'Lancer l’offensive' : (block.timeBlock == 'small' ? 'Lancer la guérilla' : (block.timeBlock == 'morning' ? 'Lancer le Sniper' : (block.isLeisureBlock ? 'Me détendre' : (current ? 'Lancer' : 'Commencer'))))) : 'Fait')),
+              : (launchable ? _launchLabel(block, current) : 'Fait')),
       primaryIcon: isDone ? Icons.undo_rounded : (smallStep ? Icons.timer_outlined : (launchable ? Icons.play_arrow_rounded : Icons.check_rounded)),
       chainLabel: smallStep ? 'Tout le bloc · ${fmtMin(block.durationMin)}' : null,
       chainIcon: smallStep ? Icons.play_arrow_rounded : null,
@@ -1252,7 +1347,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
   Widget _blockLine(BuildContext context, ColorScheme cs, ScheduleBlock block, {bool nowInside = false}) {
     final isDone = block.status == 'done';
     final dark = cs.brightness == Brightness.dark;
-    final color = block.challenge ? const Color(0xFFB8860B) : _categoryColor(block.category, cs);
+    final color = _colorOf(block, cs);
     final primary = dark ? kBPrimary : cs.primary;
     final muted = dark ? kBText3 : cs.onSurface.withOpacity(.6);
     final hourColor = dark ? kBText4 : cs.onSurface.withOpacity(.45);
@@ -1268,7 +1363,8 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     } else {
       loggedMin = 0;
     }
-    final launchable = widget.onLaunch != null && !isDone && !current && (block.projectId != null || block.activityId != null || block.timeBlock != null);
+    final canLaunch = widget.onLaunch != null && !isDone && (block.projectId != null || block.activityId != null || block.timeBlock != null);
+    final launchable = canLaunch && !current;
     final blockCtx = widget.logic.contextOfBlock(block);
     return Container(
             constraints: const BoxConstraints(minHeight: 48),
@@ -1424,8 +1520,8 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                       ]),
                     ),
                   ),
-                  // ▶ lancer (chrono + focus tâche) — le bloc en cours se
-                  // lance depuis la carte MAINTENANT.
+                  // ▶ lancer (chrono + focus tâche) — le bloc en cours a son
+                  // grand bouton dessous (`_currentButton`).
                   if (launchable)
                     GestureDetector(
                       onTap: () {
@@ -1441,6 +1537,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                 ]),
                 if (block.status == 'pending' && !block.noAutoWin && _suggested.containsKey(block.id))
                   _suggestRow(cs, block, _suggested[block.id]!),
+                if (canLaunch && current) _currentButton(block, color),
                 if (nowInside) _nowZone(context, cs, block, now, startMin),
               ],
             ),
@@ -1533,7 +1630,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
   }
 
   String _clockOfMin(int min) {
-    final m = min.clamp(0, 24 * 60 - 1);
+    final m = min % (24 * 60); // un bloc qui passe minuit finit à 06:00, pas à 23:59
     return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
   }
 
@@ -1892,12 +1989,14 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
 
   /// Ajout manuel d'un bloc perso : ouvre la sheet d'édition vierge, puis
   /// pose le bloc dans le programme du jour (crée le doc au besoin).
-  void _addManualBlock(BuildContext context) {
+  /// [slot] = un trou de la liste : le bloc commence au début du trou et y tient.
+  void _addManualBlock(BuildContext context, {({int start, int end})? slot}) {
     final now = TimeOfDay.now();
     final draft = ScheduleBlock(
-      startTime:
-          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-      durationMin: 30,
+      startTime: slot != null
+          ? _clockOfMin(slot.start)
+          : '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      durationMin: slot != null ? (slot.end - slot.start).clamp(5, 60) : 30,
       title: '',
       category: 'personal',
     );
@@ -1925,17 +2024,27 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
       builder: (_) => _BlockEditSheet(
         block: draft,
         isNew: true,
+        slotMin: slot == null ? null : slot.end - slot.start,
         activities: acts,
         projects: widget.logic.currentProjects,
         domains: widget.logic.state.activeDomains,
         suggestions: _buildSuggestions(),
         onSave: (b) => _sync.addScheduleBlock(
-            docForNewBlock(widget.date, DateTime.now(), widget.logic.dayStartMin), b),
+            slot != null
+                ? (slot.start >= 24 * 60 ? nextYmd(widget.date) : widget.date)
+                : docForNewBlock(widget.date, DateTime.now(), widget.logic.dayStartMin),
+            b),
       ),
     );
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────────
+
+  /// Couleur du domaine, comme partout ailleurs ; sans domaine, la catégorie.
+  Color _colorOf(ScheduleBlock b, ColorScheme cs) => b.challenge
+      ? const Color(0xFFB8860B)
+      : blockDomainColor(b, activities: widget.logic.state.activities, projects: widget.logic.currentProjects, domains: widget.logic.state.activeDomains) ??
+          _categoryColor(b.category, cs);
 
   Color _categoryColor(String category, ColorScheme cs) => switch (category) {
         'project' => cs.primary,
@@ -1977,6 +2086,8 @@ class _BlockEditSheet extends StatefulWidget {
   final ScheduleBlock block;
   final Future<void> Function(ScheduleBlock) onSave;
   final bool isNew;
+  /// Création dans un trou : la durée par défaut n'en déborde pas.
+  final int? slotMin;
   // Activités « temps » proposables pour lier le bloc (création seulement).
   final List<Activity> activities;
   // Suggestions à la frappe (routines, activités, actions) — un tap associe.
@@ -1989,6 +2100,7 @@ class _BlockEditSheet extends StatefulWidget {
       {required this.block,
       required this.onSave,
       this.isNew = false,
+      this.slotMin,
       this.activities = const [],
       this.suggestions = const [],
       this.domains = const [],
@@ -2071,7 +2183,7 @@ class _BlockEditSheetState extends State<_BlockEditSheet> {
       _timeBlock = kind;
       _titleCtrl.text = kTimeBlockLabels[kind]!;
       _category = timeBlockCategory(kind);
-      if (widget.isNew) _durationMin = timeBlockDefaultMin(kind);
+      if (widget.isNew) _durationMin = min(timeBlockDefaultMin(kind), widget.slotMin ?? 24 * 60);
       _activityId = null;
       _projectId = null;
       _taskId = null;

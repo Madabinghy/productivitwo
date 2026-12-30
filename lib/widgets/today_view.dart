@@ -2420,6 +2420,7 @@ class TodayViewState extends State<TodayView> {
       visible: widget.visible,
       onLaunch: tomorrow ? null : widget.onLaunch,
       onLaunchTimed: tomorrow ? null : widget.onNowLaunchTimed,
+      onStop: tomorrow ? null : widget.onStopTimer,
       onOpenSource: widget.onOpenSource,
       onRegisterScrollToMinute: (fn) => _listScrollToMinute = fn,
       title: '',

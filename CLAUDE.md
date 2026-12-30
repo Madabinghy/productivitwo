@@ -3126,6 +3126,14 @@ Programme en mode « Frise », écran « Planifier » d'un jour) se manipule ; n
 - Écriture d'un geste en une fois : `FirestoreSync.placeScheduleBlocks`. Sons `UiSound.blockTick` / `blockDrop`, vibrations.
 Tests : `test/block_push_test.dart`, `test/day_timeline_drag_test.dart` (`DayTimelineIo`, `SHOT_DIR=<dossier>` y dépose des captures).
 
+## La liste du programme, pour faire sa journée (2026-12-30)
+
+La frise construit la journée, la liste la déroule (`daily_schedule_view.dart`). Bloc en cours = grand bouton sans l'ouvrir (`_currentButton` :
+lancer, « 10 min, malgré tout » en Flemme, ou « Arrêter · 23 min » quand SON chrono tourne ; un bloc de temps lance toujours son mode). Entre deux
+blocs, « 1h30 libre » (`freeSlots`, `today_logic.dart`, ≥ 15 min, jamais dans le passé), toucher = nouveau bloc à cette heure, sans déborder.
+Couleur = `blockDomainColor` (`utils/block_colors.dart`), la même qu'en frise : domaine de l'activité, sinon du projet. Un bloc qui passe minuit
+montre sa vraie fin ; le Sommeil est hors du résumé (prévu, fait, nombre de blocs). Tests : `test/daily_schedule_list_test.dart` (`preview:`).
+
 ## Heures actives : projets et bien-être (2026-12-29, maquette validée, choix « une barre, deux couleurs »)
 
 Demande user : voir, dans les heures actives, ce qui va aux projets et ce qui va à soi. **Deux côtés, UN rang** : le rang compte les deux.

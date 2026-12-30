@@ -535,6 +535,20 @@ String asideDetail(ScheduleBlock b) {
   );
 }
 
+/// Trous de la journée : id du bloc qui SUIT → créneau libre juste avant lui (≥ [minLen] min).
+/// [nowMin] (aujourd'hui) : rien dans le passé, un trou entamé part du prochain multiple de 5.
+Map<String, ({int start, int end})> freeSlots(List<ScheduleBlock> blocks, {int? nowMin, int minLen = 15}) {
+  final sorted = [...blocks]..sort((a, b) => blockStartMin(a).compareTo(blockStartMin(b)));
+  final out = <String, ({int start, int end})>{};
+  int? free = nowMin == null ? null : ((nowMin + 4) ~/ 5) * 5;
+  for (final b in sorted) {
+    final start = blockStartMin(b), end = blockEndMin(b);
+    if (free != null && start - free >= minLen) out[b.id] = (start: free, end: start);
+    if (free == null || end > free) free = end;
+  }
+  return out;
+}
+
 /// « Décaler après ma parenthèse » : prochain quart d'heure ≥ maintenant, en
 /// "HH:mm" ; null si le bloc ne tiendrait plus dans la journée.
 String? shiftedStartAfter(int nowMin, int durationMin) {
