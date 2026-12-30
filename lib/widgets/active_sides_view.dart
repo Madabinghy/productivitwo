@@ -9,10 +9,10 @@ import 'package:productivitwo_v1/utils/active_sides.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLeisure, kHoursSleep, kHoursWell, kRankGold;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, hoursKindInk, kRankGold;
 
 /// Les heures actives sur l'échelle des 25 rangs, en UNE barre à deux couleurs (maquette validée 2026-12-29, choix B) :
-/// les projets en vert, puis le bien-être en violet. Un seul rang : il compte les deux.
+/// les projets puis le bien-être, chacun à la couleur du domaine qui y pèse le plus. Un seul rang : il compte les deux.
 class ActiveSidesBar extends StatelessWidget {
   final WeekHours h;
 
@@ -49,11 +49,11 @@ class ActiveSidesBar extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 7),
-          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin))),
+          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h)))),
           const SizedBox(height: 7),
           Wrap(spacing: 16, runSpacing: 2, children: [
-            _part('active-sides-project', 'Projets', h.projectMin, kHoursActive),
-            _part('active-sides-well', 'Bien-être', h.wellMin, kHoursWell),
+            _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h),
+            _part('active-sides-well', 'Bien-être', HoursKind.well, h.wellMin, h),
           ]),
         ]),
       ),
@@ -63,7 +63,8 @@ class ActiveSidesBar extends StatelessWidget {
 
 class _SidesPainter extends CustomPainter {
   final int project, well;
-  _SidesPainter(this.project, this.well);
+  final Color projectCol, wellCol;
+  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -71,8 +72,9 @@ class _SidesPainter extends CustomPainter {
     canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(5)));
     double x(int min) => size.width * math.min(1, min / top);
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
-    canvas.drawRect(Rect.fromLTRB(0, 0, x(project), size.height), Paint()..color = kHoursActive);
-    canvas.drawRect(Rect.fromLTRB(x(project), 0, x(project + well), size.height), Paint()..color = kHoursWell);
+    canvas.drawRect(Rect.fromLTRB(0, 0, x(project), size.height), Paint()..color = projectCol);
+    canvas.drawRect(Rect.fromLTRB(x(project), 0, x(project + well), size.height), Paint()..color = wellCol);
+    if (project > 0 && well > 0) _split(canvas, x(project), size.height);
     // Un cran par rang.
     final cut = Paint()..color = const Color(0xFF0E1813);
     for (var i = 1; i < kRankMax; i++) {
@@ -81,15 +83,18 @@ class _SidesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.well != well;
+  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol;
 }
 
+/// La limite entre deux parts : elle se voit même si leurs domaines ont des couleurs proches.
+void _split(Canvas canvas, double x, double height) => canvas.drawRect(Rect.fromLTWH(x - 1.5, 0, 3, height), Paint()..color = const Color(0xFFF2FBF6));
+
 /// « ● Projets 28 h » : une part d'une barre, à sa couleur.
-Widget _part(String key, String label, int min, Color col) => Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(width: 8, height: 8, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
+Widget _part(String key, String label, HoursKind kind, int min, WeekHours h) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 8, height: 8, decoration: BoxDecoration(color: hoursKindColor(kind, h), shape: BoxShape.circle)),
       const SizedBox(width: 6),
       Text.rich(
-        TextSpan(text: '$label ', children: [TextSpan(text: spanExact(min), style: TextStyle(fontWeight: FontWeight.w800, color: col))]),
+        TextSpan(text: '$label ', children: [TextSpan(text: spanExact(min), style: TextStyle(fontWeight: FontWeight.w800, color: hoursKindInk(kind, h)))]),
         key: ValueKey(key),
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.3),
       ),
@@ -130,7 +135,7 @@ class RestBar extends StatelessWidget {
           Row(children: [
             Expanded(
               flex: kRestHoursMin,
-              child: SizedBox(key: const ValueKey('rest-bar'), height: 14, child: CustomPaint(painter: _RestPainter(h.sleepMin, h.leisureMin))),
+              child: SizedBox(key: const ValueKey('rest-bar'), height: 14, child: CustomPaint(painter: _RestPainter(h.sleepMin, h.leisureMin, hoursKindColor(HoursKind.sleep, h), hoursKindColor(HoursKind.leisure, h)))),
             ),
             Expanded(
               flex: kRankMax * kRankStepMin - kRestHoursMin,
@@ -140,15 +145,15 @@ class RestBar extends StatelessWidget {
                 child: Text.rich(
                   TextSpan(text: '$pct %', children: [TextSpan(text: ' tracé', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute))]),
                   key: const ValueKey('rest-pct'),
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kHoursSleep, height: 1),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1),
                 ),
               ),
             ),
           ]),
           const SizedBox(height: 7),
           Wrap(spacing: 16, runSpacing: 2, children: [
-            _part('rest-sleep', 'Sommeil', h.sleepMin, kHoursSleep),
-            _part('rest-leisure', 'Détente', h.leisureMin, kHoursLeisure),
+            _part('rest-sleep', 'Sommeil', HoursKind.sleep, h.sleepMin, h),
+            _part('rest-leisure', 'Détente', HoursKind.leisure, h.leisureMin, h),
           ]),
           const SizedBox(height: 11),
           Text.rich(
@@ -167,7 +172,8 @@ class RestBar extends StatelessWidget {
 
 class _RestPainter extends CustomPainter {
   final int sleep, leisure;
-  _RestPainter(this.sleep, this.leisure);
+  final Color sleepCol, leisureCol;
+  _RestPainter(this.sleep, this.leisure, this.sleepCol, this.leisureCol);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -177,8 +183,9 @@ class _RestPainter extends CustomPainter {
     final top = math.max(kRestHoursMin, sleep + leisure);
     double x(int min) => size.width * min / top;
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
-    canvas.drawRect(Rect.fromLTRB(0, 0, x(sleep), size.height), Paint()..color = kHoursSleep);
-    canvas.drawRect(Rect.fromLTRB(x(sleep), 0, x(sleep + leisure), size.height), Paint()..color = kHoursLeisure);
+    canvas.drawRect(Rect.fromLTRB(0, 0, x(sleep), size.height), Paint()..color = sleepCol);
+    canvas.drawRect(Rect.fromLTRB(x(sleep), 0, x(sleep + leisure), size.height), Paint()..color = leisureCol);
+    if (sleep > 0 && leisure > 0) _split(canvas, x(sleep), size.height);
     final cut = Paint()..color = const Color(0xFF0E1813);
     for (var m = kRankStepMin; m < kRestHoursMin; m += kRankStepMin) {
       canvas.drawRect(Rect.fromLTWH(size.width * m / kRestHoursMin - gap / 2, 0, gap, size.height), cut);
@@ -186,7 +193,7 @@ class _RestPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure;
+  bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure || o.sleepCol != sleepCol || o.leisureCol != leisureCol;
 }
 
 /// « Ce qui compte pour toi » : chaque domaine d'un côté ou de l'autre.
@@ -259,8 +266,8 @@ class _ActiveSidesSheetState extends State<ActiveSidesSheet> {
             decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .06), borderRadius: BorderRadius.circular(12)),
             child: IntrinsicHeight(
               child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                choice('Projets', false, kHoursActive),
-                choice('Bien-être', true, kHoursWell),
+                choice('Projets', false, hoursKindInk(HoursKind.active, h)),
+                choice('Bien-être', true, hoursKindInk(HoursKind.well, h)),
               ]),
             ),
           ),

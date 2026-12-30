@@ -3174,6 +3174,13 @@ largeur de l'autre), « 82 % tracé » à droite, puis « Semaine tracée 98 h s
 plus), `weekTracedPct` (`utils/hours_rank.dart`). Rien ne change pour le rang. La carte gagne environ 105 px de haut.
 Ordre de la carte (2026-12-30, demande user) : jauge ronde, les deux barres, PUIS la semaine jour par jour (`RankWeekChart`).
 
+**Couleurs des domaines sur les jauges** (2026-12-30, demande user : « que l'utilisateur retrouve ses repères ») : chaque partie (projets,
+bien-être, sommeil, détente) prend la couleur du DOMAINE qui y pèse le plus sur les 7 jours : cadran, deux barres, parts et légendes, jour par
+jour, « Ce qui compte pour toi ». `weekHours(domainColors:)` → `WeekHours.topDomain` / `kindColors` ; lire `hoursKindColor(kind, h)` (dessin,
+couleur exacte) ou `hoursKindInk(kind, h)` (texte, éclairci si trop sombre), jamais `kHoursActive` / `kHoursWell`… pour une partie. Rien de
+tracé ou domaine absent = couleur d'origine. Le total des heures actives est en blanc. Ne changent pas : temps libre, rang doré, vert / ambre
+d'un état (rang gardé, effort visé). Les couleurs vert / violet citées plus haut décrivent l'état d'avant.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

@@ -45,6 +45,10 @@ class WeekHours {
   /// La nuit d'ici demain à la même heure, en heures pleines ([sleepAheadOf]) : « à fond » ne la compte pas.
   /// 0 = pas de nuit connue (24 h pleines, comme avant).
   final int sleepAheadMin;
+  /// Le domaine qui pèse le plus dans chaque partie (id), et sa couleur ARGB : la partie se dessine à la couleur que
+  /// l'utilisateur a choisie (demande user 2026-12-30). Absent = la couleur d'origine de la partie.
+  final Map<HoursKind, String> topDomain;
+  final Map<HoursKind, int> kindColors;
   const WeekHours({
     required this.activeMin,
     required this.sleepMin,
@@ -62,6 +66,8 @@ class WeekHours {
     this.nowName,
     this.pastName,
     this.sleepAheadMin = 0,
+    this.topDomain = const {},
+    this.kindColors = const {},
   });
   int get trackedMin => activeMin + leisureMin + sleepMin;
   int get projectMin => activeMin - wellMin;
@@ -270,9 +276,10 @@ String hoursMoveSentence(HoursKind now, HoursKind past) {
   return '${gain[0].toUpperCase()}${gain.substring(1)} avance, ${_kindNames[past]} recule.';
 }
 
-/// Remplit [cells] (une case par minute depuis [from]) avec la catégorie la plus forte de chaque minute.
+/// Remplit [cells] (une case par minute depuis [from]) avec la catégorie la plus forte de chaque minute ; [who] (même
+/// taille) retient l'activité qui l'a remportée.
 void _paint(List<HoursKind> cells, DateTime from, List<Session> sessions, Map<String, Activity> byId, Set<String> leisureIds, DateTime now,
-    [Set<String> wellIds = const {}]) {
+    [Set<String> wellIds = const {}, List<String?>? who]) {
   final to = from.add(Duration(minutes: cells.length));
   for (final s in sessions) {
     if (s.deleted) continue;
@@ -282,13 +289,16 @@ void _paint(List<HoursKind> cells, DateTime from, List<Session> sessions, Map<St
     final i0 = s.startAt.isBefore(from) ? 0 : s.startAt.difference(from).inMinutes;
     final i1 = (end.isAfter(to) ? cells.length : end.difference(from).inMinutes).clamp(0, cells.length);
     for (var i = i0; i < i1; i++) {
-      if (_rank(kind) > _rank(cells[i])) cells[i] = kind;
+      if (_rank(kind) <= _rank(cells[i])) continue;
+      cells[i] = kind;
+      if (who != null) who[i] = s.activityId;
     }
   }
 }
 
 /// [leisureIds] = les activités de détente (`leisureActivityIds`, `utils/leisure.dart`), [wellIds] = celles du
-/// bien-être (`wellActivityIds`, `utils/active_sides.dart`).
+/// bien-être (`wellActivityIds`, `utils/active_sides.dart`), [domainColors] = la couleur de chaque domaine : sans elle,
+/// les parties gardent leur couleur d'origine.
 WeekHours weekHours({
   required List<Session> sessions,
   required List<Activity> activities,
@@ -296,13 +306,16 @@ WeekHours weekHours({
   Set<String> leisureIds = const {},
   Set<String> wellIds = const {},
   int sleepAheadMin = 0,
+  Map<String, int> domainColors = const {},
 }) {
   final byId = {for (final a in activities) a.id: a};
   final nowMin = DateTime(now.year, now.month, now.day, now.hour, now.minute);
   final start = nowMin.subtract(const Duration(minutes: kWeekHoursMin));
   final prevStart = start.subtract(const Duration(minutes: kWeekHoursMin));
   final cells = List<HoursKind>.filled(kWeekHoursMin * 2, HoursKind.free);
-  _paint(cells, prevStart, sessions, byId, leisureIds, now, wellIds);
+  final who = List<String?>.filled(cells.length, null);
+  _paint(cells, prevStart, sessions, byId, leisureIds, now, wellIds, who);
+  final weights = <HoursKind, Map<String, int>>{};
   var active = 0, leisure = 0, well = 0, sleep = 0, prev = 0, prevLeisure = 0, leaving = 0;
   for (var i = 0; i < kWeekHoursMin; i++) {
     if (isActiveKind(cells[i])) prev++;
@@ -316,6 +329,11 @@ WeekHours weekHours({
   for (var i = 0; i < kWeekHoursMin; i++) {
     final k = cells[kWeekHoursMin + i];
     if (k == HoursKind.free) continue;
+    final dom = byId[who[kWeekHoursMin + i]]?.domainId;
+    if (domainColors.containsKey(dom)) {
+      final w = weights[k] ??= {};
+      w[dom!] = (w[dom] ?? 0) + 1;
+    }
     if (k == HoursKind.sleep) {
       sleep++;
     } else {
@@ -338,7 +356,12 @@ WeekHours weekHours({
   }
   final (nowKind, nowName) = _momentAt(now, sessions, byId, leisureIds, wellIds, now, running: true);
   final (pastKind, pastName) = _momentAt(now.subtract(const Duration(minutes: kWeekHoursMin)), sessions, byId, leisureIds, wellIds, now);
+  final top = {
+    for (final e in weights.entries) e.key: e.value.entries.reduce((a, b) => b.value > a.value ? b : a).key,
+  };
   return WeekHours(
+    topDomain: top,
+    kindColors: {for (final e in top.entries) e.key: domainColors[e.value]!},
     nowKind: nowKind,
     nowName: nowName,
     pastKind: pastKind,

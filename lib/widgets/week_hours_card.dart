@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:productivitwo_v1/app_logic.dart';
@@ -26,7 +27,6 @@ import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 /// le foncé ne veut dire qu'une chose, ce qui part demain si rien ; plus de crans, de trait doré, de bande « à fond ».
 /// L'aiguille suit ce que tu fais (maquette validée 2026-11-20) : chrono actif = elle montre demain à fond.
 const kHoursActive = Color(0xFF3DDC84);
-const kHoursActiveHi = Color(0xFFB4F7D0);
 const kHoursLeisure = Color(0xFFF08BC0);
 /// Le bien-être, l'autre côté des heures actives (2026-12-29, maquette validée « Heures actives, projets et bien-être »).
 const kHoursWell = Color(0xFFB794FF);
@@ -36,7 +36,24 @@ const kHoursLoss = Color(0xFFF5B041);
 /// Le doré des rangs (`utils/hours_rank.dart`).
 const kRankGold = Color(0xFFFFD98A);
 
-Color hoursKindColor(HoursKind k) => switch (k) {
+/// La couleur d'une partie de la jauge : celle du domaine qui y pèse le plus ([WeekHours.kindColors], demande user
+/// 2026-12-30), sinon sa couleur d'origine. Le temps libre garde toujours la sienne.
+Color hoursKindColor(HoursKind k, [WeekHours? h]) {
+  final own = h?.kindColors[k];
+  if (own != null) return Color(own);
+  return _baseKindColor(k);
+}
+
+/// La même, éclaircie juste ce qu'il faut pour se lire en texte sur le fond sombre.
+Color hoursKindInk(HoursKind k, WeekHours h) {
+  var c = hoursKindColor(k, h);
+  while (c.computeLuminance() < .24) {
+    c = Color.lerp(c, Colors.white, .12)!;
+  }
+  return c;
+}
+
+Color _baseKindColor(HoursKind k) => switch (k) {
       HoursKind.active => kHoursActive,
       HoursKind.leisure => kHoursLeisure,
       HoursKind.well => kHoursWell,
@@ -52,7 +69,7 @@ String _deltaLabel(int min) {
 }
 
 /// Le compteur : arc de 240° (les 168 h). Le socle d'abord (choix user 2026-11-18) : sommeil (il remplit le bout
-/// arrondi du départ) → détente, puis les heures actives (bien-être en violet, projets en vert), puis le temps libre en tirets. L'actif touche le
+/// arrondi du départ) → détente, puis les heures actives (bien-être, projets), puis le temps libre en tirets. L'actif touche le
 /// temps libre, dans lequel il grandit.
 ///
 /// L'aiguille suit ce que tu fais (maquette validée 2026-11-20, variante A) : sommeil, détente →
@@ -314,7 +331,7 @@ class _GaugePainter extends CustomPainter {
     Paint glow(Color col) => band(col.withValues(alpha: .45))..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * .55);
     var first = true;
     for (final arc in g.arcs) {
-      final col = hoursKindColor(arc.kind);
+      final col = hoursKindColor(arc.kind, h);
       // Le morceau en cours s'éclaire.
       if (h.nowKind == arc.kind) canvas.drawArc(rect, arc.start, arc.len, false, glow(col));
       if (first) {
@@ -322,12 +339,8 @@ class _GaugePainter extends CustomPainter {
         canvas.drawArc(rect, arc.start, .2 * _deg, false, band(col)..strokeCap = StrokeCap.round);
         first = false;
       }
-      if (arc.kind == HoursKind.active) {
-        canvas.drawArc(rect, arc.start, arc.len, false,
-            band(kHoursActive)..shader = const LinearGradient(begin: Alignment.bottomLeft, end: Alignment.topRight, colors: [kHoursActive, kHoursActiveHi]).createShader(rect));
-      } else {
-        canvas.drawArc(rect, arc.start, arc.len, false, band(col));
-      }
+      // Sans dégradé : c'est exactement la couleur du domaine.
+      canvas.drawArc(rect, arc.start, arc.len, false, band(col));
     }
     final end = g.end;
     final idle = h.nowKind == HoursKind.free;
@@ -337,7 +350,7 @@ class _GaugePainter extends CustomPainter {
     if ((idle || working) && h.leavingMin > 0 && g.activeLen > 0) {
       for (final arc in g.arcs.where((a) => isActiveKind(a.kind))) {
         final from = math.max(arc.start, g.idleAt), to = arc.start + arc.len;
-        if (to > from) canvas.drawArc(rect, from, to - from, false, band(Color.alphaBlend(hoursKindColor(arc.kind).withValues(alpha: .38), hole)));
+        if (to > from) canvas.drawArc(rect, from, to - from, false, band(Color.alphaBlend(hoursKindColor(arc.kind, h).withValues(alpha: .38), hole)));
       }
     }
 
@@ -367,7 +380,7 @@ class _GaugePainter extends CustomPainter {
           c,
           w * (.05 + .2 * e),
           Paint()
-            ..color = hoursKindColor(h.nowKind).withValues(alpha: .55 * (1 - e))
+            ..color = hoursKindColor(h.nowKind, h).withValues(alpha: .55 * (1 - e))
             ..style = PaintingStyle.stroke
             ..strokeWidth = math.max(1.5, w * .02 * (1 - e)));
     }
@@ -391,7 +404,7 @@ class _GaugePainter extends CustomPainter {
           ..color = needle
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1.8, w * .015));
-    canvas.drawCircle(c, w * .018, Paint()..color = hoursKindColor(h.nowKind));
+    canvas.drawCircle(c, w * .018, Paint()..color = hoursKindColor(h.nowKind, h));
   }
 
   @override
@@ -403,6 +416,7 @@ class _GaugePainter extends CustomPainter {
       o.h.leavingMin != h.leavingMin ||
       o.h.nowKind != h.nowKind ||
       o.h.pastKind != h.pastKind ||
+      !mapEquals(o.h.kindColors, h.kindColors) ||
       o.track != track ||
       o.needle != needle;
 }
@@ -438,7 +452,7 @@ class WeekHoursCard extends StatelessWidget {
                   Text('TES 7 DERNIERS JOURS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: mute)),
                   const SizedBox(height: 2),
                   Text.rich(TextSpan(children: [
-                    TextSpan(text: spanLabel(h.activeMin), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kHoursActive)),
+                    TextSpan(text: spanLabel(h.activeMin), style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: cs.onSurface)),
                     TextSpan(text: ' actives', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: mute)),
                   ])),
                   // Le rang (2026-12-09) : un toutes les 4 h actives, figé pendant Le minimum.
@@ -447,11 +461,11 @@ class WeekHoursCard extends StatelessWidget {
                   // Le reste du cadran, dans son ordre et à ses couleurs.
                   Wrap(spacing: 10, runSpacing: 1, children: [
                     if (h.wellMin > 0) ...[
-                      _part('week-hours-project', '${spanLabel(h.projectMin)} de projets', kHoursActive),
-                      _part('week-hours-well', '${spanLabel(h.wellMin)} de bien-être', kHoursWell),
+                      _part('week-hours-project', '${spanLabel(h.projectMin)} de projets', hoursKindInk(HoursKind.active, h)),
+                      _part('week-hours-well', '${spanLabel(h.wellMin)} de bien-être', hoursKindInk(HoursKind.well, h)),
                     ],
-                    if (h.sleepMin > 0) _part('week-hours-sleep', '${spanLabel(h.sleepMin)} de sommeil', kHoursSleep),
-                    if (h.leisureMin > 0) _part('week-hours-leisure', '${spanLabel(h.leisureMin)} de détente', kHoursLeisure),
+                    if (h.sleepMin > 0) _part('week-hours-sleep', '${spanLabel(h.sleepMin)} de sommeil', hoursKindInk(HoursKind.sleep, h)),
+                    if (h.leisureMin > 0) _part('week-hours-leisure', '${spanLabel(h.leisureMin)} de détente', hoursKindInk(HoursKind.leisure, h)),
                     if (h.untrackedMin > 0) _part('week-hours-free', '${spanLabel(h.untrackedMin)} libres', kHoursFree),
                   ]),
                   const SizedBox(height: 2),
@@ -609,7 +623,7 @@ class WeekHoursHero extends StatelessWidget {
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w700,
                                           height: 1,
-                                          color: h.pastKind == HoursKind.free ? Colors.white.withValues(alpha: .45) : hoursKindColor(h.pastKind))),
+                                          color: h.pastKind == HoursKind.free ? Colors.white.withValues(alpha: .45) : hoursKindInk(h.pastKind, h))),
                                 ),
                               ]),
                             ),
@@ -619,7 +633,7 @@ class WeekHoursHero extends StatelessWidget {
                                   key: const Key('hours-tile-active'),
                                   maxLines: 1,
                                   textScaler: TextScaler.noScaling,
-                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kHoursActive, height: 1)),
+                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kBText, height: 1)),
                             ),
                           ]),
                         ),
@@ -666,7 +680,7 @@ class HoursMomentLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final kind = now ? h.nowKind : h.pastKind;
-    final col = hoursKindColor(kind);
+    final col = hoursKindColor(kind, h);
     return Row(children: [
       SizedBox(width: labelWidth, child: Text(now ? 'Maintenant' : 'Il y a 7 jours', style: TextStyle(fontSize: 12.5, color: cs.onSurface.withValues(alpha: .6)))),
       SizedBox(
@@ -677,7 +691,7 @@ class HoursMomentLine extends StatelessWidget {
       ),
       Expanded(
         child: Text(hoursMomentLabel(kind, now ? h.nowName : h.pastName, now: now),
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: col)),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: hoursKindInk(kind, h))),
       ),
     ]);
   }
@@ -766,6 +780,15 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
       }
       return b;
     }();
+    // Le domaine qui donne sa couleur à la partie : « surtout Business ».
+    String mostly(HoursKind k, String otherwise) {
+      final id = h.topDomain[k];
+      for (final d in logic.state.domains) {
+        if (d.id == id) return 'surtout ${d.name}';
+      }
+      return otherwise;
+    }
+
     Widget row(Color col, String label, String hint, int min) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 9),
           child: Row(children: [
@@ -784,7 +807,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
       Center(child: WeekHoursGauge(h: h, size: 300)),
       Center(
         child: Column(children: [
-          Text(spanLabel(h.activeMin), style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: kHoursActive, height: 1)),
+          Text(spanLabel(h.activeMin), style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1)),
           const SizedBox(height: 4),
           Text('actives sur 7 jours', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mute)),
           // Tout compris (demande user 2026-11-23) : le total tracé sur les 168 h, puis de quoi il est fait.
@@ -800,10 +823,10 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
           ),
           const SizedBox(height: 3),
           Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 1, children: [
-            if (h.projectMin > 0) _sheetPart('${spanLabel(h.projectMin)} de projets', kHoursActive),
-            if (h.wellMin > 0) _sheetPart('${spanLabel(h.wellMin)} de bien-être', kHoursWell),
-            if (h.sleepMin > 0) _sheetPart('${spanLabel(h.sleepMin)} de sommeil', kHoursSleep),
-            if (h.leisureMin > 0) _sheetPart('${spanLabel(h.leisureMin)} de détente', kHoursLeisure),
+            if (h.projectMin > 0) _sheetPart('${spanLabel(h.projectMin)} de projets', hoursKindInk(HoursKind.active, h)),
+            if (h.wellMin > 0) _sheetPart('${spanLabel(h.wellMin)} de bien-être', hoursKindInk(HoursKind.well, h)),
+            if (h.sleepMin > 0) _sheetPart('${spanLabel(h.sleepMin)} de sommeil', hoursKindInk(HoursKind.sleep, h)),
+            if (h.leisureMin > 0) _sheetPart('${spanLabel(h.leisureMin)} de détente', hoursKindInk(HoursKind.leisure, h)),
             if (h.untrackedMin > 0) _sheetPart('${spanLabel(h.untrackedMin)} libres', kHoursFree),
           ]),
         ]),
@@ -828,7 +851,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
             },
             child: const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Ranger mes domaines ›', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kHoursWell)),
+              child: Text('Ranger mes domaines ›', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kHoursActive)),
             ),
           ),
         ]),
@@ -865,18 +888,20 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
           const TextSpan(
               text: ' montre de la même façon ce que tu faisais il y a 7 jours à la même minute (rien de tracé : il se pose là où va l\'aiguille sans chrono ; actif : dans ton temps libre) : '
                   'c\'est la minute qui sort de ta fenêtre. Alignés, tu fais pareil. '),
-          const TextSpan(text: 'Le vert et le violet', style: TextStyle(fontWeight: FontWeight.w700, color: kHoursActive)),
-          TextSpan(text: ', tes projets et ton bien-être, sont tes heures actives : elles touchent ton temps libre et grandissent dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
+          TextSpan(text: 'Les couleurs', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
+          const TextSpan(text: ' sont celles de tes domaines : chaque partie prend la couleur du domaine qui y pèse le plus sur ces 7 jours. '),
+          TextSpan(text: 'Tes heures actives', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
+          TextSpan(text: ', projets et bien-être, touchent ton temps libre et grandissent dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
           TextSpan(text: 'Les 7 jours d\'avant', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
           TextSpan(text: ' : ${hoursLabel(h.prevActiveMin)} actives · ${_deltaLabel(h.deltaMin)}.'),
         ]),
         key: const ValueKey('week-hours-reading'),
       ),
       const SizedBox(height: 14),
-      row(kHoursActive, 'Projets', 'ce que tu construis', h.projectMin),
-      row(kHoursWell, 'Bien-être', 'toi, repas compris', h.wellMin),
-      row(kHoursSleep, 'Sommeil', 'tes nuits, tes siestes', h.sleepMin),
-      row(kHoursLeisure, 'Détente', leisureActivityIds.isEmpty ? 'aucun domaine' : 'loisirs, jeux', h.leisureMin),
+      row(hoursKindColor(HoursKind.active, h), 'Projets', mostly(HoursKind.active, 'ce que tu construis'), h.projectMin),
+      row(hoursKindColor(HoursKind.well, h), 'Bien-être', mostly(HoursKind.well, 'toi, repas compris'), h.wellMin),
+      row(hoursKindColor(HoursKind.sleep, h), 'Sommeil', mostly(HoursKind.sleep, 'tes nuits, tes siestes'), h.sleepMin),
+      row(hoursKindColor(HoursKind.leisure, h), 'Détente', leisureActivityIds.isEmpty ? 'aucun domaine' : mostly(HoursKind.leisure, 'loisirs, jeux'), h.leisureMin),
       row(kHoursFree, 'Libre', 'pas encore investi', h.untrackedMin),
       if (leisureActivityIds.isEmpty)
         Padding(
@@ -903,7 +928,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(values[i] == 0 ? '' : spanLabel(values[i]),
-                      maxLines: 1, softWrap: false, style: TextStyle(fontSize: 11, color: i == 6 ? kHoursActive : mute, fontWeight: FontWeight.w700)),
+                      maxLines: 1, softWrap: false, style: TextStyle(fontSize: 11, color: i == 6 ? cs.onSurface : mute, fontWeight: FontWeight.w700)),
                 ),
                 const SizedBox(height: 4),
                 if (leisure[i] > 0)
@@ -911,7 +936,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
                     width: 26,
                     height: math.max(3, 80 * leisure[i] / maxV),
                     margin: const EdgeInsets.only(bottom: 2),
-                    decoration: BoxDecoration(color: kHoursLeisure.withValues(alpha: i == 6 ? 1 : .75), borderRadius: BorderRadius.circular(4)),
+                    decoration: BoxDecoration(color: hoursKindColor(HoursKind.leisure, h).withValues(alpha: i == 6 ? 1 : .75), borderRadius: BorderRadius.circular(4)),
                   ),
                 Container(
                   width: 26,
@@ -923,8 +948,8 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
                   child: values[i] == 0
                       ? null
                       : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (well[i] > 0) Expanded(flex: well[i], child: ColoredBox(color: kHoursWell.withValues(alpha: i == 6 ? 1 : .75))),
-                          if (values[i] > well[i]) Expanded(flex: values[i] - well[i], child: ColoredBox(color: kHoursActive.withValues(alpha: i == 6 ? 1 : .75))),
+                          if (well[i] > 0) Expanded(flex: well[i], child: ColoredBox(color: hoursKindColor(HoursKind.well, h).withValues(alpha: i == 6 ? 1 : .75))),
+                          if (values[i] > well[i]) Expanded(flex: values[i] - well[i], child: ColoredBox(color: hoursKindColor(HoursKind.active, h).withValues(alpha: i == 6 ? 1 : .75))),
                         ]),
                 ),
                 const SizedBox(height: 6),

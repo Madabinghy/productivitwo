@@ -2,6 +2,7 @@ import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
+import 'package:productivitwo_v1/utils/domain_colors.dart' show domainColor;
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/minimum.dart' show minimumOn;
 import 'package:productivitwo_v1/utils/rank_history.dart';
@@ -43,6 +44,7 @@ WeekHours weekHoursNow(AppLogic logic, DateTime now) => weekHours(
       wellIds: wellActivityIds,
       now: now,
       sleepAheadMin: sleepAheadNow(logic),
+      domainColors: {for (final d in logic.state.domains) d.id: domainColor(d.id, logic.state.domains)!.toARGB32()},
     );
 
 DateTime? _startOfLivedDay(String ymd, int dayStartMin) {
