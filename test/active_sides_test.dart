@@ -212,6 +212,52 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('la grille des 25 rangs : les rangs seuls, noms cachés au-delà du meilleur', (t) async {
+    final dir = Platform.environment['SHOT_DIR'];
+    if (dir != null) await inter();
+    t.view.physicalSize = const Size(780, 1960);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {})
+      ..metaLoaded = true
+      ..hoursRankTop = 17;
+    const h = WeekHours(activeMin: 44 * 60 + 10, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    final shot = GlobalKey();
+    Future<void> open(double scale) async {
+      await t.pumpWidget(RepaintBoundary(
+          key: shot,
+          child: MaterialApp(
+              theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+              builder: (c, w) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: w!),
+              home: Scaffold(body: SingleChildScrollView(child: Center(child: SizedBox(width: 344, child: WeekHoursHero(logic: logic, hours: h))))))));
+      await t.pump();
+    }
+
+    await open(1);
+    // Le trophée dit combien de rangs sont débloqués.
+    expect(find.descendant(of: find.byKey(const ValueKey('rank-tile-pill')), matching: find.text('17')), findsOneWidget);
+    Future<void> save(String name) => t.runAsync(() async {
+          final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
+          File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+        });
+    if (dir != null) await save('pastille');
+    await t.tap(find.byKey(const ValueKey('rank-tile-pill')));
+    await t.pumpAndSettle();
+    String name(int l) => t.widget<Text>(find.byKey(ValueKey('rank-grid-name-$l'))).data!;
+    expect(name(1), 'Flemmard\nassumé');
+    expect(name(17), 'Forgeron\ndéterminé');
+    expect(name(18), '? ? ?');
+    expect(find.text('ton rang'), findsOneWidget);
+    expect(find.text('le prochain'), findsOneWidget);
+    // Ni semaine ni calendrier.
+    expect(find.byKey(const ValueKey('rank-week')), findsNothing);
+    expect(find.byKey(const ValueKey('rank-history')), findsNothing);
+    if (dir != null) await save('grille');
+    await t.scrollUntilVisible(find.byKey(const ValueKey('rank-grid-25')), 200, scrollable: find.byType(Scrollable).last);
+    expect(name(25), '? ? ?');
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('la barre et le rangement : toucher un côté déplace les heures, pas le rang', (t) async {
     SharedPreferences.setMockInitialValues({});
     final dir = Platform.environment['SHOT_DIR'];

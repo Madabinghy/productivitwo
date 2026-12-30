@@ -13,6 +13,7 @@ import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, 
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
+import 'package:productivitwo_v1/widgets/rank_grid_sheet.dart';
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
@@ -530,23 +531,33 @@ class WeekHoursHero extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                // Le titre du rang ouvre tous les rangs ; le reste de la carte, la stratégie.
+                // Le titre du rang ouvre la grille des 25 rangs ; le reste de la carte, la stratégie.
                 Semantics(
                   button: true,
-                  label: 'Rang ${r.level} sur $kRankMax, ${r.name} · touche pour voir tous les rangs',
+                  label: 'Rang ${r.level} sur $kRankMax, ${r.name} · ${ranksFound(r.level, rn.top)} rangs découverts · touche pour les voir',
                   child: InkWell(
                     key: const ValueKey('rank-tile-title'),
-                    onTap: () => showHoursRankSheet(context, logic, h),
+                    onTap: () => showRankGridSheet(context, logic, h),
                     child: ExcludeSemantics(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(14, 14, 4, 5),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Text('7 JOURS · RANG ${r.level} SUR $kRankMax${rn.frozen ? ' ❄' : ''}',
-                              key: const ValueKey('rank-tile-level'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
-                          const SizedBox(height: 5),
+                          Row(children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text('7 JOURS · RANG ${r.level} SUR $kRankMax${rn.frozen ? ' ❄' : ''}',
+                                    key: const ValueKey('rank-tile-level'),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            _RanksPill(found: ranksFound(r.level, rn.top)),
+                          ]),
+                          const SizedBox(height: 4),
                           // Le nom du rang en entier : réduit s'il est long, jamais coupé.
                           FittedBox(
                             fit: BoxFit.scaleDown,
@@ -972,3 +983,22 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
 }
 
 Widget _sheetPart(String text, Color color) => Text(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color));
+
+/// Le trophée à côté du rang : combien de rangs sont débloqués, et l'envie d'aller voir les autres.
+class _RanksPill extends StatelessWidget {
+  final int found;
+  const _RanksPill({required this.found});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('rank-tile-pill'),
+        padding: const EdgeInsets.fromLTRB(6, 2, 3, 2),
+        decoration: BoxDecoration(color: kRankGold.withValues(alpha: .16), borderRadius: BorderRadius.circular(20), border: Border.all(color: kRankGold.withValues(alpha: .55))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.emoji_events_rounded, size: 13, color: kRankGold),
+          const SizedBox(width: 3),
+          Text('$found', style: const TextStyle(fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w800, color: kRankGold)),
+          const Icon(Icons.chevron_right_rounded, size: 14, color: kRankGold),
+        ]),
+      );
+}

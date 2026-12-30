@@ -236,10 +236,10 @@ void main() {
         find.byTooltip('Tes 7 derniers jours · 124 h tracées sur 168 h, dont 72 h actives · rang 18, Forgeron irrécupérable · maintenant : aucun chrono'
             ' · demain si rien : 71 h actives · −52 min · demain à fond : 95 h actives · +23 h 08 · il y a 7 jours : Projets · Coder'),
         findsOneWidget);
-    // Le titre du rang ouvre tous les rangs, le reste la stratégie.
+    // Le titre du rang ouvre la grille des 25 rangs, le reste la stratégie.
     await t.tap(find.byKey(const ValueKey('rank-tile-name')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('rank-week')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-grid-18')), findsOneWidget);
     expect(find.byKey(const ValueKey('rank-plan-end')), findsNothing);
     await t.tapAt(const Offset(10, 10));
     await t.pumpAndSettle();
