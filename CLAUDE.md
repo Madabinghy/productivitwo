@@ -3123,6 +3123,12 @@ rang ; la sieste compte avec le sommeil. Les sections plus haut qui parlent de �
 - Serveur aligné (`functions/src/rank_plan.ts`) : repas comptés, faits comme posés au programme (`postedActiveMin`).
 Tests : `test/active_sides_test.dart` (`SHOT_DIR=<dossier>` y dépose des captures).
 
+**Jauge ronde, partie verte éclaircie** (2026-12-30, retour user : « on ne sait plus à quoi correspondent les différents traits ») :
+REMPLACE ce que les sections plus haut disent de cette partie du cadran. Le foncé ne veut dire qu'UNE chose : ce qui part demain si rien
+(bout uni des heures actives, vert ou violet foncé, `GaugeLayout.idleAt`). Retirés du dessin : hachures, crans de rang et trait doré
+(`rankMarks` supprimé), bande « demain à fond » et son trait, filet des 7 jours d'avant (`showPrev`). Rangs = barre du bas ; « demain à
+fond » et les 7 jours d'avant = en texte dans la feuille. Couleurs, tirets du temps libre, aiguille et triangle inchangés.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
