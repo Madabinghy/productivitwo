@@ -3124,6 +3124,10 @@ Programme en mode « Frise », écran « Planifier » d'un jour) se manipule ; n
 - Règles pures `utils/block_push.dart` (`pushDay`, `firstFree`) : pas de 15 min, rien dans le passé ; ne bougent pas : fait, commencé, rendez-vous
   d'agenda, séance 🎯, Sommeil, prépa. Un bloc poussé sans place passe après l'obstacle ; aucune place = rien ne bouge.
 - Écriture d'un geste en une fois : `FirestoreSync.placeScheduleBlocks`. Sons `UiSound.blockTick` / `blockDrop`, vibrations.
+- **Associer une activité à un bloc déjà posé** (frise, demande user, comme `_stackOn` du web) : lâcher une carte d'activité SUR un rendez-vous
+  d'agenda ou une séance 🎯 (fixes, donc rien à pousser) l'y associe (`_ontoAt` / `_link`) ; sur un bloc souple, la carte se pose et le pousse
+  comme avant. Toucher n'importe quel bloc à faire › « Associer une activité » (`tl-link-activity`, « Aucune activité » pour l'enlever). Titre
+  et heure d'un rendez-vous ne bougent pas, ceux du même nom suivent, l'activité est retenue (`mirrorActivities`, désormais lue aussi par la frise).
 Tests : `test/block_push_test.dart`, `test/day_timeline_drag_test.dart` (`DayTimelineIo`, `SHOT_DIR=<dossier>` y dépose des captures).
 
 ## La liste du programme, pour faire sa journée (2026-12-30)
