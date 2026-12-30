@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/widgets/season_widgets.dart' show SeasonBilanCard, showSeasonBilanSheet;
 import 'package:productivitwo_v1/ui_sounds.dart';
+import 'package:productivitwo_v1/utils/week_priority.dart' show WeekPriority;
 import 'package:productivitwo_v1/utils/parole.dart';
 import 'package:productivitwo_v1/widget_service.dart';
 import 'package:productivitwo_v1/widgets/objective_readings_card.dart' show noteReadingQuick;
@@ -122,6 +123,9 @@ class TodayView extends StatefulWidget {
   final VoidCallback? onStopCountdown;
   final VoidCallback? onOpenRoutines;
   final VoidCallback? onOpenActivities;
+
+  /// L'objectif du moment, avec les activités qui le font avancer.
+  final void Function(WeekHours h, WeekPriority goal)? onOpenGoal;
   // PR 2 : onglet unique — tâche en retard → fiche projet ; résumé du jour ;
   // défi ORION de la carte coach ; minuteur d'une routine (« Le meilleur à faire »).
   final void Function(Project project, ProjectTask task)? onOpenTask;
@@ -153,6 +157,7 @@ class TodayView extends StatefulWidget {
       this.onOpenRoutines,
       this.onOpenCoach,
       this.onOpenActivities,
+    this.onOpenGoal,
       this.onOpenTask,
       this.onOpenActions,
       this.onOpenProjects,
@@ -1004,7 +1009,8 @@ class TodayViewState extends State<TodayView> {
       return Row(children: [
         Expanded(
           child: goal != null
-              ? Align(alignment: Alignment.centerLeft, child: WeekPriorityTitle(key: const ValueKey('week-priority'), h: hours!, priority: goal.priority))
+              ? Align(alignment: Alignment.centerLeft, child: WeekPriorityTitle(key: const ValueKey('week-priority'), h: hours!, priority: goal.priority,
+                  onTap: widget.onOpenGoal == null ? null : () => widget.onOpenGoal!(hours, goal.priority)))
               : Text(title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

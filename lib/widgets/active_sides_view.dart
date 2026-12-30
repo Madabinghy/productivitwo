@@ -311,7 +311,10 @@ class _RestPainter extends CustomPainter {
 class WeekPriorityTitle extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
-  const WeekPriorityTitle({super.key, required this.h, required this.priority});
+
+  /// Ouvre la feuille de l'objectif et ses activités ; null = l'objectif en entier seul.
+  final VoidCallback? onTap;
+  const WeekPriorityTitle({super.key, required this.h, required this.priority, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +326,7 @@ class WeekPriorityTitle extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => showModalBottomSheet<void>(
+        onTap: onTap ?? () => showModalBottomSheet<void>(
           context: context,
           showDragHandle: true,
           builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), child: WeekPriorityLine(h: h, priority: priority))),

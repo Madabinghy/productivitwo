@@ -18,7 +18,40 @@ import 'package:productivitwo_v1/utils/half_days.dart' show ActivityPace, minute
 import 'package:productivitwo_v1/utils/lived_day.dart';
 import 'package:productivitwo_v1/utils/week_stats.dart' show minutesByActivity;
 import 'package:productivitwo_v1/widgets/activity_picker.dart' show ActivityDomainHeader;
+import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
+import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
+import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedName;
+import 'package:productivitwo_v1/utils/today_logic.dart' show blockStartMin;
+import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/utils/week_priority.dart';
+import 'package:productivitwo_v1/widgets/active_sides_view.dart' show WeekPriorityLine;
 import 'package:productivitwo_v1/widgets/status_row.dart' show ExpectedBar;
+
+/// L'objectif du moment, ouvert depuis le haut d'Aujourd'hui.
+typedef LauncherGoal = ({WeekHours hours, WeekPriority priority});
+
+/// Nombre d'activités proposées pour l'objectif du moment.
+const kGoalActivities = 5;
+
+/// Les activités qui font avancer l'objectif : au programme aujourd'hui d'abord (dans l'ordre des heures), puis celles
+/// à qui il manque le plus de temps sur 7 jours, puis les plus chronométrées sur 30 jours. Jamais un besoin de base,
+/// ni celle qui tourne déjà ; [startOf] = l'heure de leur bloc encore à faire.
+List<LauncherRow> goalRows(List<LauncherRow> rows, HoursKind kind,
+    {required Map<String, ActivityPace> watch, required Map<String, String> startOf, required Map<String, int> monthMin, String? runningId}) {
+  final l = rows.where((r) =>
+      r.a.id != runningId && !isBasicNeedName(r.a.name) && hoursKindOfActivity(r.a, leisureActivityIds, wellActivityIds) == kind).toList();
+  final order = startOf.keys.toList();
+  int rank(LauncherRow r) => startOf.containsKey(r.a.id) ? order.indexOf(r.a.id) : order.length;
+  l.sort((x, y) {
+    final p = rank(x).compareTo(rank(y));
+    if (p != 0) return p;
+    final m = (watch[y.a.id]?.missingMin ?? 0).compareTo(watch[x.a.id]?.missingMin ?? 0);
+    if (m != 0) return m;
+    final u = (monthMin[y.a.id] ?? 0).compareTo(monthMin[x.a.id] ?? 0);
+    return u != 0 ? u : x.a.name.toLowerCase().compareTo(y.a.name.toLowerCase());
+  });
+  return l.take(kGoalActivities).toList();
+}
 
 const _kChrono = Color(0xFF3FC7A0);
 const _kLate = Color(0xFFE8A33D);
@@ -84,6 +117,7 @@ Future<void> showActivityLauncher(
   required Future<void> Function(Activity a) onOpenFiche,
   required Future<void> Function() onStop,
   required VoidCallback onNew,
+  LauncherGoal? goal,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -97,6 +131,7 @@ Future<void> showActivityLauncher(
       builder: (_, scroll) => ActivityLauncher(
         logic: logic,
         scroll: scroll,
+        goal: goal,
         onStart: (a) {
           Navigator.pop(ctx);
           onStart(a);
@@ -132,6 +167,9 @@ class ActivityLauncher extends StatefulWidget {
   final Future<void> Function(Activity a) onOpenFiche;
   final Future<void> Function() onStop;
   final VoidCallback onNew;
+
+  /// Ouvert sur l'objectif du moment : lui en tête, puis ses activités ; « Toutes les activités » montre le reste.
+  final LauncherGoal? goal;
   const ActivityLauncher({
     super.key,
     required this.logic,
@@ -142,6 +180,7 @@ class ActivityLauncher extends StatefulWidget {
     required this.onOpenFiche,
     required this.onStop,
     required this.onNew,
+    this.goal,
   });
 
   @override
@@ -151,6 +190,8 @@ class ActivityLauncher extends StatefulWidget {
 class _ActivityLauncherState extends State<ActivityLauncher> {
   final _search = TextEditingController();
   bool _dormantOpen = false;
+  late LauncherGoal? _goal = widget.goal;
+  Map<String, String> _startOf = const {};
   // Focus (défaut à chaque ouverture) = seulement les activités dont la cible
   // du jour n'est pas atteinte, toujours rangées par domaine. Une recherche
   // montre tout.
@@ -268,6 +309,8 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     // qui se joue vraiment ce soir, pas l'anneau du jour.
     _watch = _watchPace(now);
     final toReach = all.where((r) => _watch[r.a.id] != null && !_watch[r.a.id]!.onPace).toList();
+    if (_goal != null) return _goalView(cs, all, running, now);
+    _startOf = const {};
     final focusing = _focus && q.isEmpty;
     _focusing = focusing;
     final active = focusing ? toReach : rows.where((r) => !r.dormant).toList();
@@ -413,6 +456,46 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     );
   }
 
+  /// L'objectif du moment et les activités qui le font avancer, avec les mêmes lignes que le lanceur.
+  Widget _goalView(ColorScheme cs, List<LauncherRow> all, Activity? running, DateTime now) {
+    final goal = _goal!;
+    _focusing = true;
+    final blocks = logic.todayBlocks.where((b) => b.status == 'pending' && b.activityId != null && blockStartMin(b) + b.durationMin > logic.livedNowMinNow).toList()
+      ..sort((x, y) => blockStartMin(x).compareTo(blockStartMin(y)));
+    _startOf = {};
+    for (final b in blocks) {
+      _startOf.putIfAbsent(b.activityId!, () => b.startTime);
+    }
+    final rows = goalRows(all, goal.priority.kind,
+        watch: _watch,
+        startOf: _startOf,
+        monthMin: minutesByActivity(logic.state.sessions, now.subtract(const Duration(days: 30)), now),
+        runningId: running?.id);
+    return ListView(
+      controller: widget.scroll,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      children: [
+        Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 16), child: WeekPriorityLine(h: goal.hours, priority: goal.priority)),
+        if (running != null) _liveCard(cs, running, now),
+        for (final r in rows) KeyedSubtree(key: ValueKey('goal-row-${r.a.id}'), child: _row(cs, r, running)),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('Aucune autre activité de ce côté pour l’instant.', style: TextStyle(color: cs.onSurface.withValues(alpha: .6))),
+          ),
+        const SizedBox(height: 8),
+        TextButton(
+          key: const ValueKey('goal-all'),
+          onPressed: () => setState(() {
+            _goal = null;
+            _focus = false;
+          }),
+          child: const Text('Toutes les activités'),
+        ),
+      ],
+    );
+  }
+
   Widget _focusToggle(ColorScheme cs, int toReach) {
     final searching = _search.text.trim().isNotEmpty;
     return Row(children: [
@@ -522,7 +605,10 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     // fait / 7 × le minimum, sans repère (le but = le bout de la barre).
     final rolling = _focusing && watch != null;
     final String sub;
-    if (rolling && !watch.onPace) {
+    final at = _startOf[a.id];
+    if (at != null) {
+      sub = ['au programme à $at', if (watch != null && !watch.onPace) 'reste ${fmtMin(watch.missingMin)}'].join(' · ');
+    } else if (rolling && !watch.onPace) {
       final target = watch.dayTargetMin;
       sub = r.todayMin == 0 && target > a.goalMin * 1.2
           ? 'cible du jour ${fmtMin(target)} · d\'habitude ${fmtMin(a.goalMin)}'
