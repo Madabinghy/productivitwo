@@ -209,8 +209,8 @@ void main() {
     expect(leisureActivityIds, {'jeu'});
     expect(find.text('CHILL'), findsOneWidget);
     expect(find.text('3 h de détente'), findsOneWidget);
-    expect(find.text('5 h actives', findRichText: true), findsOneWidget); // le jeu n'y est pas
-    expect(find.textContaining('168 h tracées'), findsOneWidget);
+    expect(find.text('Dont 5 h actives'), findsOneWidget); // le jeu n'y est pas
+    expect(find.text('8 h tracées sur 168 h', findRichText: true), findsOneWidget);
     expect(find.textContaining('tracées ·'), findsNothing);
     expect(tester.widget<Text>(find.byKey(const ValueKey('week-hours-free'))).data, '160 h libres'); // à part, en menthe
     expect(tester.widget<Text>(find.byKey(const ValueKey('week-hours-free'))).style?.color, kHoursFree);
@@ -219,8 +219,9 @@ void main() {
     expect(find.byKey(const ValueKey('week-hours-sleep')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('week-hours-card')));
     await tester.pumpAndSettle();
-    // Tout compris : le total tracé sur les 168 h, sous les heures actives.
-    expect(find.text('Tout compris : 8 h tracées sur 168 h', findRichText: true), findsOneWidget);
+    // Le total tracé sur les 168 h, puis la part active.
+    expect(find.text('tracées sur 168 h'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('week-hours-sheet-active')), matching: find.text('Dont 5 h actives', findRichText: true)), findsOneWidget);
     // La feuille est plus longue (le total tout compris) : la légende est plus bas, on y descend.
     await tester.scrollUntilVisible(find.text('Détente'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Détente'), findsOneWidget);
@@ -256,7 +257,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: idle)))));
     Text inLine(String key) => tester.widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text))).last;
     expect(find.descendant(of: find.byKey(const ValueKey('week-hours-tomorrow')), matching: find.text('Demain si rien')), findsOneWidget);
-    expect(inLine('week-hours-tomorrow').data, '55 h · −12 h 27');
+    expect(inLine('week-hours-tomorrow').data, '55 h actives · −12 h 27');
     expect(inLine('week-hours-tomorrow').style?.color, kHoursLoss);
     expect(tester.takeException(), isNull);
     // L'ordre des lignes : maintenant, il y a 7 jours (les deux se comparent), puis demain si rien, demain à fond.
@@ -267,17 +268,17 @@ void main() {
     // Rien ne sort : en vert.
     const keep = WeekHours(activeMin: 600, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: keep)))));
-    expect(inLine('week-hours-tomorrow').data, '10 h · rien ne sort');
+    expect(inLine('week-hours-tomorrow').data, '10 h actives · rien ne sort');
     expect(inLine('week-hours-tomorrow').style?.color, kHoursActive);
     // Sans chrono, l'autre bout aussi : demain à fond (24 h entrent, rien ne sort).
     expect(find.descendant(of: find.byKey(const ValueKey('week-hours-full')), matching: find.text('Demain à fond')), findsOneWidget);
-    expect(inLine('week-hours-full').data, '34 h · +24 h');
+    expect(inLine('week-hours-full').data, '34 h actives · +24 h');
     expect(inLine('week-hours-full').style?.color, kHoursActive);
     // Un chrono actif tourne : l'aiguille montre demain à fond, les deux lignes restent.
     const running = WeekHours(activeMin: 600, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 120, dayActive: [], days: [], nowKind: HoursKind.active, nowName: 'Coder');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: running)))));
-    expect(inLine('week-hours-tomorrow').data, '8 h · −2 h');
-    expect(inLine('week-hours-full').data, '32 h · +22 h');
+    expect(inLine('week-hours-tomorrow').data, '8 h actives · −2 h');
+    expect(inLine('week-hours-full').data, '32 h actives · +22 h');
     // Un autre chrono (sommeil) : l'aiguille le suit, les lignes de demain disparaissent.
     const asleep = WeekHours(activeMin: 600, wellMin: 0, sleepMin: 60, prevActiveMin: 0, leavingMin: 120, dayActive: [], days: [], nowKind: HoursKind.sleep, nowName: 'Sommeil');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: WeekHoursCard(logic: logic, hours: asleep)))));

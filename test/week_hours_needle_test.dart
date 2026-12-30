@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart';
 
-/// L'aiguille met [kNeedleTravel] (une minute) à monter ou redescendre dans le vert, et fait un tour entier
+/// L'aiguille met [kNeedleTravel] (une minute) à rejoindre un nouveau total, et fait un tour entier
 /// ([kNeedleSpin]) quand on change de mode (demande user 2026-11-21).
 void main() {
   WeekHours hours({HoursKind now = HoursKind.free, int active = 480, int leaving = 180}) => WeekHours(
@@ -27,15 +27,15 @@ void main() {
   Future<void> show(WidgetTester t, WeekHours h) =>
       t.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: WeekHoursGauge(h: h, size: 200)))));
 
-  testWidgets('sans chrono puis chrono actif : l\'aiguille glisse de « si rien » à « à fond »', (t) async {
+  testWidgets('le total tracé change d\'un coup : l\'aiguille glisse de l\'ancien au nouveau', (t) async {
     final idle = hours();
     await show(t, idle);
-    final low = gaugeLayout(idle).idleAt;
+    final low = gaugeLayout(idle).needleAt;
     // Le premier dessin est en place, sans glissement.
     expect(needleOf(t), closeTo(low, 1e-9));
 
-    final working = hours(now: HoursKind.active);
-    final high = gaugeLayout(working).fullAt;
+    final working = hours(now: HoursKind.active, active: 1800);
+    final high = gaugeLayout(working).needleAt;
     await show(t, working);
     await t.pump();
     expect(needleOf(t), closeTo(low, 1e-6));
@@ -45,7 +45,7 @@ void main() {
     await t.pump(kNeedleTravel ~/ 2);
     expect(needleOf(t), closeTo(high, 1e-9));
 
-    // Le chrono s'arrête : elle redescend, dans le même temps.
+    // Le total revient : elle redescend, dans le même temps.
     await show(t, idle);
     await t.pump();
     await t.pump(kNeedleTravel - const Duration(seconds: 1));
@@ -56,18 +56,18 @@ void main() {
 
   testWidgets('une minute de plus pendant le trajet : l\'aiguille continue, elle ne repart pas de zéro', (t) async {
     await show(t, hours());
-    await show(t, hours(now: HoursKind.active));
+    await show(t, hours(now: HoursKind.active, active: 1800));
     await t.pump();
     await t.pump(kNeedleTravel * (2 / 3));
     // La minute tourne : le vert a gagné une minute, la cible a à peine bougé.
-    final later = hours(now: HoursKind.active, active: 481);
+    final later = hours(now: HoursKind.active, active: 1801);
     await show(t, later);
     await t.pump(kNeedleTravel * (1 / 3));
-    expect(needleOf(t), closeTo(gaugeLayout(later).fullAt, 1e-9));
+    expect(needleOf(t), closeTo(gaugeLayout(later).needleAt, 1e-9));
     // Arrivée : une dérive ne relance rien.
-    await show(t, hours(now: HoursKind.active, active: 482));
+    await show(t, hours(now: HoursKind.active, active: 1802));
     await t.pump();
-    expect(needleOf(t), closeTo(gaugeLayout(hours(now: HoursKind.active, active: 482)).fullAt, 1e-9));
+    expect(needleOf(t), closeTo(gaugeLayout(hours(now: HoursKind.active, active: 1802)).needleAt, 1e-9));
   });
 
   testWidgets('une seconde jauge ouverte en cours de route reprend la MÊME aiguille (tuile puis feuille)', (t) async {
@@ -82,8 +82,8 @@ void main() {
           if (sheet) WeekHoursGauge(key: const ValueKey('sheet'), h: h, size: 300),
         ]))));
     final idle = hours();
-    final working = hours(now: HoursKind.active);
-    final low = gaugeLayout(idle).idleAt, high = gaugeLayout(working).fullAt;
+    final working = hours(now: HoursKind.active, active: 1800);
+    final low = gaugeLayout(idle).needleAt, high = gaugeLayout(working).needleAt;
     await both(idle, sheet: false);
     await both(working, sheet: false);
     await t.pump(kNeedleTravel ~/ 2);
@@ -112,12 +112,12 @@ void main() {
 
   testWidgets('plus aucune jauge à l\'écran : la suivante repart en place, sans glissement', (t) async {
     await show(t, hours());
-    await show(t, hours(now: HoursKind.active));
+    await show(t, hours(now: HoursKind.active, active: 1800));
     await t.pump(kNeedleTravel ~/ 3);
     await t.pumpWidget(const MaterialApp(home: SizedBox()));
     final idle = hours();
     await show(t, idle);
-    expect(needleOf(t), closeTo(gaugeLayout(idle).idleAt, 1e-9));
+    expect(needleOf(t), closeTo(gaugeLayout(idle).needleAt, 1e-9));
     expect(t.binding.hasScheduledFrame, isFalse);
   });
 
@@ -125,8 +125,8 @@ void main() {
     Future<void> tab(WeekHours h, {required bool shown}) => t.pumpWidget(MaterialApp(
         home: Scaffold(body: TickerMode(enabled: shown, child: Center(child: WeekHoursGauge(h: h, size: 200))))));
     final idle = hours();
-    final working = hours(now: HoursKind.active);
-    final low = gaugeLayout(idle).idleAt, high = gaugeLayout(working).fullAt;
+    final working = hours(now: HoursKind.active, active: 1800);
+    final low = gaugeLayout(idle).needleAt, high = gaugeLayout(working).needleAt;
     await tab(idle, shown: true);
     await tab(working, shown: false);
     await t.pump();
@@ -157,9 +157,9 @@ void main() {
   testWidgets('un chrono de détente démarre : l\'aiguille fait un tour entier puis se pose dessus', (t) async {
     final idle = hours();
     await show(t, idle);
-    final low = gaugeLayout(idle).idleAt;
+    final low = gaugeLayout(idle).needleAt;
     final chill = hours(now: HoursKind.leisure);
-    final on = gaugeLayout(chill).marks[HoursKind.leisure]!;
+    final on = gaugeLayout(chill).needleAt;
     await show(t, chill);
     await t.pump();
     expect(HoursNeedle.ping, isNotNull);
@@ -189,9 +189,9 @@ void main() {
   testWidgets('le tour fait au moins 360° quelle que soit la place d\'arrivée', (t) async {
     final chill = hours(now: HoursKind.leisure);
     await show(t, chill);
-    final from = gaugeLayout(chill).marks[HoursKind.leisure]!;
+    final from = gaugeLayout(chill).needleAt;
     final sleep = hours(now: HoursKind.sleep);
-    final to = gaugeLayout(sleep).marks[HoursKind.sleep]!;
+    final to = gaugeLayout(sleep).needleAt;
     await show(t, sleep);
     await t.pump();
     final start = needleOf(t);
@@ -207,9 +207,9 @@ void main() {
     Future<void> still(WeekHours h) => t.pumpWidget(MaterialApp(
         home: MediaQuery(data: const MediaQueryData(disableAnimations: true), child: Center(child: WeekHoursGauge(h: h, size: 200)))));
     await still(hours());
-    final working = hours(now: HoursKind.active);
+    final working = hours(now: HoursKind.active, active: 1800);
     await still(working);
     await t.pump();
-    expect(needleOf(t), closeTo(gaugeLayout(working).fullAt, 1e-9));
+    expect(needleOf(t), closeTo(gaugeLayout(working).needleAt, 1e-9));
   });
 }
