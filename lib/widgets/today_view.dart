@@ -949,7 +949,9 @@ class TodayViewState extends State<TodayView> {
                 // PROGRAMME (retour user 2026-10-30) ; Demain reste sur la page.
                 if (_showTomorrow) ...[
                   const SizedBox(height: 22),
-                  ..._programSection(cs, link, text3, date, refresh: () => setState(() {})),
+                  ..._programTop(cs, link, text3, tomorrow: true, refresh: () => setState(() {})),
+                  const SizedBox(height: 10),
+                  _programBody(date, tomorrow: true),
                 ],
                 if (_showTomorrow) ...[
                   const SizedBox(height: 16),
@@ -2338,24 +2340,27 @@ class TodayViewState extends State<TodayView> {
       return StatefulBuilder(builder: (ctx, setLocal) {
         final date = tomorrow ? _ymd(widget.logic.livedToday.add(const Duration(days: 1))) : widget.logic.livedTodayYmd;
         final tray = _timeline ? trays.putIfAbsent(date, BlockTrayController.new) : null;
-        final list = ListView(
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
-          children: _programSection(cs, link, text3, date,
-              tray: tray,
-              tomorrow: tomorrow,
-              onToggleDay: () => setLocal(() => tomorrow = !tomorrow),
-              refresh: () {
-                setLocal(() {});
-                if (mounted) setState(() {});
-              }),
-        );
-        return tray == null
-            ? list
-            : Column(children: [
-                Expanded(child: list),
-                BlockTray(key: ValueKey('tray-$date'), controller: tray, logic: widget.logic, date: date),
-              ]);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // En-tête et bascule Liste / Frise fixes : seul le programme défile dessous.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _programTop(cs, link, text3,
+                tomorrow: tomorrow,
+                onToggleDay: () => setLocal(() => tomorrow = !tomorrow),
+                refresh: () {
+                  setLocal(() {});
+                  if (mounted) setState(() {});
+                })),
+          ),
+          Expanded(
+            child: ListView(
+              controller: scroll,
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 40),
+              children: [_programBody(date, tomorrow: tomorrow, tray: tray)],
+            ),
+          ),
+          if (tray != null) BlockTray(key: ValueKey('tray-$date'), controller: tray, logic: widget.logic, date: date),
+        ]);
       });
     }).whenComplete(() {
       _programOpen = false;
@@ -2366,13 +2371,12 @@ class TodayViewState extends State<TodayView> {
     });
   }
 
-  /// En-tête, bascule liste ⇄ frise, puis l'une ou l'autre. [tomorrow] / [onToggleDay] :
-  /// la feuille bascule elle-même entre aujourd'hui et demain ; sans eux, la page.
-  List<Widget> _programSection(ColorScheme cs, Color link, Color text3, String date,
-      {bool? tomorrow, VoidCallback? onToggleDay, required VoidCallback refresh, BlockTrayController? tray}) {
-    final t = tomorrow ?? _showTomorrow;
+  /// En-tête et bascule liste ⇄ frise. Sans [onToggleDay], c'est la page qui change de jour ;
+  /// la feuille, elle, bascule toute seule entre aujourd'hui et demain.
+  List<Widget> _programTop(ColorScheme cs, Color link, Color text3,
+      {required bool tomorrow, VoidCallback? onToggleDay, required VoidCallback refresh}) {
     return [
-      _programHeader(cs, link, text3, tomorrow: t, onToggleDay: onToggleDay),
+      _programHeader(cs, link, text3, tomorrow: tomorrow, onToggleDay: onToggleDay),
       const SizedBox(height: 4),
       // Liste ⇄ frise, persistée. En tête depuis que la frise se manipule (2026-12-30).
       SegmentedButton<bool>(
@@ -2391,36 +2395,38 @@ class TodayViewState extends State<TodayView> {
           SharedPreferences.getInstance().then((p) => p.setBool(_timelinePrefKey, _timeline));
         },
       ),
-      const SizedBox(height: 10),
-      // key par date : force un nouveau state (nouveau stream Firestore)
-      // quand on bascule aujourd'hui ↔ demain.
-      if (_timeline)
-        DayTimelineView(
-          key: ValueKey('tl-$date'),
-          date: date,
-          logic: widget.logic,
-          visible: widget.visible,
-          tray: tray,
-          // ▶ n'a de sens que pour le jour même (chrono maintenant).
-          onLaunch: t ? null : widget.onLaunch,
-          onOpenSource: widget.onOpenSource,
-        )
-      else
-        DailyScheduleView(
-          key: ValueKey(date),
-          date: date,
-          logic: widget.logic,
-          visible: widget.visible,
-          onLaunch: t ? null : widget.onLaunch,
-          onLaunchTimed: t ? null : widget.onNowLaunchTimed,
-          onOpenSource: widget.onOpenSource,
-          onRegisterScrollToMinute: (fn) => _listScrollToMinute = fn,
-          title: '',
-          emptyText: t
-              ? 'Rien de prévu pour demain.\nTouche pour ajouter un bloc, ou demande à Claude/ORION de planifier ta journée.'
-              : _domainsPlaceholder(),
-        ),
     ];
+  }
+
+  /// Le programme lui-même, en liste ou en frise. La clé par date force un nouveau state
+  /// (nouveau stream Firestore) quand on bascule aujourd'hui ↔ demain.
+  Widget _programBody(String date, {required bool tomorrow, BlockTrayController? tray}) {
+    if (_timeline) {
+      return DayTimelineView(
+        key: ValueKey('tl-$date'),
+        date: date,
+        logic: widget.logic,
+        visible: widget.visible,
+        tray: tray,
+        // ▶ n'a de sens que pour le jour même (chrono maintenant).
+        onLaunch: tomorrow ? null : widget.onLaunch,
+        onOpenSource: widget.onOpenSource,
+      );
+    }
+    return DailyScheduleView(
+      key: ValueKey(date),
+      date: date,
+      logic: widget.logic,
+      visible: widget.visible,
+      onLaunch: tomorrow ? null : widget.onLaunch,
+      onLaunchTimed: tomorrow ? null : widget.onNowLaunchTimed,
+      onOpenSource: widget.onOpenSource,
+      onRegisterScrollToMinute: (fn) => _listScrollToMinute = fn,
+      title: '',
+      emptyText: tomorrow
+          ? 'Rien de prévu pour demain.\nTouche pour ajouter un bloc, ou demande à Claude/ORION de planifier ta journée.'
+          : _domainsPlaceholder(),
+    );
   }
 
   Widget _programHeader(ColorScheme cs, Color link, Color text3, {required bool tomorrow, VoidCallback? onToggleDay}) {
