@@ -631,9 +631,8 @@ class WeekHoursHero extends StatelessWidget {
             ),
           ]),
         ),
-        // La semaine, puis les heures actives en deux couleurs sur l'échelle des rangs (2026-12-29, à la place de la
-        // règle du jour : ce qu'il faut aujourd'hui se lit à gauche de la jauge).
-        if (rule != null) RankWeekChart(logic: logic, h: h, schedules: schedules, now: now),
+        // Sous l'aiguille, les deux barres (heures actives sur l'échelle des rangs, puis le reste de la semaine), et la
+        // semaine jour par jour en dessous (ordre demandé le 2026-12-30).
         const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
         InkWell(
           key: const ValueKey('hours-sides'),
@@ -644,8 +643,13 @@ class WeekHoursHero extends StatelessWidget {
         InkWell(
           key: const ValueKey('hours-rest'),
           onTap: () => showWeekHoursSheet(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 7, 14, 11), child: RestBar(h: h)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 7, 14, 9), child: RestBar(h: h)),
         ),
+        if (rule != null) ...[
+          const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
+          const SizedBox(height: 5),
+          RankWeekChart(logic: logic, h: h, schedules: schedules, now: now),
+        ],
       ]),
     );
   }

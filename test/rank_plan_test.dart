@@ -200,10 +200,10 @@ void main() {
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(text('rank-tile-status'), 'Rang 15 gardé ce soir');
     expect(text('rank-tile-next'), 'encore 2 h 30 pour le rang 16');
-    // La semaine du lundi au dimanche, entre la jauge et la barre des heures actives.
+    // Sous la jauge, les deux barres, puis la semaine du lundi au dimanche.
     expect([for (var i = 0; i < 7; i++) t.getRect(find.byKey(ValueKey('hero-day-$i'))).width].every((w) => w > 40), isTrue);
-    expect(t.getRect(find.byKey(const ValueKey('hero-day-0'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const Key('hours-tile'))).bottom - 1));
-    expect(t.getRect(find.byKey(const ValueKey('hours-sides'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hero-week'))).bottom - 1));
+    expect(t.getRect(find.byKey(const ValueKey('hours-sides'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const Key('hours-tile'))).bottom - 1));
+    expect(t.getRect(find.byKey(const ValueKey('hero-day-0'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hours-rest'))).bottom - 1));
     expect(text('hero-said'), startsWith('aujourd\'hui : 9 h 23 sur '));
     expect(find.byKey(const ValueKey('hero-t-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('hero-t-4')), findsNothing);

@@ -3172,6 +3172,7 @@ et « pas juste perdu dans la nature ») : sous `ActiveSidesBar`, dans la carte 
 la feuille des 7 jours), `RestBar` = 168 − 100 = 68 h pour le SOMMEIL ET LA DÉTENTE ensemble (choix user), mêmes cases de 4 h (68 % de la
 largeur de l'autre), « 82 % tracé » à droite, puis « Semaine tracée 98 h sur 168 h · 58 % ». `kRestHoursMin`, `restTracedPct` (100 au
 plus), `weekTracedPct` (`utils/hours_rank.dart`). Rien ne change pour le rang. La carte gagne environ 105 px de haut.
+Ordre de la carte (2026-12-30, demande user) : jauge ronde, les deux barres, PUIS la semaine jour par jour (`RankWeekChart`).
 
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
