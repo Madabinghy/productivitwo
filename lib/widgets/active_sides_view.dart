@@ -306,7 +306,53 @@ class _RestPainter extends CustomPainter {
   bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure || o.sleepCol != sleepCol || o.leisureCol != leisureCol || o.running != running || o.t != t;
 }
 
-/// L'objectif du moment, sous les deux barres : ce qu'il faut faire grandir, et pourquoi.
+/// L'objectif du moment en court, à la place de la date en haut d'Aujourd'hui (demande user 2026-12-30) :
+/// « 🎯 8 h 13 de projets ». Toucher = l'objectif en entier, avec sa raison.
+class WeekPriorityTitle extends StatelessWidget {
+  final WeekHours h;
+  final WeekPriority priority;
+  const WeekPriorityTitle({super.key, required this.h, required this.priority});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ink = cs.brightness == Brightness.dark ? hoursKindInk(priority.kind, h) : hoursKindColor(priority.kind, h);
+    return Semantics(
+      button: true,
+      label: '${priority.title}. ${priority.why}',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), child: WeekPriorityLine(h: h, priority: priority))),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(priority.emoji, style: const TextStyle(fontSize: 20)),
+              const SizedBox(width: 8),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: spanExact(priority.minutes), style: TextStyle(color: cs.onSurface)),
+                  TextSpan(text: ' ${priority.shortPart}', style: TextStyle(color: ink)),
+                ]),
+                maxLines: 1,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.3),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// L'objectif du moment en entier : ce qu'il faut faire grandir, et pourquoi.
 class WeekPriorityLine extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
