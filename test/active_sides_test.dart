@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/active_sides.dart';
+import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
@@ -62,6 +63,14 @@ void main() {
     expect(b.wellMin, 1740 + 30);
   });
 
+  test('au-delà de 68 h de sommeil et de détente, le pourcentage reste à 100', () {
+    final h = weekHours(sessions: [for (var i = 23; i < 29; i++) s('dodo', i, 0, 720)], activities: acts, now: now);
+    expect(h.sleepMin, 72 * 60);
+    expect(kRestHoursMin, 68 * 60);
+    expect(restTracedPct(h), 100);
+    expect(weekTracedPct(h), 43);
+  });
+
   testWidgets('la carte et la feuille des 7 jours montrent les deux côtés', (t) async {
     SharedPreferences.setMockInitialValues({});
     final dir = Platform.environment['SHOT_DIR'];
@@ -99,6 +108,13 @@ void main() {
 
     expect(t.widget<Text>(find.byKey(const ValueKey('active-sides-project'))).textSpan!.toPlainText(), 'Projets 28 h');
     expect(t.widget<Text>(find.byKey(const ValueKey('active-sides-well'))).textSpan!.toPlainText(), 'Bien-être 14 h');
+    // Le reste de la semaine : 49 h de sommeil et 7 h de détente sur 68 h.
+    expect(t.widget<Text>(find.byKey(const ValueKey('rest-sleep'))).textSpan!.toPlainText(), 'Sommeil 49 h');
+    expect(t.widget<Text>(find.byKey(const ValueKey('rest-leisure'))).textSpan!.toPlainText(), 'Détente 7 h');
+    expect(t.widget<Text>(find.byKey(const ValueKey('rest-pct'))).textSpan!.toPlainText(), '82 % tracé');
+    expect(t.widget<Text>(find.byKey(const ValueKey('week-traced'))).textSpan!.toPlainText(), 'Semaine tracée 98 h sur 168 h · 58 %');
+    // Même échelle que la barre des rangs : 68 h font 68 % de ses 100 h.
+    expect(t.getSize(find.byKey(const ValueKey('rest-bar'))).width / t.getSize(find.byKey(const ValueKey('active-sides-bar'))).width, closeTo(.68, .005));
     await save('carte');
     await t.tap(find.byKey(const Key('hours-tile')));
     await t.pumpAndSettle();

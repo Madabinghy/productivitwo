@@ -3167,6 +3167,12 @@ REMPLACE ce que les sections plus haut disent de cette partie du cadran. Le fonc
 (`rankMarks` supprimé), bande « demain à fond » et son trait, filet des 7 jours d'avant (`showPrev`). Rangs = barre du bas ; « demain à
 fond » et les 7 jours d'avant = en texte dans la feuille. Couleurs, tirets du temps libre, aiguille et triangle inchangés.
 
+**Deuxième barre, le reste de la semaine** (2026-12-30, maquette validée, demande user : que le temps passé à se faire plaisir soit tracé
+et « pas juste perdu dans la nature ») : sous `ActiveSidesBar`, dans la carte des 7 jours seulement (`WeekHoursHero`, `hours-rest`, tap =
+la feuille des 7 jours), `RestBar` = 168 − 100 = 68 h pour le SOMMEIL ET LA DÉTENTE ensemble (choix user), mêmes cases de 4 h (68 % de la
+largeur de l'autre), « 82 % tracé » à droite, puis « Semaine tracée 98 h sur 168 h · 58 % ». `kRestHoursMin`, `restTracedPct` (100 au
+plus), `weekTracedPct` (`utils/hours_rank.dart`). Rien ne change pour le rang. La carte gagne environ 105 px de haut.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
