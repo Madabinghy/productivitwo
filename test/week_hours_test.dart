@@ -184,9 +184,9 @@ void main() {
     expect(g.needleAt, greaterThan(g.activeStart));
     // Le bout foncé : les heures actives qui sortent.
     expect(g.idleAt, closeTo(g.activeStart + g.activeLen * 300 / 480, 1e-9));
-    // Le triangle : au milieu de la partie ; rien de tracé = pas de triangle.
+    // Le triangle : au bout de la partie ; rien de tracé = pas de triangle.
     final sleep = g.arcs.first;
-    expect(g.marks[HoursKind.sleep], closeTo(sleep.start + sleep.len / 2, 1e-9));
+    expect(g.marks[HoursKind.sleep], closeTo(sleep.start + sleep.len, 1e-9));
     expect(g.marks.containsKey(HoursKind.free), isFalse);
     // Rien de tracé du tout : l'aiguille au départ. Semaine pleine : au bout.
     expect(gaugeLayout(weekHours(now: now, activities: acts, sessions: const [])).needleAt, kGaugeStart);
