@@ -90,14 +90,6 @@ void main() {
     expect(hoursKindInk(HoursKind.active, h(sessions(), {'b': 0xFF1A237E})).computeLuminance(), greaterThanOrEqualTo(.24));
   });
 
-  test('au-delà de 68 h de sommeil et de détente, le pourcentage reste à 100', () {
-    final h = weekHours(sessions: [for (var i = 23; i < 29; i++) s('dodo', i, 0, 720)], activities: acts, now: now);
-    expect(h.sleepMin, 72 * 60);
-    expect(kRestHoursMin, 68 * 60);
-    expect(restTracedPct(h), 100);
-    expect(weekTracedPct(h), 43);
-  });
-
   testWidgets('la carte et la feuille des 7 jours montrent les deux côtés', (t) async {
     SharedPreferences.setMockInitialValues({});
     final dir = Platform.environment['SHOT_DIR'];
@@ -133,20 +125,24 @@ void main() {
       });
     }
 
-    expect(t.widget<Text>(find.byKey(const ValueKey('active-sides-project'))).textSpan!.toPlainText(), 'Projets 28 h');
-    expect(t.widget<Text>(find.byKey(const ValueKey('active-sides-well'))).textSpan!.toPlainText(), 'Bien-être 14 h');
-    // Le reste de la semaine : 49 h de sommeil et 7 h de détente sur 68 h.
-    expect(t.widget<Text>(find.byKey(const ValueKey('rest-sleep'))).textSpan!.toPlainText(), 'Sommeil 49 h');
-    expect(t.widget<Text>(find.byKey(const ValueKey('rest-leisure'))).textSpan!.toPlainText(), 'Détente 7 h');
-    expect(t.widget<Text>(find.byKey(const ValueKey('rest-pct'))).textSpan!.toPlainText(), '82 % tracé');
-    expect(t.widget<Text>(find.byKey(const ValueKey('week-traced'))).textSpan!.toPlainText(), 'Semaine tracée 98 h sur 168 h · 58 %');
-    // Meilleur rang pas encore lu : la barre des rangs fait toute la largeur, celle des 68 h en fait 68 %.
-    expect(t.getSize(find.byKey(const ValueKey('rest-bar'))).width / t.getSize(find.byKey(const ValueKey('active-sides-bar'))).width, closeTo(.68, .005));
+    // La carte ne garde que les deux barres : le détail des parties est dans la feuille.
+    expect(find.text('Heures actives 42 h', findRichText: true), findsOneWidget);
+    expect(find.text('Sommeil et détente 56 h', findRichText: true), findsOneWidget);
+    expect(find.byKey(const ValueKey('active-sides-project')), findsNothing);
     await save('carte');
     await t.tap(find.byKey(const Key('hours-tile')));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
-    expect(t.widget<Text>(find.byKey(const ValueKey('week-hours-share'))).data, 'Environ une heure active sur 3 est allée à toi.');
+    String part(String k) => t.widgetList<Text>(find.descendant(of: find.byKey(ValueKey('week-part-$k')), matching: find.byType(Text))).map((w) => w.data).join(' | ');
+    expect(part('project'), 'Projets | surtout Business | 28 h');
+    expect(part('sleep'), 'Sommeil | tes nuits | 49 h');
+    expect(part('free'), 'Libre | pas encore tracé | 70 h');
+    // L'explication attend qu'on la demande.
+    expect(find.byKey(const ValueKey('week-hours-reading')), findsNothing);
+    await t.ensureVisible(find.byKey(const ValueKey('week-hours-help')));
+    await t.tap(find.byKey(const ValueKey('week-hours-help')));
+    await t.pump();
+    expect(find.byKey(const ValueKey('week-hours-reading')), findsOneWidget);
     await save('feuille');
     await t.ensureVisible(find.byKey(const ValueKey('week-hours-sort')));
     await t.tap(find.byKey(const ValueKey('week-hours-sort')));
@@ -212,13 +208,19 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('la liste des 25 rangs : les rangs seuls, noms cachés au-delà du meilleur', (t) async {
+  testWidgets('l\'onglet des 25 rangs : ouvert depuis le titre, sur le rang du moment, noms cachés au-delà du meilleur', (t) async {
     final dir = Platform.environment['SHOT_DIR'];
     if (dir != null) await inter();
     t.view.physicalSize = const Size(780, 1960);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
-    final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {})
+    final logic = AppLogic(
+        AppState(domains: [], activities: acts, sessions: [
+          // 44 h 20 en 7 jours : rang 11.
+          for (var i = 0; i < 7; i++)
+            Session(id: 'k$i', activityId: 'kingdom', startAt: DateTime.now().subtract(Duration(hours: 24 * i + 10)), endAt: DateTime.now().subtract(Duration(hours: 24 * i + 3, minutes: 40))),
+        ], habitProgress: []),
+        () {})
       ..metaLoaded = true
       ..hoursRankTop = 17;
     const h = WeekHours(activeMin: 44 * 60 + 10, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
@@ -234,17 +236,18 @@ void main() {
     }
 
     await open(1);
-    // Le trophée dit combien de rangs sont débloqués.
-    expect(find.descendant(of: find.byKey(const ValueKey('rank-tile-pill')), matching: find.text('17')), findsOneWidget);
+    expect(find.text('record : rang 17'), findsOneWidget);
     Future<void> save(String name) => t.runAsync(() async {
           final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
           File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
         });
-    if (dir != null) await save('pastille');
-    await t.tap(find.byKey(const ValueKey('rank-tile-pill')));
+    if (dir != null) await save('carte-rang');
+    await t.tap(find.byKey(const ValueKey('rank-tile-name')));
     await t.pumpAndSettle();
     String name(int l) => t.widget<Text>(find.byKey(ValueKey('rank-name-$l'))).textSpan!.toPlainText();
-    expect(find.text('17 découverts'), findsOneWidget);
+    // La liste s'ouvre sur le rang du moment.
+    final me = t.getRect(find.byKey(const ValueKey('rank-row-11')));
+    expect(me.top > 150 && me.bottom < 980, isTrue);
     // Du sommet au plancher, une ligne par rang.
     expect(name(25), '? ? ?  ★');
     expect(name(18), '? ? ?');
@@ -253,8 +256,22 @@ void main() {
     expect(find.byKey(const ValueKey('rank-week')), findsNothing);
     expect(find.byKey(const ValueKey('rank-history')), findsNothing);
     if (dir != null) await save('liste');
-    await t.scrollUntilVisible(find.byKey(const ValueKey('rank-row-11')), 200, scrollable: find.byType(Scrollable).last);
     expect(name(11), 'Bosseur appliqué  · toi');
+    // L'autre onglet repart du haut ; revenir retrouve son rang.
+    await t.tap(find.byKey(const ValueKey('week-hours-tab-week')));
+    await t.pumpAndSettle();
+    expect(find.text('OÙ VA TON TEMPS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-row-11')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('week-hours-tab-ranks')));
+    await t.pumpAndSettle();
+    expect(t.getRect(find.byKey(const ValueKey('rank-row-11'))).top, closeTo(me.top, 1));
+    await t.drag(find.byKey(const ValueKey('rank-row-11')), const Offset(0, 1500));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(find.byKey(const ValueKey('rank-known'))).data, '17 rangs découverts · ton record : 68 h');
+    await t.tap(find.byKey(const ValueKey('week-hours-progress')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rank-week')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-history')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

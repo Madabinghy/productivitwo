@@ -409,7 +409,7 @@ class RankDayColumn extends StatelessWidget {
 }
 
 /// La semaine dans la carte des 7 jours (maquette validée 2026-12-22 « La semaine sous le widget ») : la stratégie de
-/// « Monter de rang » du lundi au dimanche. Toucher un jour = son détail dessous ; « Ma semaine › » = les réglages.
+/// « Monter de rang » du lundi au dimanche. Toucher un jour = « Monter de rang » ouvert dessus (carte allégée, 2026-12-30).
 class RankWeekChart extends StatefulWidget {
   final AppLogic logic;
   final WeekHours h;
@@ -428,7 +428,6 @@ class _RankWeekChartState extends State<RankWeekChart> {
   List<DailySchedule> _programme = const [];
   DateTime? _readAt;
   String _seen = '';
-  String? _picked;
 
   DayRule get _rule => dayRuleNow(widget.logic, widget.h, now: widget.now);
   List<DateTime> get _dates {
@@ -461,10 +460,13 @@ class _RankWeekChartState extends State<RankWeekChart> {
     } catch (_) {}
   }
 
+  Future<void> _open(BandDay d) async {
+    await showRankPlanSheet(context, widget.logic, widget.h, schedules: widget.schedules, now: widget.now, day: d.planned ? d.day : null);
+    if (mounted) _read();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final mute = cs.onSurface.withValues(alpha: .7);
     final rule = _rule;
     final dates = _dates;
     final today = planYmd(rule.today);
@@ -479,7 +481,6 @@ class _RankWeekChartState extends State<RankWeekChart> {
     );
     final days = [for (final d in dates) band.dayOf(d)!];
     final maxV = days.fold(8 * 60, (m, d) => math.max(m, math.max(math.max(d.min, d.lastWeek), d.covered)));
-    final sel = days.firstWhere((d) => planYmd(d.day) == _picked, orElse: () => band.dayOf(rule.today)!);
     bool isToday(BandDay d) => d.day == rule.today;
     String said(BandDay d) => isToday(d)
         ? 'aujourd\'hui : ${spanExact(d.done)} sur ${spanExact(d.min)}'
@@ -507,46 +508,14 @@ class _RankWeekChartState extends State<RankWeekChart> {
                 maxV: maxV,
                 barH: 66,
                 name: isToday(d) ? 'auj.' : '${planDayName(d.day).substring(0, 3)}.',
-                picked: identical(d, sel),
+                picked: isToday(d),
                 label: '${said(d)}, la semaine passée ${spanExact(d.lastWeek)}, rang ${d.level} le soir${d.posted > 0 ? ', ${spanExact(d.posted)} au programme' : ''}',
-                onTap: () => setState(() => _picked = planYmd(d.day)),
+                onTap: () => _open(d),
               ),
             ),
         ]),
       ),
-      InkWell(
-        key: const ValueKey('hero-week'),
-        onTap: () async {
-          await showRankPlanSheet(context, widget.logic, widget.h, schedules: widget.schedules, now: widget.now, day: sel.planned ? sel.day : null);
-          if (mounted) _read();
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(said(sel), key: const ValueKey('hero-said'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.3, fontWeight: FontWeight.w700)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text.rich(
-                    TextSpan(text: 'semaine passée ${spanExact(sel.lastWeek)}', children: [
-                      if (sel.posted > 0)
-                        TextSpan(text: ' · ${isToday(sel) ? 'encore posé' : 'posé'} ${spanExact(sel.posted)}', style: const TextStyle(color: kPostedBlue, fontWeight: FontWeight.w700)),
-                    ]),
-                    key: const ValueKey('hero-detail'),
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(fontSize: 12, height: 1.3, color: mute),
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            const Text('Ma semaine ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kHoursActive)),
-          ]),
-        ),
-      ),
+      const SizedBox(height: 8),
     ]);
   }
 }

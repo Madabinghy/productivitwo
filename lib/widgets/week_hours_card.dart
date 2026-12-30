@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart';
-import 'package:productivitwo_v1/utils/active_sides.dart' show wellShareSentence;
+import 'package:productivitwo_v1/utils/game_rules.dart' show kRuleHoursRank;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -13,6 +13,7 @@ import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, 
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
+import 'package:productivitwo_v1/widgets/info_dot.dart' show InfoDot;
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
@@ -530,32 +531,26 @@ class WeekHoursHero extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                // Le titre du rang ouvre la grille des 25 rangs ; le reste de la carte, la stratégie.
+                // Le titre du rang ouvre la liste des 25 rangs ; le reste de la carte, la stratégie.
                 Semantics(
                   button: true,
                   label: 'Rang ${r.level} sur $kRankMax, ${r.name} · ${ranksFound(r.level, rn.top)} rangs découverts · touche pour les voir',
                   child: InkWell(
                     key: const ValueKey('rank-tile-title'),
-                    onTap: () => showHoursRankSheet(context, logic, h, ranksOnly: true),
+                    onTap: () => showWeekHoursSheet(context, logic, ranks: true),
                     child: ExcludeSemantics(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(14, 14, 4, 5),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Row(children: [
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text('7 JOURS · RANG ${r.level} SUR $kRankMax${rn.frozen ? ' ❄' : ''}',
-                                    key: const ValueKey('rank-tile-level'),
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            _RanksPill(found: ranksFound(r.level, rn.top)),
-                          ]),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text('7 JOURS · RANG ${r.level}${rn.frozen ? ' ❄' : ''}',
+                                key: const ValueKey('rank-tile-level'),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(fontSize: 10.5, height: 1.2, letterSpacing: .9, fontWeight: FontWeight.w800, color: kRankGold)),
+                          ),
                           const SizedBox(height: 4),
                           // Le nom du rang en entier : réduit s'il est long, jamais coupé.
                           FittedBox(
@@ -656,14 +651,14 @@ class WeekHoursHero extends StatelessWidget {
         const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
         InkWell(
           key: const ValueKey('hours-sides'),
-          onTap: () => showActiveSides(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 6), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep, top: rn.top)),
+          onTap: () => showWeekHoursSheet(context, logic),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 5), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep, top: rn.top, compact: true)),
         ),
-        // Le reste de la semaine : sommeil et détente sur 68 h, et ce qui est tracé en tout ; tap = le détail des 7 jours.
+        // Le reste de la semaine : sommeil et détente. Les deux barres ouvrent la feuille, qui porte le détail.
         InkWell(
           key: const ValueKey('hours-rest'),
           onTap: () => showWeekHoursSheet(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 7, 14, 9), child: RestBar(h: h)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 5, 14, 11), child: RestBar(h: h, top: rn.top)),
         ),
         if (rule != null) ...[
           const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
@@ -747,44 +742,132 @@ class _TrianglePainter extends CustomPainter {
   bool shouldRepaint(covariant _TrianglePainter o) => o.color != color;
 }
 
-const _dayLetters = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-const _dayNames = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
-Future<void> showWeekHoursSheet(BuildContext context, AppLogic logic) {
-  return showFiche<void>(context, builder: (ctx, scroll) => _WeekHoursSheet(logic: logic, scroll: scroll));
+/// La feuille des 7 derniers jours (maquette validée 2026-12-30, « Allégée ») : ce que la carte ne dit plus. Deux
+/// onglets, « Ma semaine » et « Les 25 rangs » ([ranks] : ouverte sur les rangs).
+Future<void> showWeekHoursSheet(BuildContext context, AppLogic logic, {bool ranks = false}) {
+  return showFiche<void>(context, builder: (ctx, scroll) => _WeekHoursSheet(logic: logic, scroll: scroll, ranks: ranks));
 }
 
 class _WeekHoursSheet extends StatefulWidget {
   final AppLogic logic;
   final ScrollController scroll;
-  const _WeekHoursSheet({required this.logic, required this.scroll});
+  final bool ranks;
+  const _WeekHoursSheet({required this.logic, required this.scroll, required this.ranks});
 
   @override
   State<_WeekHoursSheet> createState() => _WeekHoursSheetState();
 }
 
 class _WeekHoursSheetState extends State<_WeekHoursSheet> {
+  final _meKey = GlobalKey();
+  late bool _ranks = widget.ranks;
+  bool _help = false;
+
   AppLogic get logic => widget.logic;
-  ScrollController get scroll => widget.scroll;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_ranks) _showMe();
+  }
+
+  /// La liste arrive sur le rang du moment, un peu au-dessus du milieu : ceux à gagner se voient au-dessus.
+  void _showMe() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final me = _meKey.currentContext;
+        if (me != null) Scrollable.ensureVisible(me, alignment: .4);
+      });
+
+  void _go(bool ranks) {
+    if (ranks == _ranks) return;
+    setState(() => _ranks = ranks);
+    if (widget.scroll.hasClients) widget.scroll.jumpTo(0);
+    if (ranks) _showMe();
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final mute = cs.onSurface.withValues(alpha: .6);
     final h = weekHoursNow(logic, DateTime.now());
-    final leisure = h.dayLeisure.sublist(h.dayLeisure.length - 7);
-    final well = h.dayWell.sublist(h.dayWell.length - 7);
-    // Les 7 derniers jours calendaires (le plus ancien, en partie dans la fenêtre, n'a pas de barre).
-    final days = h.days.sublist(h.days.length - 7);
-    final values = h.dayActive.sublist(h.dayActive.length - 7);
-    final maxV = [for (var i = 0; i < 7; i++) values[i] + leisure[i]].fold<int>(60, math.max);
-    final best = () {
-      var b = -1;
-      for (var i = 0; i < values.length; i++) {
-        if (values[i] > 0 && (b < 0 || values[i] > values[b])) b = i;
-      }
-      return b;
-    }();
+    Widget tab(String key, String label, bool ranks) {
+      final on = _ranks == ranks;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            key: ValueKey(key),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _go(ranks),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              decoration: BoxDecoration(color: on ? cs.onSurface.withValues(alpha: .13) : null, borderRadius: BorderRadius.circular(10)),
+              child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: on ? cs.onSurface : cs.onSurface.withValues(alpha: .65))),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const FicheHeader(title: 'Tes 7 derniers jours', info: InfoDot(kRuleHoursRank)),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .06), borderRadius: BorderRadius.circular(13)),
+            child: Material(
+              color: Colors.transparent,
+              child: Row(children: [tab('week-hours-tab-week', 'Ma semaine', false), tab('week-hours-tab-ranks', 'Les $kRankMax rangs', true)]),
+            ),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: ListView(
+          controller: widget.scroll,
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: _ranks ? _ranksTab(context, h) : _weekTab(context, h),
+        ),
+      ),
+    ]);
+  }
+
+  List<Widget> _ranksTab(BuildContext context, WeekHours h) {
+    final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .7);
+    final now = hoursRankNow(logic, h);
+    final found = ranksFound(now.rank.level, now.top);
+    return [
+      Text('$found ${found > 1 ? 'rangs découverts' : 'rang découvert'}${found > 0 ? ' · ton record : ${spanExact(rankFloorMin(found))}' : ''}',
+          key: const ValueKey('rank-known'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kRankGold)),
+      if (now.frozen)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('Figé pendant Le minimum : ton rang ne monte ni ne descend.', key: const ValueKey('hours-rank-frozen'), style: TextStyle(fontSize: 12.5, color: mute)),
+        ),
+      _link('week-hours-progress', 'Ma progression au fil des mois ›', () => showHoursRankSheet(context, logic, h, progressOnly: true)),
+      RankRows(logic: logic, h: h, meKey: _meKey),
+    ];
+  }
+
+  Widget _link(String key, String label, VoidCallback onTap) => Align(
+        alignment: Alignment.centerLeft,
+        child: InkWell(
+          key: ValueKey(key),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: kHoursActive)),
+          ),
+        ),
+      );
+
+  List<Widget> _weekTab(BuildContext context, WeekHours h) {
+    final cs = Theme.of(context).colorScheme;
+    final mute = cs.onSurface.withValues(alpha: .7);
     // Le domaine qui donne sa couleur à la partie : « surtout Business ».
     String mostly(HoursKind k, String otherwise) {
       final id = h.topDomain[k];
@@ -794,210 +877,95 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
       return otherwise;
     }
 
-    Widget row(Color col, String label, String hint, int min) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Row(children: [
-            Container(width: 12, height: 12, decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(3))),
-            const SizedBox(width: 10),
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600))),
-            Flexible(child: Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: mute))),
-            SizedBox(width: 60, child: Text(spanLabel(min), textAlign: TextAlign.right, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
+    final parts = [
+      ('project', 'Projets', mostly(HoursKind.active, 'travail, argent, entretien'), h.projectMin, hoursKindColor(HoursKind.active, h)),
+      ('well', 'Bien-être', mostly(HoursKind.well, 'toi, repas et douche compris'), h.wellMin, hoursKindColor(HoursKind.well, h)),
+      ('sleep', 'Sommeil', 'tes nuits', h.sleepMin, hoursKindColor(HoursKind.sleep, h)),
+      ('leisure', 'Détente', mostly(HoursKind.leisure, 'pour souffler, t’amuser'), h.leisureMin, hoursKindColor(HoursKind.leisure, h)),
+      ('free', 'Libre', 'pas encore tracé', h.untrackedMin, kHoursFree.withValues(alpha: .55)),
+    ];
+    final most = parts.fold(1, (m, p) => math.max(m, p.$4));
+    Widget part((String, String, String, int, Color) p) => Padding(
+          key: ValueKey('week-part-${p.$1}'),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Text(p.$2, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(p.$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: mute))),
+              const SizedBox(width: 8),
+              Text(spanExact(p.$4), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 7,
+                child: ColoredBox(
+                  color: cs.onSurface.withValues(alpha: .08),
+                  child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: p.$4 / most, child: ColoredBox(color: p.$5)),
+                ),
+              ),
+            ),
           ]),
         );
-    return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
-      const FicheHeader(title: 'Tes 7 derniers jours', chip: '168 h glissantes', chipColor: kHoursActive),
-      const SizedBox(height: 6),
-      Text('La fenêtre glisse : maintenant moins 7 jours.', style: TextStyle(fontSize: 13, color: mute)),
-      const SizedBox(height: 14),
-      Center(child: WeekHoursGauge(h: h, size: 300)),
-      Center(
-        child: Column(children: [
-          Text(spanLabel(h.trackedMin), style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1)),
-          const SizedBox(height: 4),
-          Text('tracées sur 168 h', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mute)),
-          // De quoi ce total est fait : les heures actives d'abord (elles font le rang), puis chaque partie.
-          const SizedBox(height: 12),
-          Text.rich(
-            key: const ValueKey('week-hours-sheet-active'),
-            TextSpan(children: [
-              TextSpan(text: 'Dont ', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: mute)),
-              TextSpan(text: spanLabel(h.activeMin), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: cs.onSurface)),
-              TextSpan(text: ' actives', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: mute)),
-            ]),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 3),
-          Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 1, children: [
-            if (h.projectMin > 0) _sheetPart('${spanLabel(h.projectMin)} de projets', hoursKindInk(HoursKind.active, h)),
-            if (h.wellMin > 0) _sheetPart('${spanLabel(h.wellMin)} de bien-être', hoursKindInk(HoursKind.well, h)),
-            if (h.sleepMin > 0) _sheetPart('${spanLabel(h.sleepMin)} de sommeil', hoursKindInk(HoursKind.sleep, h)),
-            if (h.leisureMin > 0) _sheetPart('${spanLabel(h.leisureMin)} de détente', hoursKindInk(HoursKind.leisure, h)),
-            if (h.untrackedMin > 0) _sheetPart('${spanLabel(h.untrackedMin)} libres', kHoursFree),
-          ]),
-        ]),
-      ),
-      const SizedBox(height: 14),
-      // Le rang : un toutes les 4 h actives ; tap = l'échelle.
-      HoursRankBlock(logic: logic, h: h),
-      const SizedBox(height: 12),
-      // Les deux côtés des heures actives, et la porte du rangement des domaines (2026-12-29).
-      Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-        decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .05), borderRadius: BorderRadius.circular(14)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level, top: logic.hoursRankTop),
-          const SizedBox(height: 9),
-          Text(wellShareSentence(h.wellMin, h.activeMin), key: const ValueKey('week-hours-share'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.35)),
-          InkWell(
-            key: const ValueKey('week-hours-sort'),
-            onTap: () async {
-              await showActiveSides(context, logic);
-              if (mounted) setState(() {});
-            },
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Ranger mes domaines ›', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kHoursActive)),
-            ),
-          ),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      // L'aiguille et le triangle, en clair, puis ce que ça change : la minute d'il y a 7 jours sort, celle de maintenant entre.
-      Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .05), borderRadius: BorderRadius.circular(14)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          HoursMomentLine(h: h, now: true, labelWidth: 104, key: const ValueKey('week-hours-sheet-now')),
-          const SizedBox(height: 4),
-          HoursMomentLine(h: h, now: false, labelWidth: 104, key: const ValueKey('week-hours-sheet-past')),
-          if (hoursShowsTomorrow(h)) ...[
-            const SizedBox(height: 4),
-            HoursTomorrowLine(h: h, labelWidth: 104, key: const ValueKey('week-hours-sheet-tomorrow')),
-            const SizedBox(height: 4),
-            HoursTomorrowLine(h: h, full: true, labelWidth: 104, key: const ValueKey('week-hours-sheet-full')),
-          ],
-          const SizedBox(height: 8),
-          Text(hoursMoveSentence(h.nowKind, h.pastKind), key: const ValueKey('week-hours-move'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.35)),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      // Comment lire le compteur : ses deux repères et ses couleurs.
-      Text.rich(
-        TextSpan(style: TextStyle(fontSize: 12.5, height: 1.45, color: mute), children: [
-          TextSpan(text: 'L\'aiguille', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
-          const TextSpan(
-              text: ' se pose au bout de ce que tu fais en ce moment, et cette partie s\'éclaire. Sans chrono, elle va au bout de tout le temps que tu as tracé. Le chiffre dit ce total sur 168 h : heures actives, sommeil et détente. '
-                  'Le bout foncé de tes heures actives est ce qui sort de ta fenêtre d\'ici demain si tu ne fais rien. '),
-          TextSpan(text: 'Le triangle blanc', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
-          const TextSpan(
-              text: ' est au bout de ce que tu faisais il y a 7 jours à la même minute, celle qui sort de ta fenêtre. S\'il n\'y est pas, rien n\'était tracé. '),
-          TextSpan(text: 'Les couleurs', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
-          const TextSpan(text: ' sont celles de tes domaines : chaque partie prend la couleur du domaine qui y pèse le plus sur ces 7 jours. '),
-          TextSpan(text: 'Tes heures actives', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
-          TextSpan(text: ', projets et bien-être, touchent ton temps libre et grandissent dedans : ${hoursLabel(h.trackedMin)} tracées sur 168. '),
-          TextSpan(text: 'Les 7 jours d\'avant', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
-          TextSpan(text: ' : ${hoursLabel(h.prevActiveMin)} actives · ${_deltaLabel(h.deltaMin)}.'),
-        ]),
-        key: const ValueKey('week-hours-reading'),
-      ),
-      const SizedBox(height: 14),
-      row(hoursKindColor(HoursKind.active, h), 'Projets', mostly(HoursKind.active, 'ce que tu construis'), h.projectMin),
-      row(hoursKindColor(HoursKind.well, h), 'Bien-être', mostly(HoursKind.well, 'toi, repas compris'), h.wellMin),
-      row(hoursKindColor(HoursKind.sleep, h), 'Sommeil', mostly(HoursKind.sleep, 'tes nuits, tes siestes'), h.sleepMin),
-      row(hoursKindColor(HoursKind.leisure, h), 'Détente', leisureActivityIds.isEmpty ? 'aucun domaine' : mostly(HoursKind.leisure, 'loisirs, jeux'), h.leisureMin),
-      row(kHoursFree, 'Libre', 'pas encore investi', h.untrackedMin),
-      if (leisureActivityIds.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text('Pour compter ton temps de détente à part : crée un domaine (Détente, Loisirs, Chill…) ou donne la nature Détente à un domaine, par appui long sur sa tuile.',
-              key: const ValueKey('week-hours-leisure-hint'), style: TextStyle(fontSize: 12.5, color: mute)),
-        )
-      else if (h.leisureMin > 0 || h.prevLeisureMin > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text('Détente : ${spanLabel(h.leisureMin)} sur 7 jours · ${spanLabel(h.prevLeisureMin)} les 7 jours d\'avant.', style: TextStyle(fontSize: 12.5, color: mute)),
-        ),
-      const SizedBox(height: 14),
-      FicheTitle(h.leisureMin > 0 ? 'JOUR PAR JOUR · ACTIF ET DÉTENTE' : 'JOUR PAR JOUR · HEURES ACTIVES'),
-      const SizedBox(height: 8),
-      SizedBox(
-        height: 130,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (var i = 0; i < 7; i++)
-            Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                // Toujours sur une ligne, réduite si la colonne est étroite : sur deux lignes (« 57 min »), un jour
-                // qui empile détente et actif débordait de la hauteur.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(values[i] == 0 ? '' : spanLabel(values[i]),
-                      maxLines: 1, softWrap: false, style: TextStyle(fontSize: 11, color: i == 6 ? cs.onSurface : mute, fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(height: 4),
-                if (leisure[i] > 0)
-                  Container(
-                    width: 26,
-                    height: math.max(3, 80 * leisure[i] / maxV),
-                    margin: const EdgeInsets.only(bottom: 2),
-                    decoration: BoxDecoration(color: hoursKindColor(HoursKind.leisure, h).withValues(alpha: i == 6 ? 1 : .75), borderRadius: BorderRadius.circular(4)),
-                  ),
-                Container(
-                  width: 26,
-                  height: math.max(4, 80 * values[i] / maxV),
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .08), borderRadius: BorderRadius.circular(5)),
-                  foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: i == 6 ? Border.all(color: cs.onSurface, width: 1.5) : null),
-                  // Les projets en bas, le bien-être dessus.
-                  child: values[i] == 0
-                      ? null
-                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (well[i] > 0) Expanded(flex: well[i], child: ColoredBox(color: hoursKindColor(HoursKind.well, h).withValues(alpha: i == 6 ? 1 : .75))),
-                          if (values[i] > well[i]) Expanded(flex: values[i] - well[i], child: ColoredBox(color: hoursKindColor(HoursKind.active, h).withValues(alpha: i == 6 ? 1 : .75))),
-                        ]),
-                ),
-                const SizedBox(height: 6),
-                Text(_dayLetters[days[i].weekday - 1], style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: i == 6 ? cs.onSurface : mute)),
-              ]),
-            ),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(color: kHoursActive.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('TA ZONE D\'ACCÉLÉRATION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: kHoursActive)),
-          const SizedBox(height: 4),
-          Text('≈ ${hoursLabel(h.perDayMin.round())} actives par jour', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          if (best >= 0) Text('Ton meilleur jour : ${_dayNames[days[best].weekday - 1]}, ${hoursLabel(values[best])}.', style: TextStyle(fontSize: 12.5, color: mute)),
-          Text(
-              h.leavingMin > 0
-                  ? 'D\'ici demain, ${hoursLabel(h.leavingMin)} actives sortent de la fenêtre : il faudra les refaire pour ne pas redescendre.'
-                  : 'Rien d\'actif ne sort de la fenêtre d\'ici demain : tout ce que tu fais d\'actif fait grandir ton total.',
-              style: TextStyle(fontSize: 12.5, color: mute)),
-        ]),
-      ),
-    ]);
-  }
-}
 
-Widget _sheetPart(String text, Color color) => Text(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color));
-
-/// Le trophée à côté du rang : combien de rangs sont débloqués, et l'envie d'aller voir les autres.
-class _RanksPill extends StatelessWidget {
-  final int found;
-  const _RanksPill({required this.found});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        key: const ValueKey('rank-tile-pill'),
-        padding: const EdgeInsets.fromLTRB(6, 2, 3, 2),
-        decoration: BoxDecoration(color: kRankGold.withValues(alpha: .16), borderRadius: BorderRadius.circular(20), border: Border.all(color: kRankGold.withValues(alpha: .55))),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.emoji_events_rounded, size: 13, color: kRankGold),
-          const SizedBox(width: 3),
-          Text('$found', style: const TextStyle(fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w800, color: kRankGold)),
-          const Icon(Icons.chevron_right_rounded, size: 14, color: kRankGold),
+    final frozen = hoursRankNow(logic, h).frozen;
+    final me = rankLevelOf(h.activeMin);
+    Widget tomorrow(String key, String label, int min, Color Function(int level) color) {
+      final level = rankLevelOf(min);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(children: [
+          Expanded(child: Text(label, style: TextStyle(fontSize: 14, color: mute))),
+          Text('${spanExact(min)} actives · ${frozen ? 'rang figé' : 'rang $level'}',
+              key: ValueKey(key), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color(level))),
         ]),
       );
+    }
+
+    return [
+      Center(child: WeekHoursGauge(h: h, size: 250)),
+      Center(
+        child: Column(children: [
+          Text(spanLabel(h.trackedMin), style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1)),
+          const SizedBox(height: 4),
+          Text('tracées sur 168 h', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mute)),
+        ]),
+      ),
+      const SizedBox(height: 20),
+      const FicheTitle('OÙ VA TON TEMPS'),
+      const SizedBox(height: 2),
+      for (final p in parts) part(p),
+      if (leisureActivityIds.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('Pour compter tes loisirs à part, crée un domaine (« Chill », « Loisirs »…) ou donne la nature Détente à un domaine existant : appui long sur sa tuile.',
+              key: const ValueKey('week-hours-leisure-hint'), style: TextStyle(fontSize: 12.5, height: 1.4, color: mute)),
+        ),
+      _link('week-hours-sort', 'Ranger mes domaines ›', () async {
+        await showActiveSides(context, logic);
+        if (mounted) setState(() {});
+      }),
+      const SizedBox(height: 8),
+      const FicheTitle('DEMAIN, À LA MÊME HEURE'),
+      const SizedBox(height: 4),
+      tomorrow('week-hours-sheet-tomorrow', 'Si tu ne fais rien', h.tomorrowActiveMin, (l) => l < me ? kHoursLoss : cs.onSurface),
+      tomorrow('week-hours-sheet-full', 'À fond', h.fullTomorrowActiveMin, (_) => kHoursActive),
+      const SizedBox(height: 18),
+      const FicheTitle('L’AIGUILLE ET LE TRIANGLE'),
+      const SizedBox(height: 8),
+      HoursMomentLine(h: h, now: true, labelWidth: 104, key: const ValueKey('week-hours-sheet-now')),
+      const SizedBox(height: 6),
+      HoursMomentLine(h: h, now: false, labelWidth: 104, key: const ValueKey('week-hours-sheet-past')),
+      const SizedBox(height: 4),
+      _link('week-hours-help', _help ? 'Fermer l’explication' : 'Comment lire la jauge ›', () => setState(() => _help = !_help)),
+      if (_help)
+        Text(
+            'L’aiguille montre tout ce que tu as tracé sur 7 jours, ou la partie qui tourne. Le triangle montre ce que tu faisais il y a 7 jours à la même minute. '
+            'Chaque partie a la couleur du domaine qui y pèse le plus ; le bout foncé est ce qui sort d’ici demain si tu ne fais rien.',
+            key: const ValueKey('week-hours-reading'),
+            style: TextStyle(fontSize: 13, height: 1.45, color: mute)),
+    ];
+  }
 }

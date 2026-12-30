@@ -40,15 +40,3 @@ Set<String> wellIdsOf(List<Domain> domains, List<Activity> activities, {Map<Stri
   };
   return {for (final a in activities) if (well.contains(a.domainId)) a.id};
 }
-
-/// « 1 h sur 3 » : la part du bien-être dans les heures actives, en toutes lettres.
-String wellShareSentence(int wellMin, int activeMin) {
-  if (activeMin <= 0) return 'Rien d’actif sur 7 jours pour l’instant.';
-  if (wellMin <= 0) return 'Tout est allé à tes projets, rien pour toi.';
-  final r = wellMin / activeMin;
-  if (r >= .97) return 'Presque tout est allé à toi.';
-  if (r > .55) return '${(r * 100).round()} % de tes heures actives sont allées à toi.';
-  if (r >= .45) return 'La moitié de tes heures actives est allée à toi.';
-  final n = (1 / r).round();
-  return n > 10 ? 'Moins d’une heure active sur 10 est allée à toi.' : 'Environ une heure active sur $n est allée à toi.';
-}

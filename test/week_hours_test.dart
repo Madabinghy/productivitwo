@@ -106,7 +106,6 @@ void main() {
     expect(h.pastKind, HoursKind.active);
     expect(h.pastName, 'Travail');
     expect(hoursMomentLabel(h.nowKind, h.nowName, now: true), 'Détente · Jeux vidéo');
-    expect(hoursMoveSentence(h.nowKind, h.pastKind), 'La détente avance, le temps des projets recule.');
 
     // Rien ne tourne, rien ne tournait : la jauge ne bouge pas.
     final idle = weekHours(now: now, activities: all, sessions: [s('w', DateTime(2026, 11, 4, 15, 1), 60), s('w', DateTime(2026, 11, 11, 13), 60)]);
@@ -114,7 +113,6 @@ void main() {
     expect(idle.pastKind, HoursKind.free);
     expect(hoursMomentLabel(idle.nowKind, null, now: true), 'aucun chrono');
     expect(hoursMomentLabel(idle.pastKind, null), 'rien de tracé');
-    expect(hoursMoveSentence(HoursKind.free, HoursKind.free), contains('ne bouge pas'));
 
     // Deux chronos sur la même minute : le plus fort gagne, comme dans le compte ; « Sommeil » ne se répète pas.
     final both = weekHours(now: now, activities: all, sessions: [
@@ -124,7 +122,6 @@ void main() {
     ]);
     expect(both.nowKind, HoursKind.sleep);
     expect(hoursMomentLabel(both.nowKind, both.nowName, now: true), 'Sommeil');
-    expect(hoursMoveSentence(HoursKind.active, HoursKind.free), 'Le temps des projets avance, ton temps libre recule.');
   });
 
   test('sans chrono, l\'aiguille dit où sera le vert demain si rien : ce qui sort des 24 premières heures', () {
