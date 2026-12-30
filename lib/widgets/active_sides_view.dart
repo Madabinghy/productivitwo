@@ -23,7 +23,7 @@ class ActiveSidesBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .7);
-    return Semantics(
+    return _Running(on: isActiveKind(h.nowKind), builder: (context, t) => Semantics(
       label: 'Heures actives ${spanExact(h.activeMin)}, rang $level sur $kRankMax · projets ${spanExact(h.projectMin)} · bien-être ${spanExact(h.wellMin)}',
       child: ExcludeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -49,22 +49,24 @@ class ActiveSidesBar extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 7),
-          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h)))),
+          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h), running: h.nowKind, t: t))),
           const SizedBox(height: 7),
           Wrap(spacing: 16, runSpacing: 2, children: [
-            _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h),
-            _part('active-sides-well', 'Bien-être', HoursKind.well, h.wellMin, h),
+            _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h, t),
+            _part('active-sides-well', 'Bien-être', HoursKind.well, h.wellMin, h, t),
           ]),
         ]),
       ),
-    );
+    ));
   }
 }
 
 class _SidesPainter extends CustomPainter {
   final int project, well;
   final Color projectCol, wellCol;
-  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol);
+  final HoursKind running;
+  final Animation<double>? t;
+  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol, {required this.running, this.t}) : super(repaint: t);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -74,6 +76,8 @@ class _SidesPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
     canvas.drawRect(Rect.fromLTRB(0, 0, x(project), size.height), Paint()..color = projectCol);
     canvas.drawRect(Rect.fromLTRB(x(project), 0, x(project + well), size.height), Paint()..color = wellCol);
+    if (running == HoursKind.active) _reflect(canvas, 0, x(project), size.height, t);
+    if (running == HoursKind.well) _reflect(canvas, x(project), x(project + well), size.height, t);
     if (project > 0 && well > 0) _split(canvas, x(project), size.height);
     // Un cran par rang.
     final cut = Paint()..color = const Color(0xFF0E1813);
@@ -83,15 +87,106 @@ class _SidesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol;
+  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol || o.running != running || o.t != t;
+}
+
+/// Le reflet (animation A, maquette validée 2026-12-30) : quand un chrono tourne, une lumière glisse dans la partie
+/// qui se remplit, vers là où elle grandit, et le point de sa légende bat. Rien ne tourne = rien ne bouge.
+const kReflectLoop = Duration(milliseconds: 2400);
+
+/// Donne à [builder] le battement du reflet tant que [on] ; null = à l'arrêt, ou animations coupées sur l'appareil.
+class _Running extends StatefulWidget {
+  final bool on;
+  final Widget Function(BuildContext context, Animation<double>? t) builder;
+  const _Running({required this.on, required this.builder});
+
+  @override
+  State<_Running> createState() => _RunningState();
+}
+
+class _RunningState extends State<_Running> with SingleTickerProviderStateMixin {
+  late final _loop = AnimationController(vsync: this, duration: kReflectLoop);
+  bool _moves = false;
+
+  void _sync() {
+    _moves = widget.on && !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (_moves && !_loop.isAnimating) _loop.repeat();
+    if (!_moves) _loop.stop();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Running old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _loop.dispose();
+    super.dispose();
+  }
+
+  // À part du reste de la carte : seule la barre se redessine à chaque image.
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(child: widget.builder(context, _moves ? _loop : null));
+}
+
+/// Le reflet dans la partie qui va de [from] à [to]. Sans battement ([t] null) : la partie est seulement plus claire.
+void _reflect(Canvas canvas, double from, double to, double height, Animation<double>? t) {
+  if (to - from < 1) return;
+  final part = Rect.fromLTRB(from, 0, to, height);
+  if (t == null) {
+    canvas.drawRect(part, Paint()..color = Colors.white.withValues(alpha: .3));
+    return;
+  }
+  const slide = Cubic(.4, 0, .5, 1);
+  if (t.value >= .75) return;
+  final band = part.shift(Offset(part.width * (-.75 + 1.45 * slide.transform(t.value / .75)), 0));
+  canvas.save();
+  canvas.clipRect(part);
+  canvas.drawRect(
+      band,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0x00FFFFFF), Color(0x9CFFFFFF), Color(0x00FFFFFF)],
+          stops: [.35, .62, .72],
+        ).createShader(band));
+  canvas.restore();
+}
+
+/// Le point de la légende ; celui de la partie en cours émet un rond qui s'éteint.
+class _DotPainter extends CustomPainter {
+  final Color color;
+  final Animation<double>? t;
+  _DotPainter(this.color, this.t) : super(repaint: t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.width / 2;
+    final v = (t?.value ?? 1) / .7;
+    if (v < 1) {
+      final e = Curves.easeOut.transform(v);
+      canvas.drawCircle(c, r * (1 + 1.6 * e), Paint()..color = color.withValues(alpha: .7 * (1 - e)));
+    }
+    canvas.drawCircle(c, r, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DotPainter o) => o.color != color || o.t != t;
 }
 
 /// La limite entre deux parts : elle se voit même si leurs domaines ont des couleurs proches.
 void _split(Canvas canvas, double x, double height) => canvas.drawRect(Rect.fromLTWH(x - 1.5, 0, 3, height), Paint()..color = const Color(0xFFF2FBF6));
 
 /// « ● Projets 28 h » : une part d'une barre, à sa couleur.
-Widget _part(String key, String label, HoursKind kind, int min, WeekHours h) => Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(width: 8, height: 8, decoration: BoxDecoration(color: hoursKindColor(kind, h), shape: BoxShape.circle)),
+Widget _part(String key, String label, HoursKind kind, int min, WeekHours h, Animation<double>? t) => Row(mainAxisSize: MainAxisSize.min, children: [
+      CustomPaint(size: const Size.square(8), painter: _DotPainter(hoursKindColor(kind, h), kind == h.nowKind ? t : null)),
       const SizedBox(width: 6),
       Text.rich(
         TextSpan(text: '$label ', children: [TextSpan(text: spanExact(min), style: TextStyle(fontWeight: FontWeight.w800, color: hoursKindInk(kind, h)))]),
@@ -111,7 +206,7 @@ class RestBar extends StatelessWidget {
     final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .7);
     final got = h.sleepMin + h.leisureMin;
     final pct = restTracedPct(h), week = weekTracedPct(h);
-    return Semantics(
+    return _Running(on: h.nowKind == HoursKind.sleep || h.nowKind == HoursKind.leisure, builder: (context, t) => Semantics(
       label: 'Sommeil et détente ${spanExact(got)} sur 68 h, $pct % tracé · sommeil ${spanExact(h.sleepMin)} · détente ${spanExact(h.leisureMin)} · '
           'semaine tracée ${spanExact(h.trackedMin)} sur 168 h, $week %',
       child: ExcludeSemantics(
@@ -135,7 +230,7 @@ class RestBar extends StatelessWidget {
           Row(children: [
             Expanded(
               flex: kRestHoursMin,
-              child: SizedBox(key: const ValueKey('rest-bar'), height: 14, child: CustomPaint(painter: _RestPainter(h.sleepMin, h.leisureMin, hoursKindColor(HoursKind.sleep, h), hoursKindColor(HoursKind.leisure, h)))),
+              child: SizedBox(key: const ValueKey('rest-bar'), height: 14, child: CustomPaint(painter: _RestPainter(h.sleepMin, h.leisureMin, hoursKindColor(HoursKind.sleep, h), hoursKindColor(HoursKind.leisure, h), running: h.nowKind, t: t))),
             ),
             Expanded(
               flex: kRankMax * kRankStepMin - kRestHoursMin,
@@ -152,8 +247,8 @@ class RestBar extends StatelessWidget {
           ]),
           const SizedBox(height: 7),
           Wrap(spacing: 16, runSpacing: 2, children: [
-            _part('rest-sleep', 'Sommeil', HoursKind.sleep, h.sleepMin, h),
-            _part('rest-leisure', 'Détente', HoursKind.leisure, h.leisureMin, h),
+            _part('rest-sleep', 'Sommeil', HoursKind.sleep, h.sleepMin, h, t),
+            _part('rest-leisure', 'Détente', HoursKind.leisure, h.leisureMin, h, t),
           ]),
           const SizedBox(height: 11),
           Text.rich(
@@ -166,14 +261,16 @@ class RestBar extends StatelessWidget {
           ),
         ]),
       ),
-    );
+    ));
   }
 }
 
 class _RestPainter extends CustomPainter {
   final int sleep, leisure;
   final Color sleepCol, leisureCol;
-  _RestPainter(this.sleep, this.leisure, this.sleepCol, this.leisureCol);
+  final HoursKind running;
+  final Animation<double>? t;
+  _RestPainter(this.sleep, this.leisure, this.sleepCol, this.leisureCol, {required this.running, this.t}) : super(repaint: t);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -185,6 +282,8 @@ class _RestPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
     canvas.drawRect(Rect.fromLTRB(0, 0, x(sleep), size.height), Paint()..color = sleepCol);
     canvas.drawRect(Rect.fromLTRB(x(sleep), 0, x(sleep + leisure), size.height), Paint()..color = leisureCol);
+    if (running == HoursKind.sleep) _reflect(canvas, 0, x(sleep), size.height, t);
+    if (running == HoursKind.leisure) _reflect(canvas, x(sleep), x(sleep + leisure), size.height, t);
     if (sleep > 0 && leisure > 0) _split(canvas, x(sleep), size.height);
     final cut = Paint()..color = const Color(0xFF0E1813);
     for (var m = kRankStepMin; m < kRestHoursMin; m += kRankStepMin) {
@@ -193,7 +292,7 @@ class _RestPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure || o.sleepCol != sleepCol || o.leisureCol != leisureCol;
+  bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure || o.sleepCol != sleepCol || o.leisureCol != leisureCol || o.running != running || o.t != t;
 }
 
 /// « Ce qui compte pour toi » : chaque domaine d'un côté ou de l'autre.

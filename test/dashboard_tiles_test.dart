@@ -226,15 +226,15 @@ void main() {
     expect(text('rank-tile-status'), 'Ce soir, rang 0 si tu t\'arrêtes là');
     expect(text('rank-tile-next'), 'le rang 19 se jouera un autre jour');
     expect(find.byKey(const ValueKey('hours-sides')), findsOneWidget);
-    // La jauge à droite du rang, ses heures actives et ce qui tournait il y a 7 jours.
+    // La jauge à droite du rang, tout le temps tracé et ce qui tournait il y a 7 jours.
     final gauge = find.byKey(const Key('hours-tile'));
     expect(t.getRect(gauge).left, greaterThan(t.getRect(find.byKey(const ValueKey('rank-tile-name'))).right));
     expect(find.descendant(of: gauge, matching: find.byType(WeekHoursGauge)), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const Key('hours-tile-active'))).data, '72 h');
+    expect(t.widget<Text>(find.byKey(const Key('hours-tile-tracked'))).data, '124 h');
     expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('Coder')), findsOneWidget);
     expect(
-        find.byTooltip('Tes 7 derniers jours · 72 h actives · rang 18, Forgeron irrécupérable · maintenant : aucun chrono'
-            ' · demain si rien : 71 h · −52 min · demain à fond : 95 h · +23 h 08 · il y a 7 jours : Projets · Coder'),
+        find.byTooltip('Tes 7 derniers jours · 124 h tracées sur 168 h, dont 72 h actives · rang 18, Forgeron irrécupérable · maintenant : aucun chrono'
+            ' · demain si rien : 71 h actives · −52 min · demain à fond : 95 h actives · +23 h 08 · il y a 7 jours : Projets · Coder'),
         findsOneWidget);
     // Le titre du rang ouvre tous les rangs, le reste la stratégie.
     await t.tap(find.byKey(const ValueKey('rank-tile-name')));

@@ -132,11 +132,11 @@ void main() {
     final h = weekHours(now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300)]);
     expect((h.activeMin, h.leavingMin, h.tomorrowActiveMin), (480, 180, 300));
     expect(h.tomorrowShare, closeTo(300 / 480, 1e-9));
-    expect(hoursTomorrowLabel(h), '5 h · −3 h');
+    expect(hoursTomorrowLabel(h), '5 h actives · −3 h');
     // Rien ne sort : l'aiguille reste au bout du vert.
     final keep = weekHours(now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 9, 9), 300)]);
     expect((keep.leavingMin, keep.tomorrowActiveMin, keep.tomorrowShare), (0, 300, 1.0));
-    expect(hoursTomorrowLabel(keep), '5 h · rien ne sort');
+    expect(hoursTomorrowLabel(keep), '5 h actives · rien ne sort');
     // Aucune heure active : pas de division par zéro.
     final none = weekHours(now: now, activities: acts, sessions: const []);
     expect((none.tomorrowActiveMin, none.tomorrowShare), (0, 1.0));
@@ -150,7 +150,7 @@ void main() {
     // 3 h sortent d'ici demain, 5 h restent : si rien 5 h, à fond 5 h + 24 h.
     final h = weekHours(now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300)]);
     expect((h.tomorrowActiveMin, h.fullTomorrowActiveMin, h.fullGainMin), (300, 300 + 1440, 1440 - 180));
-    expect(hoursFullLabel(h), '29 h · +21 h');
+    expect(hoursFullLabel(h), '29 h actives · +21 h');
     // Rien d'actif : à fond = 24 h de gagnées.
     final none = weekHours(now: now, activities: acts, sessions: const []);
     expect((none.fullTomorrowActiveMin, none.fullGainMin), (1440, 1440));
@@ -163,33 +163,34 @@ void main() {
     // 3 h sortent, 5 h restent, nuit de 6 h 30 : à fond = 5 h + (24 h − 7 h) = 22 h.
     final h = weekHours(now: now, activities: acts, sessions: sessions, sleepAheadMin: sleepAheadOf(390));
     expect((h.sleepAheadMin, h.fullDayMin, h.fullTomorrowActiveMin, h.fullGainMin), (420, 1020, 300 + 1020, 1020 - 180));
-    expect(hoursFullLabel(h), '22 h · +14 h');
+    expect(hoursFullLabel(h), '22 h actives · +14 h');
     // « Si rien » ne change pas : la nuit ne touche que le plafond.
     expect(h.tomorrowActiveMin, 300);
-    // La bande claire du cadran s'arrête plus tôt qu'avec 24 h pleines.
-    final plain = weekHours(now: now, activities: acts, sessions: sessions);
-    expect(gaugeLayout(h).fullAt, lessThan(gaugeLayout(plain).fullAt));
     // Il sort plus qu'il ne peut entrer : le vert ne gagne rien, et à fond reste sous aujourd'hui.
     final heavy = weekHours(now: now, activities: acts, sleepAheadMin: 480, sessions: [s('w', DateTime(2026, 11, 4, 15), 1200)]);
     expect(heavy.leavingMin, greaterThan(heavy.fullDayMin));
     expect(heavy.fullGainMin, 0);
   });
 
-  test('cadran : sans chrono le repère recule dans le vert, en actif il passe au bout de la bande claire', () {
-    final h = weekHours(now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300)]);
+  test('cadran : l\'aiguille au bout de tout ce qui est tracé, le triangle au-dessus de sa partie', () {
+    // 8 h actives (3 h sortent d'ici demain) et 6 h de sommeil.
+    final h = weekHours(
+        now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300), s('s', DateTime(2026, 11, 8, 0), 360)]);
     final g = gaugeLayout(h);
-    expect(g.arcs.map((a) => a.kind), [HoursKind.active]);
-    // Rien de tracé : dans le vert, à la part qui reste demain.
-    expect(g.marks[HoursKind.free], closeTo(g.activeStart + g.activeLen * 300 / 480, 1e-9));
-    expect(g.idleAt, lessThan(g.activeEnd));
-    // Actif : après le vert, du gain de demain à fond.
-    expect(g.marks[HoursKind.active], closeTo(g.activeEnd + kGaugeSweep * (1440 - 180) / kWeekHoursMin, 1e-9));
-    expect(g.fullAt, greaterThan(g.activeEnd));
-    expect(g.fullAt, lessThanOrEqualTo(g.end));
-    // Un cadran presque plein : la bande claire s'arrête au bout du cadran.
-    final full = WeekHours(activeMin: kWeekHoursMin - 60, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const []);
-    final gf = gaugeLayout(full);
-    expect(gf.fullAt, lessThanOrEqualTo(gf.end));
-    expect(gf.end - gf.fullAt, lessThan(2 * 3.141592653589793 / 180));
+    expect(g.arcs.map((a) => a.kind), [HoursKind.sleep, HoursKind.active]);
+    // 14 h sur 168, au joint près ; elle ne dépend pas de ce qui tourne.
+    expect(h.trackedMin, 840);
+    expect(g.needleAt, closeTo(kGaugeStart + kGaugeSweep * 840 / kWeekHoursMin, .03));
+    expect(g.needleAt, greaterThan(g.activeStart));
+    // Le bout foncé : les heures actives qui sortent.
+    expect(g.idleAt, closeTo(g.activeStart + g.activeLen * 300 / 480, 1e-9));
+    // Le triangle : au milieu de la partie ; rien de tracé = pas de triangle.
+    final sleep = g.arcs.first;
+    expect(g.marks[HoursKind.sleep], closeTo(sleep.start + sleep.len / 2, 1e-9));
+    expect(g.marks.containsKey(HoursKind.free), isFalse);
+    // Rien de tracé du tout : l'aiguille au départ. Semaine pleine : au bout.
+    expect(gaugeLayout(weekHours(now: now, activities: acts, sessions: const [])).needleAt, kGaugeStart);
+    const full = WeekHours(activeMin: kWeekHoursMin, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
+    expect(gaugeLayout(full).needleAt, closeTo(kGaugeStart + kGaugeSweep, .03));
   });
 }

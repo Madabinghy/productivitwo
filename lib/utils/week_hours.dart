@@ -74,9 +74,9 @@ class WeekHours {
   int get untrackedMin => (kWeekHoursMin - trackedMin).clamp(0, kWeekHoursMin);
   int get deltaMin => activeMin - prevActiveMin;
   /// Les heures actives demain à la même heure si rien n'est fait d'ici là : les 24 premières heures de la fenêtre
-  /// sont sorties. C'est là que se pose l'aiguille quand aucun chrono ne tourne (maquette validée 2026-11-19).
+  /// sont sorties.
   int get tomorrowActiveMin => (activeMin - leavingMin).clamp(0, activeMin);
-  /// La part du vert qui reste demain (0 = tout sort, 1 = rien ne sort) : la position de l'aiguille dans le vert.
+  /// La part du vert qui reste demain (0 = tout sort, 1 = rien ne sort) : au-delà, il est foncé sur le cadran.
   double get tomorrowShare => activeMin <= 0 ? 1 : tomorrowActiveMin / activeMin;
   /// Ce qu'on peut faire d'actif d'ici demain à la même heure en y allant à fond : 24 h moins la nuit.
   int get fullDayMin => (kFullDayMin - sleepAheadMin).clamp(0, kFullDayMin);
@@ -109,12 +109,12 @@ String spanExact(int min) {
   return m == 0 ? '${min ~/ 60} h' : '${min ~/ 60} h ${m.toString().padLeft(2, '0')}';
 }
 
-/// « 55 h · −12 h 27 » : où sera le vert demain à la même heure si rien n'est fait, et ce qui sort d'ici là.
+/// « 55 h actives · −12 h 27 » : où sera le vert demain à la même heure si rien n'est fait, et ce qui sort d'ici là.
 String hoursTomorrowLabel(WeekHours h) =>
-    h.leavingMin > 0 ? '${spanLabel(h.tomorrowActiveMin)} · −${spanExact(h.leavingMin)}' : '${spanLabel(h.activeMin)} · rien ne sort';
+    h.leavingMin > 0 ? '${spanLabel(h.tomorrowActiveMin)} actives · −${spanExact(h.leavingMin)}' : '${spanLabel(h.activeMin)} actives · rien ne sort';
 
-/// « 79 h · +11 h 33 » : où sera le vert demain à la même heure en y allant à fond, et ce qu'il gagne d'ici là.
-String hoursFullLabel(WeekHours h) => '${spanLabel(h.fullTomorrowActiveMin)} · +${spanExact(h.fullGainMin)}';
+/// « 79 h actives · +11 h 33 » : où sera le vert demain à la même heure en y allant à fond, et ce qu'il gagne d'ici là.
+String hoursFullLabel(WeekHours h) => '${spanLabel(h.fullTomorrowActiveMin)} actives · +${spanExact(h.fullGainMin)}';
 
 /// Les morceaux du compteur en part du cadran : projets · bien-être · détente ·
 /// sommeil · libre. Un morceau non nul n'est jamais dessiné plus petit
@@ -142,15 +142,18 @@ class GaugeArc {
   const GaugeArc(this.kind, this.start, this.len, this.sweep);
 }
 
-/// Où tout se pose sur le cadran. [marks] : la place d'un repère (aiguille, triangle) par catégorie —
-/// sommeil, détente : au bout de leur morceau ; rien de tracé : [idleAt], dans les heures actives, là où elles
-/// s'arrêteront demain si rien n'est fait ; projets et bien-être : [fullAt], dans le temps libre, là où elles
-/// arriveront demain à fond.
+/// Où tout se pose sur le cadran. Depuis le 2026-12-30 (demande user), la jauge dit TOUT le temps tracé sur 168 h :
+/// l'aiguille est au bout de ce qui est tracé ([needleAt]), les deux barres dessous donnent le détail.
+/// [marks] : le milieu de chaque partie, où se pose le triangle de ce qui tournait il y a 7 jours (rien de tracé : absent).
 class GaugeLayout {
   /// Dans l'ordre du cadran : sommeil, détente, bien-être, projets (les morceaux vides sont absents).
   final List<GaugeArc> arcs;
   /// [activeStart] / [activeLen] : les heures actives entières, bien-être puis projets.
-  final double activeStart, activeLen, trackedEnd, idleAt, fullAt;
+  final double activeStart, activeLen, trackedEnd;
+  /// Là où les heures actives s'arrêteront demain si rien n'est fait : au-delà, elles sont foncées.
+  final double idleAt;
+  /// Le bout de tout ce qui est tracé : l'aiguille.
+  final double needleAt;
   final Map<HoursKind, double> marks;
   const GaugeLayout({
     required this.arcs,
@@ -158,7 +161,7 @@ class GaugeLayout {
     required this.activeLen,
     required this.trackedEnd,
     required this.idleAt,
-    required this.fullAt,
+    required this.needleAt,
     required this.marks,
   });
   double get end => kGaugeStart + kGaugeSweep;
@@ -176,12 +179,9 @@ GaugeLayout gaugeLayout(WeekHours h) {
   // Le socle d'abord : sommeil, détente, puis les heures actives (bien-être, projets).
   for (final i in const [3, 2, 1, 0]) {
     final sweep = kGaugeSweep * f[i];
-    if (sweep <= 0) {
-      marks[kinds[i]] = a;
-      continue;
-    }
+    if (sweep <= 0) continue;
     final len = sweep > _gaugeGap * 2.3 ? sweep - _gaugeGap : sweep;
-    marks[kinds[i]] = a + len;
+    marks[kinds[i]] = a + len / 2;
     arcs.add(GaugeArc(kinds[i], a, len, sweep));
     if (i <= 1) {
       from ??= a;
@@ -191,13 +191,9 @@ GaugeLayout gaugeLayout(WeekHours h) {
   }
   final trackedEnd = a;
   final activeStart = from ?? trackedEnd;
-  const end = kGaugeStart + kGaugeSweep;
   final idleAt = activeStart + activeLen * h.tomorrowShare;
-  final fullAt = math.min(end, activeStart + activeLen + kGaugeSweep * h.fullGainMin / kWeekHoursMin);
-  marks[HoursKind.free] = idleAt;
-  marks[HoursKind.active] = fullAt;
-  marks[HoursKind.well] = fullAt;
-  return GaugeLayout(arcs: arcs, activeStart: activeStart, activeLen: activeLen, trackedEnd: trackedEnd, idleAt: idleAt, fullAt: fullAt, marks: marks);
+  final needleAt = arcs.isEmpty ? kGaugeStart : arcs.last.start + arcs.last.len;
+  return GaugeLayout(arcs: arcs, activeStart: activeStart, activeLen: activeLen, trackedEnd: trackedEnd, idleAt: idleAt, needleAt: needleAt, marks: marks);
 }
 
 /// Ce qu'une minute contient, du plus faible au plus fort : une minute couverte par deux chronos prend le plus fort.

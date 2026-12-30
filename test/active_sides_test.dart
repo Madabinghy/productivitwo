@@ -188,4 +188,59 @@ void main() {
     expect(part('active-sides-well'), 'Bien-être 2 h');
     expect(find.text('Heures actives 41 h', findRichText: true), findsOneWidget);
   });
+
+  testWidgets('le reflet : seule la barre du chrono en cours bouge, rien sans chrono ni animations coupées', (t) async {
+    final dir = Platform.environment['SHOT_DIR'];
+    if (dir != null) await inter();
+    WeekHours hours(HoursKind now) =>
+        WeekHours(activeMin: 42 * 60, wellMin: 14 * 60, sleepMin: 49 * 60, leisureMin: 7 * 60, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const [], nowKind: now);
+    final shot = GlobalKey();
+    Future<void> show(HoursKind now, {bool still = false}) => t.pumpWidget(MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: Scaffold(
+                body: Center(
+                    child: RepaintBoundary(
+                        key: shot,
+                        child: SizedBox(width: 340, child: Column(mainAxisSize: MainAxisSize.min, children: [ActiveSidesBar(h: hours(now), level: 10), RestBar(h: hours(now))]))))),
+          ),
+        ));
+    dynamic painter(String key) => t.widget<CustomPaint>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(CustomPaint))).painter;
+    await show(HoursKind.free);
+    await t.pump();
+    expect(t.binding.hasScheduledFrame, isFalse);
+    expect([painter('active-sides-bar').t, painter('rest-bar').t], [null, null]);
+
+    await show(HoursKind.active);
+    await t.pump(const Duration(milliseconds: 700));
+    expect(t.binding.hasScheduledFrame, isTrue);
+    expect(painter('active-sides-bar').t.value, greaterThan(0));
+    expect(painter('rest-bar').t, isNull);
+    if (dir != null) {
+      await t.runAsync(() async {
+        final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/reflet.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+
+    // Du projet au sommeil : l'autre barre prend le relais.
+    await show(HoursKind.sleep);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(painter('active-sides-bar').t, isNull);
+    expect(painter('rest-bar').t, isNotNull);
+
+    // Animations coupées sur l'appareil : la partie est plus claire, rien ne tourne.
+    await show(HoursKind.well, still: true);
+    await t.pump();
+    expect(t.binding.hasScheduledFrame, isFalse);
+    expect(painter('active-sides-bar').t, isNull);
+    expect(painter('active-sides-bar').running, HoursKind.well);
+
+    // Le chrono s'arrête : plus rien ne bouge.
+    await show(HoursKind.active);
+    await show(HoursKind.free);
+    await t.pump();
+    expect(t.binding.hasScheduledFrame, isFalse);
+  });
 }
