@@ -74,16 +74,17 @@ void main() {
   testWidgets('la feuille de l\'objectif : ses activités, ▶ lance, « Toutes les activités »', (t) async {
     SharedPreferences.setMockInitialValues({});
     final dir = Platform.environment['SHOT_DIR'];
-    if (dir != null) {
-      Future<void> load(String n, List<String> files) async {
-        final f = FontLoader(n);
-        for (final x in files) {
-          f.addFont(Future.value(ByteData.sublistView(File(x).readAsBytesSync())));
-        }
-        await f.load();
+    Future<void> load(String n, List<String> files) async {
+      final f = FontLoader(n);
+      for (final x in files) {
+        f.addFont(Future.value(ByteData.sublistView(File(x).readAsBytesSync())));
       }
+      await f.load();
+    }
 
-      await load('Inter', [for (final w in ['Regular', 'SemiBold', 'Bold', 'ExtraBold', 'Black']) 'assets/fonts/Inter-$w.ttf']);
+    // La vraie police : celle des tests, bien plus large, fait déborder la bascule « Focus | Tout ».
+    await load('Inter', [for (final w in ['Regular', 'SemiBold', 'Bold', 'ExtraBold', 'Black']) 'assets/fonts/Inter-$w.ttf']);
+    if (dir != null) {
       await load('MaterialIcons', ['${Platform.environment['FLUTTER_ROOT'] ?? '/opt/fl/flutter'}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
     }
     t.view.physicalSize = const Size(780, 1240);
