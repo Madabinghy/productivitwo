@@ -8,6 +8,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/active_sides.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/utils/week_priority.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, hoursKindInk, kRankGold;
 
@@ -18,7 +19,10 @@ class ActiveSidesBar extends StatelessWidget {
 
   /// Le rang affiché (figé pendant Le minimum).
   final int level;
-  const ActiveSidesBar({super.key, required this.h, required this.level});
+
+  /// Le sommeil à dépasser, en minutes : un trait blanc sur la barre (null = pas de trait).
+  final int? goalMin;
+  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin});
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +53,7 @@ class ActiveSidesBar extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 7),
-          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h), running: h.nowKind, t: t))),
+          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h), goal: goalMin, running: h.nowKind, t: t))),
           const SizedBox(height: 7),
           Wrap(spacing: 16, runSpacing: 2, children: [
             _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h, t),
@@ -63,14 +67,16 @@ class ActiveSidesBar extends StatelessWidget {
 
 class _SidesPainter extends CustomPainter {
   final int project, well;
+  final int? goal;
   final Color projectCol, wellCol;
   final HoursKind running;
   final Animation<double>? t;
-  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol, {required this.running, this.t}) : super(repaint: t);
+  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol, {this.goal, required this.running, this.t}) : super(repaint: t);
 
   @override
   void paint(Canvas canvas, Size size) {
     const gap = 1.5, top = kRankMax * kRankStepMin;
+    canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(5)));
     double x(int min) => size.width * math.min(1, min / top);
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF22382E));
@@ -84,10 +90,15 @@ class _SidesPainter extends CustomPainter {
     for (var i = 1; i < kRankMax; i++) {
       canvas.drawRect(Rect.fromLTWH(size.width * i / kRankMax - gap / 2, 0, gap, size.height), cut);
     }
+    canvas.restore();
+    // Le sommeil à dépasser : un trait qui sort de la barre, pour ne pas le confondre avec un cran.
+    if (goal != null) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x(goal!) - 1, -4, x(goal!) + 1, size.height + 4), const Radius.circular(1)), Paint()..color = Colors.white);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol || o.running != running || o.t != t;
+  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.goal != goal || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol || o.running != running || o.t != t;
 }
 
 /// Le reflet (animation A, maquette validée 2026-12-30) : quand un chrono tourne, une lumière glisse dans la partie
@@ -293,6 +304,28 @@ class _RestPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure || o.sleepCol != sleepCol || o.leisureCol != leisureCol || o.running != running || o.t != t;
+}
+
+/// L'objectif du moment, sous les deux barres : ce qu'il faut faire grandir, et pourquoi.
+class WeekPriorityLine extends StatelessWidget {
+  final WeekHours h;
+  final WeekPriority priority;
+  const WeekPriorityLine({super.key, required this.h, required this.priority});
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Container(width: 14, height: 14, decoration: BoxDecoration(color: hoursKindColor(priority.kind, h), shape: BoxShape.circle)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(priority.title, key: const ValueKey('week-priority-title'), style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.25)),
+            const SizedBox(height: 2),
+            Text(priority.why,
+                key: const ValueKey('week-priority-why'),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7))),
+          ]),
+        ),
+      ]);
 }
 
 /// « Ce qui compte pour toi » : chaque domaine d'un côté ou de l'autre.

@@ -3191,6 +3191,13 @@ REMPLACE ce qui précède sur la place de l'aiguille et le grand chiffre. Chrono
 `kReflectLoop` 2,4 s) et le point de sa légende bat ; sans chrono rien ne bouge ; animations coupées = la partie est plus claire. Boucle sans
 fin : un test avec un chrono en cours utilise `pump`, jamais `pumpAndSettle`.
 
+**L'objectif du moment** (2026-12-30, règle d'Emeric, maquette validée) : sous les deux barres de la carte des 7 jours, `WeekPriorityLine`
+(`week-priority`) dit quoi faire grandir (`utils/week_priority.dart`, `weekPriorityNow`). Deux règles : heures actives > sommeil seul, bien-être >
+détente seule. Ordre : bien-être s'il ne dépasse pas la détente (il compte aussi dans l'actif), sinon projets, sinon « Objectif tenu, profite » avec
+le temps de détente possible. Dormir moins ne fait pas gagner : le sommeil à dépasser a pour plancher 7 × (cible − 30 min) (`sleepToBeat`), trait
+blanc sur la barre des heures actives. Titre = l'objectif chiffré, phrase = ce qu'on y gagne. Un conseil : ne bloque rien, ne touche ni le rang ni
+les badges ; absent pendant Le minimum. Mobile seulement. Tests : `test/week_priority_test.dart`.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

@@ -11,6 +11,7 @@ import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
 import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/utils/week_priority.dart';
 
 /// Le rang à afficher maintenant. Pendant « Le minimum », il est FIGÉ : c'est celui du début de la période, il ne
 /// monte ni ne descend ([frozen], choix user 2026-12-09) ; [real] reste le rang des heures réelles.
@@ -46,6 +47,13 @@ WeekHours weekHoursNow(AppLogic logic, DateTime now) => weekHours(
       sleepAheadMin: sleepAheadNow(logic),
       domainColors: {for (final d in logic.state.domains) d.id: domainColor(d.id, logic.state.domains)!.toARGB32()},
     );
+
+/// L'objectif du moment et le sommeil à dépasser. Rien pendant « Le minimum » (on ne réclame rien), ni sans aucun chrono.
+({WeekPriority priority, int sleep})? weekPriorityNow(AppLogic logic, WeekHours h) {
+  if (h.trackedMin == 0 || logic.minimumNow != null) return null;
+  final night = sleepTargetMin(sleepActivityOf(logic.state.activities));
+  return (priority: weekPriority(h, nightTargetMin: night), sleep: sleepToBeat(h.sleepMin, night));
+}
 
 DateTime? _startOfLivedDay(String ymd, int dayStartMin) {
   final d = ymd.replaceAll('-', '');
