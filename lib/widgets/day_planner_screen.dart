@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
@@ -11,7 +12,9 @@ import 'package:productivitwo_v1/utils/rank_plan.dart';
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
 import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow, kDefaultDayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
+import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/widgets/activity_picker.dart';
+import 'package:productivitwo_v1/widgets/block_tray.dart';
 import 'package:productivitwo_v1/widgets/day_timeline_view.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss;
@@ -77,6 +80,7 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
   bool _loaded = false, _busy = false;
   StreamSubscription<DailySchedule?>? _sub;
   final _scroll = ScrollController();
+  BlockTrayController _tray = BlockTrayController();
 
   DayTarget get _day => widget.days[_i];
   String get _ymd => planYmd(_day.day);
@@ -100,6 +104,7 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
   void dispose() {
     _sub?.cancel();
     _scroll.dispose();
+    _tray.dispose();
     super.dispose();
   }
 
@@ -109,10 +114,17 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
     _loaded = false;
     _sub = widget.io.stream(_ymd).listen((s) {
       if (mounted) {
+        final was = _loaded ? _covered : null;
         setState(() {
           _schedule = s;
           _loaded = true;
         });
+        _tray.setBlocks([...?s?.blocks]);
+        // L'effort du jour vient d'être couvert : un petit signe, une fois.
+        if (was != null && was < _day.min && _covered >= _day.min) {
+          HapticFeedback.heavyImpact();
+          UiSounds.play(UiSound.plus);
+        }
       }
     });
     // La frise va de minuit à minuit : on ouvre sur 7 h (aujourd'hui, elle va d'elle-même à maintenant).
@@ -123,6 +135,9 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
 
   void _go(int by) => setState(() {
         _i += by;
+        final old = _tray;
+        _tray = BlockTrayController();
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
         _listen();
       });
 
@@ -220,6 +235,7 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
         ]),
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
@@ -241,24 +257,26 @@ class _DayPlannerScreenState extends State<DayPlannerScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: timeline != null
                   ? timeline(_ymd, _pick)
-                  : DayTimelineView(key: ValueKey('planner-$_ymd'), date: _ymd, logic: widget.logic, onEmptyTap: _pick),
+                  : DayTimelineView(key: ValueKey('planner-$_ymd'), date: _ymd, logic: widget.logic, onEmptyTap: _pick, tray: _tray),
             ),
           ),
+          // « Propose-moi » est court et au-dessus de la réserve : le bas de l'écran est au pouce.
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               FilledButton.icon(
                 key: const ValueKey('planner-propose'),
-                style: FilledButton.styleFrom(backgroundColor: kPostedBlue, foregroundColor: _onBlue, minimumSize: const Size.fromHeight(48)),
+                style: FilledButton.styleFrom(backgroundColor: kPostedBlue, foregroundColor: _onBlue, minimumSize: const Size.fromHeight(42)),
                 onPressed: !_loaded || _busy || enough ? null : _propose,
                 icon: const Icon(Icons.auto_awesome_rounded, size: 18),
                 label: Text('Propose-moi la journée', style: TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w800)),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(enough && _loaded ? 'Assez posé : garde de l\'air pour le reste.' : 'S\'arrête à 80 % de l\'effort visé, pour garder de l\'air.',
-                  key: const ValueKey('planner-hint'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: mute)),
+                  key: const ValueKey('planner-hint'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: mute)),
             ]),
           ),
+          BlockTray(key: ValueKey('planner-tray-$_ymd'), controller: _tray, logic: widget.logic, date: _ymd, now: widget.now),
         ]),
       ),
     );

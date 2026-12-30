@@ -3766,6 +3766,28 @@ class FirestoreSync {
     await ref.update({'blocks': blocks});
   }
 
+  /// Blocs à glisser : pose les nouvelles heures ([times] : id → début, durée) et, au besoin, un bloc de plus, en
+  /// UNE écriture ; crée le doc du jour s'il n'existe pas.
+  Future<void> placeScheduleBlocks(String date, Map<String, (String, int)> times, {ScheduleBlock? add}) async {
+    if (uid == null) return;
+    final ref = _db.doc('users/$uid/daily_schedules/$date');
+    final snap = await ref.get();
+    if (!snap.exists) {
+      if (add != null) await ref.set(DailySchedule(date: date, generatedBy: 'user', blocks: [add]).toJson());
+      return;
+    }
+    final blocks = ((snap.data() as Map)['blocks'] as List?)?.map((b) => Map<String, dynamic>.from(b as Map)).toList() ?? [];
+    for (final b in blocks) {
+      final t = times[b['id']];
+      if (t == null) continue;
+      b['startTime'] = t.$1;
+      b['durationMin'] = t.$2;
+      if (b['gcalEventId'] != null) b['gcalDirty'] = true;
+    }
+    if (add != null) blocks.add(add.toJson());
+    await ref.update({'blocks': blocks});
+  }
+
   /// Rappels d'un bloc-défi recalés après déplacement — n'écrit que la liste.
   Future<void> updateBlockReminders(
       String date, String blockId, List<String> reminders) async {

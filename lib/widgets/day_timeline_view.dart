@@ -1,19 +1,32 @@
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/widgets/activity_picker.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/ui_sounds.dart';
+import 'package:productivitwo_v1/utils/block_push.dart';
 import 'package:productivitwo_v1/utils/challenge_reminders.dart';
+import 'package:productivitwo_v1/utils/interventions.dart';
+import 'package:productivitwo_v1/utils/planning.dart' show kTimeBlockColors;
+import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
+import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow, kDefaultDayWindow;
+import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
+import 'package:productivitwo_v1/widgets/block_tray.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/routine_match.dart';
 import 'package:productivitwo_v1/utils/schedule_suggest.dart';
 import 'package:productivitwo_v1/widgets/gcal_settings_sheet.dart';
 import 'package:productivitwo_v1/widgets/plan_day_screen.dart';
+import 'package:productivitwo_v1/widgets/remove_block_sheet.dart';
+import 'package:productivitwo_v1/widgets/move_block_sheet.dart';
 import 'package:productivitwo_v1/widgets/renegotiate_sheet.dart';
 
 // ─── TIMELINE 24 H ÉDITABLE (façon Calendar) ─────────────────────────────────
@@ -21,16 +34,37 @@ import 'package:productivitwo_v1/widgets/renegotiate_sheet.dart';
 // Le programme du jour comme un agenda : journée complète 00-24 h, trait rouge
 // « maintenant », blocs positionnés à leur heure. Gestes :
 //   · appui long dans le VIDE  → ajouter un bloc à ce créneau (snap 15 min) ;
-//   · tap ou appui long sur un BLOC → mode édition : poignées haut/bas pour la
-//     durée, glisser le corps pour déplacer l'heure (snap 15 min), barre
-//     d'actions (heure · ✓ · ▶ · fiche · renégocier · 🗑) ;
+//   · maintenir un BLOC le décolle : il suit le doigt, les autres se poussent
+//     (`utils/block_push.dart`), la réserve du bas l'enlève (2026-12-30) ;
+//   · tirer son bord bas → sa durée ;
+//   · tap sur un BLOC → barre d'actions (heure exacte · ✓ · ▶ · fiche ·
+//     renégocier · 🗑) ;
 //   · tap ailleurs → désélection. Heure/durée = LIBRES (jamais un report).
-// Les MIROIRS Google Agenda s'éditent ici aussi (WYSIWYG bidirectionnel, en
-// test) : chaque modif est poussée sur le vrai rendez-vous via gcalApi
+// Les MIROIRS Google Agenda ne se glissent pas (un rendez-vous reste fixe) mais
+// leur heure se change dans la barre d'actions : chaque modif est poussée sur le vrai rendez-vous via gcalApi
 // updateEvent ; la suppression demande « partout ou masquer ici ? ». Les blocs
 // faits sont grisés. Les écritures des blocs Productivitwo passent par les
 // chemins existants → la sync agenda suit via le trigger. La proposition
 // (« ✨ Étoffer ») reste le moteur pour remplir une journée creuse.
+
+/// Lectures et écritures de la frise (remplacées dans les tests).
+class DayTimelineIo {
+  final Stream<DailySchedule?> Function(String ymd) stream;
+  final Future<void> Function(String ymd, Map<String, (String, int)> times, {ScheduleBlock? add}) place;
+  final Future<void> Function(String ymd, String id, String status) setStatus;
+  final Future<DayWindow> Function() window;
+  final Future<List<SessionTemplate>> Function() templates;
+  final DateTime Function() now;
+  const DayTimelineIo({required this.stream, required this.place, required this.setStatus, required this.window, required this.templates, this.now = DateTime.now});
+
+  factory DayTimelineIo.of(FirestoreSync sync) => DayTimelineIo(
+        stream: sync.streamDailySchedule,
+        place: sync.placeScheduleBlocks,
+        setStatus: (ymd, id, status) => sync.updateBlockStatus(ymd, id, status),
+        window: sync.fetchDayWindow,
+        templates: sync.fetchSessionTemplates,
+      );
+}
 
 class DayTimelineView extends StatefulWidget {
   final String date; // YYYY-MM-DD
@@ -45,6 +79,10 @@ class DayTimelineView extends StatefulWidget {
   /// `writeTitle` ouvre la saisie habituelle, titre ou tâche). Null = l'appui long seulement.
   final void Function(int minute, Future<void> Function() writeTitle)? onEmptyTap;
 
+  /// La réserve de blocs affichée sous la frise ; null = pas de réserve.
+  final BlockTrayController? tray;
+  final DayTimelineIo? io;
+
   const DayTimelineView({
     super.key,
     required this.date,
@@ -53,13 +91,15 @@ class DayTimelineView extends StatefulWidget {
     this.onOpenSource,
     this.visible = true,
     this.onEmptyTap,
+    this.tray,
+    this.io,
   });
 
   @override
   State<DayTimelineView> createState() => _DayTimelineViewState();
 }
 
-class _DayTimelineViewState extends State<DayTimelineView> {
+class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTarget {
   // 1 h = 100 px : plus de profondeur = plus de précision d'affichage (un bloc
   // de 10 min reste distinct du suivant), quitte à scroller davantage.
   static const double _hourH = 100;
@@ -71,7 +111,9 @@ class _DayTimelineViewState extends State<DayTimelineView> {
   static const int _snapMin = 15;
   static const _red = Color(0xFFE53935);
 
-  final _sync = FirestoreSync();
+  late final _sync = FirestoreSync();
+  late final DayTimelineIo _io = widget.io ?? DayTimelineIo.of(_sync);
+  DateTime get _now => _io.now();
   DailySchedule? _schedule;
   StreamSubscription<DailySchedule?>? _sub;
   Timer? _nowTick;
@@ -79,25 +121,43 @@ class _DayTimelineViewState extends State<DayTimelineView> {
   bool _scrolledToNow = false;
 
   String? _selectedId;
-  // Pendant un drag : valeurs LOCALES (affichage fluide), écrites au relâcher.
-  int? _dragStartMin;
-  int? _dragDurationMin;
-  double _dragAccum = 0;
+  // ── Bloc tenu ──────────────────────────────────────────────────────────────
+  ScheduleBlock? _held;
+  bool _heldNew = false, _stretching = false, _overTray = false, _moved = false;
+  int _heldDur = 0; // durée du bloc tenu (celle qu'on étire)
+  double _grabDy = 0; // du haut du bloc au doigt
+  Offset _from = Offset.zero, _ptr = Offset.zero;
+  PushPlan? _plan; // null = pas de place, ou au-dessus de la réserve
+  OverlayEntry? _ghost;
+  Timer? _scroller;
+  bool _armed = false; // défilement au bord : pas avant d'avoir bougé vers lui
+  DailySchedule? _queued; // reçu pendant le geste, appliqué après
+  final _laneKey = GlobalKey();
+  DayWindow _window = kDefaultDayWindow;
+  final _fresh = <String>{}; // posés ici à l'instant : s'enlèvent sans question
+  Future<void> _writes = Future.value();
+  String? _shakeId;
+  int _shakeN = 0;
+  DateTime _lastTick = DateTime(2000);
   // Séances réutilisables — proposées par le picker d'ajout (« Séance · X »).
   List<SessionTemplate> _templates = const [];
 
   /// Journée vécue (voir `AppLogic.livedToday`).
-  bool get _isToday => widget.logic.isLivedToday(widget.date);
+  bool get _isToday => widget.date == livedProgramYmd(_now, widget.logic.dayStartMin);
 
   @override
   void initState() {
     super.initState();
-    _sub = _sync.streamDailySchedule(widget.date).listen((s) {
-      if (mounted) {
-        setState(() => _schedule = s);
-        if (_isToday) widget.logic.todayBlocks = s?.blocks ?? [];
+    widget.tray?.target = this;
+    _sub = _io.stream(widget.date).listen((s) {
+      if (!mounted) return;
+      if (_held != null) {
+        _queued = s;
+      } else {
+        _take(s);
       }
     });
+    _io.window().then((w) => _window = w, onError: (_) => _window);
     // Un chrono lancé / arrêté redessine aussitôt le bloc en cours (bug user
     // 2026-11-02 : dans la feuille Programme, rien ne bougeait avant la minute).
     widget.logic.addListener(_onLogic);
@@ -106,10 +166,35 @@ class _DayTimelineViewState extends State<DayTimelineView> {
         if (mounted) setState(() {});
       });
     }
-    _sync.fetchSessionTemplates().then((t) {
+    _io.templates().then((t) {
       if (mounted) setState(() => _templates = t);
     });
   }
+
+  @override
+  void didUpdateWidget(DayTimelineView old) {
+    super.didUpdateWidget(old);
+    if (old.tray != widget.tray) {
+      if (old.tray?.target == this) old.tray!.target = null;
+      widget.tray?.target = this;
+      _tellTray();
+    }
+  }
+
+  bool _opened = false;
+
+  void _take(DailySchedule? s) {
+    setState(() => _schedule = s);
+    // Un jour à venir s'ouvre sur le début de la journée, pas sur minuit.
+    if (!_opened && !_isToday && widget.tray != null) WidgetsBinding.instance.addPostFrameCallback((_) => _show(_window.startMin, at: .1));
+    _opened = true;
+    if (_isToday) widget.logic.todayBlocks = s?.blocks ?? [];
+    _tellTray();
+  }
+
+  void _tellTray() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.tray?.setBlocks([...?_schedule?.blocks]);
+      });
 
   void _onLogic() {
     if (!mounted) return;
@@ -127,6 +212,13 @@ class _DayTimelineViewState extends State<DayTimelineView> {
     widget.logic.removeListener(_onLogic);
     _nowTick?.cancel();
     _sub?.cancel();
+    _scroller?.cancel();
+    _ghost?.remove();
+    final tray = widget.tray;
+    if (tray != null && tray.target == this) {
+      tray.target = null;
+      if (_held != null) WidgetsBinding.instance.addPostFrameCallback((_) => tray.setRemoving(false));
+    }
     super.dispose();
   }
 
@@ -183,64 +275,386 @@ class _DayTimelineViewState extends State<DayTimelineView> {
     return null;
   }
 
-  /// Heure/durée AFFICHÉES : celles du drag en cours pour le bloc sélectionné.
-  int _startOf(ScheduleBlock b) => b.id == _selectedId && _dragStartMin != null
-      ? _dragStartMin!
-      : _toMin(b.startTime);
-
-  int _durOf(ScheduleBlock b) =>
-      b.id == _selectedId && _dragDurationMin != null
-          ? _dragDurationMin!
-          : b.durationMin;
-
-  /// Accumulateur de drag → nombre de pas de 15 min consommés.
-  int _dragSteps(double dy) {
-    _dragAccum += dy;
-    final deltaMin = _dragAccum / _hourH * 60;
-    if (deltaMin.abs() < _snapMin) return 0;
-    final steps = (deltaMin / _snapMin).truncate();
-    _dragAccum -= steps * _snapMin / 60 * _hourH;
-    return steps;
+  /// Heure/durée AFFICHÉES : pendant un geste, celles qu'aurait la journée si on lâchait là.
+  int _startOf(ScheduleBlock b) {
+    final p = _plan;
+    if (p == null) return _toMin(b.startTime);
+    return b.id == _held?.id ? p.start : (p.moved[b.id] ?? _toMin(b.startTime));
   }
 
-  // ── Écritures (déplacement/durée = LIBRES, jamais un report) ────────────────
+  int _durOf(ScheduleBlock b) => b.id == _held?.id && _plan != null ? _plan!.dur : b.durationMin;
 
-  Future<void> _commitDrag(ScheduleBlock b) async {
-    final st = _dragStartMin;
-    final dur = _dragDurationMin;
-    _dragStartMin = null;
-    _dragDurationMin = null;
-    _dragAccum = 0;
-    final newStart = st != null ? _toHm(st) : null;
-    if ((newStart == null || newStart == b.startTime) &&
-        (dur == null || dur == b.durationMin)) {
-      setState(() {});
-      return;
-    }
-    // Optimiste — le stream confirme.
-    final oldStart = b.startTime;
-    if (newStart != null) b.startTime = newStart;
-    if (dur != null) b.durationMin = dur;
-    setState(() {});
-    try {
-      await _sync.updateScheduleBlockTime(widget.date, b.id,
-          startTime: newStart, durationMin: dur);
-      // Bloc-défi : l'alarme et les rappels suivent la nouvelle heure/durée.
-      await rescheduleChallengeNotifications(
-          block: b,
-          date: widget.date,
-          oldStartTime: oldStart,
-          alarmSoundKey: widget.logic.state.alarmSound);
-      // Miroir agenda : le vrai rendez-vous suit (WYSIWYG).
-      await _pushMirror(b);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showClosingSnackBar(const SnackBar(
-            content: Text('Échec réseau — le bloc reprendra sa place.')));
+  // ── Tenir un bloc, le poser, l'étirer, l'enlever ───────────────────────────
+
+  Map<String, Activity> get _byId => {for (final a in widget.logic.state.activities) a.id: a};
+
+  bool _isSession(ScheduleBlock b) {
+    if (b.taskId == null) return false;
+    for (final p in widget.logic.currentProjects) {
+      for (final t in p.tasks) {
+        if (t.id == b.taskId) return isMilestoneTask(t);
       }
     }
+    return false;
   }
 
+  /// Ce qui ne se glisse pas : fait, rendez-vous d'agenda, séance, nuit, préparation, bloc qui passe minuit.
+  bool _pinned(ScheduleBlock b, Map<String, Activity> byId) =>
+      b.status == 'done' ||
+      b.gcalEventId != null ||
+      b.kind != 'normal' ||
+      _toMin(b.startTime) + b.durationMin > 24 * 60 ||
+      isSleepBlock(b, byId) ||
+      _isSession(b);
+
+  /// Aujourd'hui, rien ne se pose dans le passé.
+  int get _floorMin => _isToday ? snapUp(livedNowMin(_now, widget.logic.dayStartMin)) : 0;
+
+  List<PushSpan> _others(String? heldId) {
+    final byId = _byId;
+    final now = _isToday ? livedNowMin(_now, widget.logic.dayStartMin) : 0;
+    return [
+      for (final b in _schedule?.blocks ?? const <ScheduleBlock>[])
+        if (b.id != heldId && b.status != 'deleted' && b.status != 'skipped')
+          // Un bloc commencé ou passé reste où il est.
+          PushSpan(b.id, _toMin(b.startTime), b.durationMin, fixed: _toMin(b.startTime) < now || _pinned(b, byId)),
+    ];
+  }
+
+  Color _colorOf(ScheduleBlock b, ColorScheme cs) => b.gcalEventId != null
+      ? Colors.blueGrey
+      : b.challenge
+          ? const Color(0xFFB8860B)
+          : kTimeBlockColors[b.timeBlock] ?? domainColor(_byId[b.activityId]?.domainId, widget.logic.state.activeDomains) ?? _categoryColor(b.category, cs);
+
+  void _say(String text, {VoidCallback? undo}) {
+    final tray = widget.tray;
+    if (tray != null) {
+      tray.say(text, undo: undo);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showClosingSnackBar(SnackBar(content: Text(text), action: undo == null ? null : SnackBarAction(label: 'Annuler', onPressed: undo)));
+    }
+  }
+
+  void _shake(ScheduleBlock b) {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _shakeId = b.id;
+      _shakeN++;
+    });
+    _say(b.status == 'done'
+        ? 'Déjà fait : il reste où il est'
+        : b.gcalEventId != null || _isSession(b)
+            ? 'Un rendez-vous ne bouge pas, les blocs le contournent'
+            : 'Touche-le pour changer son heure');
+  }
+
+  void _grab(ScheduleBlock b, Offset global, {required bool isNew, bool stretch = false, double grabDy = 0}) {
+    if (_held != null) return;
+    _held = b;
+    _heldNew = isNew;
+    _stretching = stretch;
+    _heldDur = b.durationMin;
+    _grabDy = grabDy;
+    _from = _ptr = global;
+    _moved = _armed = _overTray = false;
+    _plan = null;
+    _selectedId = null;
+    HapticFeedback.mediumImpact();
+    if (!stretch) {
+      _ghost = OverlayEntry(builder: _ghostWidget);
+      Overlay.of(context, rootOverlay: true).insert(_ghost!);
+      if (!isNew) widget.tray?.setRemoving(true);
+    }
+    _scroller = Timer.periodic(const Duration(milliseconds: 16), (_) => _edgeScroll());
+    _replan(first: true);
+  }
+
+  void _dragHeld(Offset global) {
+    if (_held == null) return;
+    _ptr = global;
+    if ((_ptr - _from).distance > 6) _moved = true;
+    _replan();
+  }
+
+  void _replan({bool first = false}) {
+    final b = _held;
+    final box = _laneKey.currentContext?.findRenderObject();
+    if (b == null || box is! RenderBox) return;
+    final y = box.globalToLocal(_ptr).dy - 6;
+    final PushPlan? plan;
+    var over = false;
+    if (_stretching) {
+      final start = _toMin(b.startTime);
+      final end = snapDrag((y + _grabDy) / _hourH * 60);
+      _heldDur = math.max(kDragSnapMin, end - start);
+      plan = pushDay(_others(b.id), PushSpan(b.id, start, _moved ? _heldDur : b.durationMin), stretch: true) ?? _plan;
+    } else {
+      over = widget.tray?.contains(_ptr) ?? false;
+      final start = !_moved && !_heldNew ? _toMin(b.startTime) : snapDrag((y - _grabDy) / _hourH * 60);
+      plan = over ? null : pushDay(_others(b.id), PushSpan(b.id, start, _heldDur), from: !_moved && !_heldNew ? 0 : _floorMin);
+      if (!_heldNew) widget.tray?.setRemoving(true, over: over);
+    }
+    final changed = plan?.start != _plan?.start || plan?.dur != _plan?.dur || over != _overTray;
+    if (changed && !first) {
+      HapticFeedback.selectionClick();
+      final t = DateTime.now();
+      if (plan != null && t.difference(_lastTick).inMilliseconds > 45) {
+        _lastTick = t;
+        UiSounds.play(UiSound.blockTick);
+      }
+    }
+    if (changed || first) {
+      setState(() {
+        _plan = plan;
+        _overTray = over;
+      });
+    }
+    _ghost?.markNeedsBuild();
+  }
+
+  /// Près du haut ou du bas de l'écran, la journée défile toute seule.
+  void _edgeScroll() {
+    final sc = Scrollable.maybeOf(context);
+    final box = sc?.context.findRenderObject();
+    if (sc == null || box is! RenderBox || _held == null || !_moved || _overTray) return;
+    final top = box.localToGlobal(Offset.zero).dy, bottom = top + box.size.height;
+    const band = 64.0;
+    final up = _ptr.dy < top + band, down = _ptr.dy > bottom - band && _ptr.dy < bottom + 4;
+    if (!up && !down) {
+      _armed = true;
+      return;
+    }
+    if (!_armed && !(up && _ptr.dy < _from.dy - 20) && !(down && _ptr.dy > _from.dy + 20)) return;
+    final depth = ((up ? top + band - _ptr.dy : _ptr.dy - bottom + band) / band).clamp(0.0, 1.0);
+    final pos = sc.position;
+    final to = (pos.pixels + (up ? -1 : 1) * (2 + 10 * depth)).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if (to == pos.pixels) return;
+    pos.jumpTo(to);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _replan();
+    });
+  }
+
+  void _letGo({bool cancel = false}) {
+    final b = _held;
+    if (b == null) return;
+    final plan = _plan, over = _overTray, isNew = _heldNew, moved = _moved, stretch = _stretching;
+    _scroller?.cancel();
+    _ghost?.remove();
+    _ghost = null;
+    _held = null;
+    _plan = null;
+    _overTray = false;
+    widget.tray?.setRemoving(false);
+    final queued = _queued;
+    _queued = null;
+    final still = !isNew && plan != null && plan.start == _toMin(b.startTime) && plan.dur == b.durationMin && plan.moved.isEmpty;
+    final commit = !cancel && moved && plan != null && !still;
+    if (commit) {
+      _commit(b, plan, isNew: isNew);
+    } else if (queued != null) {
+      _take(queued);
+    } else {
+      setState(() {});
+    }
+    if (cancel || commit) return;
+    if (over && !isNew) {
+      _remove(b);
+    } else if (!moved && !isNew && !stretch) {
+      setState(() => _selectedId = b.id);
+    } else if (moved && plan == null && !over) {
+      _say('Pas de place à cet endroit : rien n\'a bougé');
+    }
+  }
+
+  @override
+  void dragNew(ScheduleBlock block, Offset global) {
+    final h = block.durationMin / 60 * _hourH;
+    _grab(block, global, isNew: true, grabDy: math.min(h / 2, 36));
+  }
+
+  @override
+  void dragTo(Offset global) => _dragHeld(global);
+  @override
+  void drop() => _letGo();
+  @override
+  void cancelDrag() => _letGo(cancel: true);
+
+  @override
+  void placeFirstFree(ScheduleBlock block) {
+    final spans = _others(null);
+    final at = firstFree(spans, block.durationMin, from: _floorMin, open: _window.startMin, close: _window.endMin);
+    if (at == null) {
+      HapticFeedback.lightImpact();
+      _say('Plus de créneau de ${spanExact(block.durationMin)} libre ce jour-là');
+      return;
+    }
+    _commit(block, PushPlan(at, block.durationMin, const {}), isNew: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _show(at));
+  }
+
+  /// Amène [min] dans la partie visible.
+  void _show(int min, {double at = .35}) {
+    final sc = mounted ? Scrollable.maybeOf(context) : null;
+    final view = sc?.context.findRenderObject(), lane = _laneKey.currentContext?.findRenderObject();
+    if (sc == null || view is! RenderBox || lane is! RenderBox) return;
+    final y = lane.localToGlobal(Offset(0, min / 60 * _hourH)).dy - view.localToGlobal(Offset.zero).dy;
+    if (y > 40 && y < view.size.height - 100) return;
+    final pos = sc.position;
+    pos.animateTo((pos.pixels + y - view.size.height * at).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+        duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+  }
+
+  Future<void> _save(Future<void> Function() write) {
+    final next = _writes.then((_) => write());
+    _writes = next.catchError((_) {});
+    return next.catchError((_) {
+      if (mounted) _say('Pas enregistré : vérifie ta connexion');
+    });
+  }
+
+  void _commit(ScheduleBlock b, PushPlan plan, {required bool isNew}) {
+    final list = (_schedule ??= DailySchedule(date: widget.date, generatedBy: 'user')).blocks;
+    final before = <String, (String, int)>{}, after = <String, (String, int)>{};
+    final pushed = <ScheduleBlock>[];
+    void set(ScheduleBlock x, int start, int dur) {
+      before[x.id] = (x.startTime, x.durationMin);
+      x.startTime = _toHm(start);
+      x.durationMin = dur;
+      after[x.id] = (x.startTime, dur);
+      cancelChallengeNotifications(x);
+    }
+
+    for (final x in list) {
+      final to = plan.moved[x.id];
+      if (to != null) {
+        set(x, to, x.durationMin);
+        pushed.add(x);
+      }
+    }
+    if (isNew) {
+      b.startTime = _toHm(plan.start);
+      b.durationMin = plan.dur;
+      list.add(b);
+      _fresh.add(b.id);
+    } else {
+      set(b, plan.start, plan.dur);
+    }
+    // Aussitôt à l'écran ; le flux confirme.
+    _take(_schedule);
+    HapticFeedback.mediumImpact();
+    UiSounds.play(UiSound.blockDrop);
+    final date = widget.date, io = _io;
+    final add = isNew ? ScheduleBlock.from(b.toJson()) : null;
+    _save(() => io.place(date, after, add: add));
+    _say(
+        switch (pushed.length) {
+          0 => '${b.title} · ${b.startTime} → ${_toHm((plan.start + plan.dur) % 1440)}',
+          1 => '${pushed.first.title} passe à ${pushed.first.startTime}',
+          final n => '$n blocs se sont poussés',
+        },
+        undo: () {
+          for (final x in _schedule?.blocks ?? const <ScheduleBlock>[]) {
+            final t = before[x.id];
+            if (t == null) continue;
+            x.startTime = t.$1;
+            x.durationMin = t.$2;
+          }
+          if (isNew) _schedule?.blocks.removeWhere((x) => x.id == b.id);
+          if (mounted) _take(_schedule);
+          if (before.isNotEmpty) _save(() => io.place(date, before));
+          if (isNew) _save(() => io.setStatus(date, b.id, 'deleted'));
+        });
+  }
+
+  /// Enlever un bloc : posé à l'instant, ou un jour à venir → tout de suite, annulable ; un bloc d'aujourd'hui passe
+  /// par « Pourquoi ? » (le lâcher compte, être empêché non).
+  Future<void> _remove(ScheduleBlock b) async {
+    final date = widget.date, io = _io;
+    final future = date.compareTo(livedProgramYmd(_now, widget.logic.dayStartMin)) > 0;
+    var choice = RemoveBlockChoice.mistake;
+    if (b.status == 'pending' && !future && !_fresh.contains(b.id)) {
+      final c = await showRemoveBlockSheet(context, b);
+      if (c == null || !mounted) return;
+      choice = c;
+    }
+    if (choice == RemoveBlockChoice.move) {
+      await showMoveBlockSheet(context, logic: widget.logic, block: b, date: date);
+      return;
+    }
+    final was = b.status;
+    b.status = switch (choice) { RemoveBlockChoice.letGo || RemoveBlockChoice.prevented => 'skipped', _ => 'deleted' };
+    _take(_schedule);
+    HapticFeedback.lightImpact();
+    cancelChallengeNotifications(b);
+    _save(() => switch (choice) {
+          RemoveBlockChoice.letGo => _sync.setBlockLetGo(date, b.id, true),
+          RemoveBlockChoice.prevented => _sync.setBlockCancelled(date, b.id, true),
+          _ => io.setStatus(date, b.id, 'deleted'),
+        });
+    _say('${b.title} : ${choice == RemoveBlockChoice.letGo ? 'lâché' : 'enlevé'}', undo: () {
+      for (final x in _schedule?.blocks ?? const <ScheduleBlock>[]) {
+        if (x.id == b.id) x.status = was;
+      }
+      if (mounted) _take(_schedule);
+      _save(() => switch (choice) {
+            RemoveBlockChoice.letGo => _sync.setBlockLetGo(date, b.id, false),
+            RemoveBlockChoice.prevented => _sync.setBlockCancelled(date, b.id, false),
+            _ => io.setStatus(date, b.id, was),
+          });
+    });
+  }
+
+  /// Le bloc décollé, sous le doigt, avec ses heures en direct.
+  Widget _ghostWidget(BuildContext _) {
+    final b = _held;
+    final lane = mounted ? _laneKey.currentContext?.findRenderObject() : null;
+    if (b == null || lane is! RenderBox) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final color = _overTray ? cs.error : _colorOf(b, cs);
+    final left = lane.localToGlobal(Offset.zero).dx + _leftGutter + 2;
+    final h = (_heldDur / 60 * _hourH).clamp(44.0, 170.0);
+    final dx = (_ptr.dx - _from.dx) * .25;
+    final p = _plan;
+    final line = _overTray
+        ? (_heldNew ? 'Glisse-le vers ta journée' : 'Lâche pour l\'enlever')
+        : p == null
+            ? 'Pas de place ici'
+            : '${_toHm(p.start)} → ${_toHm((p.start + p.dur) % 1440)}';
+    return Positioned(
+      left: left + dx,
+      top: _ptr.dy - math.min(_grabDy, h - 8),
+      width: lane.size.width - _leftGutter - 10,
+      height: h,
+      child: IgnorePointer(
+        child: Transform.rotate(
+          angle: -.012,
+          child: Material(
+            elevation: 14,
+            color: Color.alphaBlend(color.withValues(alpha: .5), cs.surface),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: color, width: 2)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: DefaultTextStyle(
+                style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(color: cs.onSurface),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topLeft,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(line, key: const ValueKey('ghost-line'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    Text(b.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   Future<void> _toggleDone(ScheduleBlock b) async {
     final to = b.status == 'done' ? 'pending' : 'done';
     b.status = to;
@@ -290,14 +704,7 @@ class _DayTimelineViewState extends State<DayTimelineView> {
       return;
     }
     setState(() => _selectedId = null);
-    await _sync.updateBlockStatus(widget.date, b.id, 'deleted');
-    await cancelChallengeNotifications(b);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
-        content: Text('« ${b.title} » retiré du programme.'),
-        duration: const Duration(seconds: 2),
-      ));
-    }
+    await _remove(b);
   }
 
   Future<void> _rename(ScheduleBlock b) async {
@@ -841,7 +1248,9 @@ class _DayTimelineViewState extends State<DayTimelineView> {
     final blocks = (_schedule?.blocks ?? const <ScheduleBlock>[])
         .where((b) => b.status != 'deleted' && b.status != 'skipped')
         .toList();
-    final now = DateTime.now();
+    // Un bloc neuf tenu au-dessus de la journée y prend déjà sa place.
+    if (_heldNew && _held != null && _plan != null) blocks.add(_held!);
+    final now = _now;
     // Minute vécue : après minuit, au-delà de 24 h (le trait sort de la frise,
     // on ne le dessine plus).
     final nowMin = livedNowMin(now, widget.logic.dayStartMin);
@@ -883,8 +1292,8 @@ class _DayTimelineViewState extends State<DayTimelineView> {
           ),
         Text(
           widget.onEmptyTap != null
-              ? 'Touche l\'heure voulue pour poser un bloc · touche un bloc pour l\'ajuster'
-              : 'Appui long dans le vide : ajouter · tap sur un bloc : ajuster',
+              ? 'Touche une heure pour y poser un bloc. Maintiens un bloc pour le déplacer, tire son bord bas pour l\'allonger.'
+              : 'Maintiens un bloc pour le déplacer, tire son bord bas pour l\'allonger, touche-le pour le reste.',
           style: TextStyle(
               fontSize: 11, color: cs.onSurface.withOpacity(.4)),
         ),
@@ -907,6 +1316,7 @@ class _DayTimelineViewState extends State<DayTimelineView> {
               _addAt(min.clamp(0, 24 * 60 - _snapMin));
             },
             child: SizedBox(
+              key: _laneKey,
               height: 24 * _hourH + 12,
               child: Stack(
                 clipBehavior: Clip.none,
@@ -971,7 +1381,7 @@ class _DayTimelineViewState extends State<DayTimelineView> {
                     ),
                   // Barre d'actions du bloc sélectionné — au niveau timeline
                   // (hors des limites du bloc, sinon intouchable).
-                  if (selected != null) _actionBarPositioned(cs, selected),
+                  if (selected != null && _held == null) _actionBarPositioned(cs, selected),
                 ],
               ),
             ),
@@ -985,142 +1395,132 @@ class _DayTimelineViewState extends State<DayTimelineView> {
       ColorScheme cs, ({ScheduleBlock b, int col, int cols}) e, double laneW) {
     final b = e.b;
     final isSel = b.id == _selectedId;
+    final isHeld = b.id == _held?.id;
     final start = _startOf(b);
     final dur = _durOf(b);
     final isDone = b.status == 'done';
-    final isMirror = b.gcalEventId != null;
-    final color = isMirror
-        ? Colors.blueGrey
-        : b.challenge
-            ? const Color(0xFFB8860B)
-            : _categoryColor(b.category, cs);
+    final color = _colorOf(b, cs);
+    final free = !_pinned(b, _byId);
 
     final top = start / 60 * _hourH + 6;
     // Un bloc qui passe minuit (Sommeil 22:00 → 05:00) s'arrête au bord de
-    // la frise : la pile n'est pas rognée (poignées), il déborderait sous
-    // les cartes suivantes. Sa vraie fin est rappelée dans le libellé.
+    // la frise. Sa vraie fin est rappelée dans le libellé.
     final cut = start + dur > 24 * 60;
     final shownDur = cut ? 24 * 60 - start : dur;
     final height = (shownDur / 60 * _hourH).clamp(_minBlockH, 24 * _hourH);
     final colW = laneW / e.cols;
     final left = _leftGutter + 2 + e.col * colW;
+    // Tenu : sa place en pointillés, le bloc lui-même est sous le doigt.
+    final slot = isHeld && !_stretching;
+    final gripH = (height * .36).clamp(9.0, 24.0);
 
-    final body = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() {
-        _selectedId = isSel ? null : b.id;
-        _dragStartMin = null;
-        _dragDurationMin = null;
-        _dragAccum = 0;
-      }),
-      onLongPress: () => setState(() => _selectedId = b.id),
-      // Glisser le corps = déplacer l'heure (bloc sélectionné éditable).
-      onVerticalDragUpdate: isSel && _editable(b)
-          ? (d) {
-              final steps = _dragSteps(d.delta.dy);
-              if (steps == 0) return;
-              setState(() {
-                _dragStartMin =
-                    ((_dragStartMin ?? _toMin(b.startTime)) + steps * _snapMin)
-                        .clamp(0, 24 * 60 - _durOf(b));
-              });
-            }
-          : null,
-      onVerticalDragEnd: isSel && _editable(b) ? (_) => _commitDrag(b) : null,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withOpacity(isDone
-              ? .10
-              : isSel
-                  ? .38
-                  : .20),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-              color: color.withOpacity(isSel ? 1 : .5),
-              width: isSel ? 1.6 : 1),
-        ),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: Text(
-            '${isDone ? '✓ ' : ''}${b.challenge ? '🔥 ' : ''}${b.title}'
-            '${isMirror ? ' · Agenda' : ''}'
-            '${cut ? ' · → ${_toHm((start + dur) % (24 * 60))}' : ''}',
-            maxLines: height > 40 ? 2 : 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              decoration: isDone ? TextDecoration.lineThrough : null,
-              color: cs.onSurface.withOpacity(isDone ? .45 : .95),
+    final face = slot
+        ? CustomPaint(painter: _SlotPainter(color, filled: _plan != null), child: const SizedBox.expand())
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withOpacity(isDone
+                  ? .10
+                  : isSel || isHeld
+                      ? .38
+                      : .20),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                  color: color.withOpacity(isSel || isHeld ? 1 : .5),
+                  width: isSel || isHeld ? 1.6 : 1),
             ),
-          ),
-        ),
-      ),
-    );
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: '${isDone ? '✓ ' : ''}${b.challenge ? '🔥 ' : ''}${b.title}'
+                          '${b.gcalEventId != null ? ' · Agenda' : ''}'
+                          '${cut ? ' · → ${_toHm((start + dur) % (24 * 60))}' : ''}'),
+                  // L'heure en direct pendant qu'on étire ou que les autres poussent.
+                  if (height >= 48 || isHeld)
+                    TextSpan(
+                        text: '${height >= 48 ? '\n' : ' · '}${_toHm(start)} · ${spanExact(dur)}',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: cs.onSurface.withOpacity(isDone ? .4 : .65))),
+                ]),
+                maxLines: height > 40 ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  decoration: isDone ? TextDecoration.lineThrough : null,
+                  color: cs.onSurface.withOpacity(isDone ? .45 : .95),
+                ),
+              ),
+            ),
+          );
 
-    return Positioned(
+    // Le geste en cours vit dans ce sous-arbre : il garde la même forme, tenu ou pas.
+    return AnimatedPositioned(
+      key: ValueKey('tl-block-${b.id}'),
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
       top: top,
       left: left,
       width: colW - 4,
       height: height,
-      child: !isSel || !_editable(b)
-          ? body
-          : Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(child: body),
-                // Poignée HAUT — change le début (la fin ne bouge pas).
-                Positioned(top: -12, right: 10, child: _handle(color, (dy) {
-                  final steps = _dragSteps(dy);
-                  if (steps == 0) return;
-                  setState(() {
-                    final st0 = _dragStartMin ?? _toMin(b.startTime);
-                    final dur0 = _dragDurationMin ?? b.durationMin;
-                    final newSt = (st0 + steps * _snapMin)
-                        .clamp(0, st0 + dur0 - _snapMin);
-                    _dragDurationMin = dur0 + (st0 - newSt);
-                    _dragStartMin = newSt;
-                  });
-                }, () => _commitDrag(b))),
-                // Poignée BAS — change la durée.
-                Positioned(bottom: -12, left: 10, child: _handle(color, (dy) {
-                  final steps = _dragSteps(dy);
-                  if (steps == 0) return;
-                  setState(() {
-                    _dragDurationMin =
-                        ((_dragDurationMin ?? b.durationMin) +
-                                steps * _snapMin)
-                            .clamp(_snapMin, 24 * 60);
-                  });
-                }, () => _commitDrag(b))),
-              ],
-            ),
-    );
-  }
-
-  Widget _handle(
-          Color color, void Function(double dy) onDy, VoidCallback onEnd) =>
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragUpdate: (d) => onDy(d.delta.dy),
-        onVerticalDragEnd: (_) => onEnd(),
-        child: SizedBox(
-          width: 28,
-          height: 28,
-          child: Center(
-            child: Container(
-              width: 14,
-              height: 14,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: color, width: 3),
-              ),
+      child: Stack(children: [
+        Positioned.fill(
+          child: RawGestureDetector(
+            behavior: HitTestBehavior.opaque,
+            gestures: {
+              TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  TapGestureRecognizer.new, (r) => r.onTap = () => setState(() => _selectedId = isSel ? null : b.id)),
+              LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                  () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 190)),
+                  (r) => r
+                    ..onLongPressStart = ((d) => free ? _grab(b, d.globalPosition, isNew: false, grabDy: d.localPosition.dy) : _shake(b))
+                    ..onLongPressMoveUpdate = ((d) => _dragHeld(d.globalPosition))
+                    ..onLongPressEnd = ((_) => _letGo())),
+            },
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(_shakeId == b.id ? _shakeN : 0),
+              tween: Tween(begin: _shakeId == b.id ? 0 : 1, end: 1),
+              duration: const Duration(milliseconds: 380),
+              builder: (_, t, child) => Transform.translate(offset: Offset(math.sin(t * math.pi * 6) * 6 * (1 - t), 0), child: child),
+              child: face,
             ),
           ),
         ),
-      );
+        if (free)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: gripH,
+            child: Center(
+              child: Semantics(
+                label: 'Allonger ${b.title}',
+                child: GestureDetector(
+                  key: ValueKey('tl-grip-${b.id}'),
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onVerticalDragStart: (d) => _grab(b, d.globalPosition, isNew: false, stretch: true, grabDy: gripH - d.localPosition.dy),
+                  onVerticalDragUpdate: (d) => _dragHeld(d.globalPosition),
+                  onVerticalDragEnd: (_) => _letGo(),
+                  child: SizedBox(
+                    width: math.min(110, colW * .6),
+                    height: gripH,
+                    child: Align(
+                      alignment: const Alignment(0, .55),
+                      child: Opacity(
+                        opacity: slot ? 0 : 1,
+                        child: Container(width: 30, height: 4, decoration: BoxDecoration(color: color.withOpacity(.9), borderRadius: BorderRadius.circular(2))),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 
   /// Barre d'actions du bloc sélectionné, posée SOUS lui au niveau timeline
   /// (au-dessus si le bloc touche le bas de la journée).
@@ -1214,4 +1614,29 @@ class _DayTimelineViewState extends State<DayTimelineView> {
       ),
     );
   }
+}
+
+/// La place où le bloc tenu se posera.
+class _SlotPainter extends CustomPainter {
+  final Color color;
+  final bool filled;
+  const _SlotPainter(this.color, {required this.filled});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius((Offset.zero & size).deflate(1), const Radius.circular(8));
+    if (filled) canvas.drawRRect(r, Paint()..color = color.withValues(alpha: .16));
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = color.withValues(alpha: filled ? .9 : .3);
+    for (final m in (Path()..addRRect(r)).computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 11) {
+        canvas.drawPath(m.extractPath(d, math.min(d + 6, m.length)), pen);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SlotPainter old) => old.color != color || old.filled != filled;
 }

@@ -112,3 +112,10 @@ write('ui_rank_down.wav', mix(
     tone(440.0, 0.16, 0.12, start=0.18, harmonics=BRASS, attack=0.02, gain=0.8),
     glide(415.3, 360.0, 0.6, 0.26, start=0.36, attack=0.02, harmonics=BRASS),
 ), 0.28)
+
+# Blocs à glisser (2026-12-30) : un cran très discret par quart d'heure, un « clac » doux quand le bloc se pose.
+write('ui_block_tick.wav', tone(523.3, 0.045, 0.012, harmonics=ROUND, attack=0.002), 0.12)
+write('ui_block_drop.wav', mix(
+    sweep(240, 90, 0.12, 0.035, gain=0.9),
+    tone(440.0, 0.16, 0.045, start=0.012, harmonics=ROUND, gain=0.7),
+), 0.32)
