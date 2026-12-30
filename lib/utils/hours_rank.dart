@@ -62,6 +62,42 @@ int rankKeepNeedMin(WeekHours h) => math.max(0, rankFloorMin(rankLevelOf(h.activ
 /// atteint (`data/meta.hoursRankTop`) ; tout ce qui est en dessous est connu.
 bool rankUnlocked(int level, int? top) => top != null && level <= top;
 
+/// La barre des heures actives (demande user 2026-12-30) : elle va jusqu'au meilleur rang atteint, et une case à part
+/// montre le rang suivant, à débloquer. [top] null (pas encore connu) = les 25 rangs, sans case.
+class RankBarScale {
+  /// Le nombre de cases de la barre.
+  final int cells;
+
+  /// Le rang de la case dorée ; null = plus rien à débloquer.
+  final int? next;
+
+  /// Ce qui remplit déjà la case dorée, de 0 à 1.
+  final double nextFill;
+
+  /// Le record en une phrase, en heures totales : jamais un « encore … » qui contredirait celui du jour.
+  final String? line;
+  const RankBarScale({required this.cells, this.next, this.nextFill = 0, this.line});
+}
+
+RankBarScale rankBarScale(int activeMin, int? top) {
+  if (top == null) return const RankBarScale(cells: kRankMax);
+  final level = rankLevelOf(activeMin);
+  final best = math.max(level, top.clamp(0, kRankMax));
+  if (best >= kRankMax) return const RankBarScale(cells: kRankMax);
+  final cells = math.max(1, best), next = cells + 1;
+  String at(int rank) => 'rang $rank à ${spanExact(rankFloorMin(rank))}';
+  return RankBarScale(
+    cells: cells,
+    next: next,
+    nextFill: ((activeMin - rankFloorMin(cells)) / kRankStepMin).clamp(0.0, 1.0),
+    line: best == 0
+        ? 'Ton premier ${at(1)}'
+        : level == best
+            ? 'Record égalé · ${at(next)}'
+            : 'Ton record : ${at(best)}',
+  );
+}
+
 /// Le nom s'il est connu, sinon « Rang 16 ».
 String rankLabel(int level, int? top) => rankUnlocked(level, top) ? rankName(level) : 'Rang $level';
 

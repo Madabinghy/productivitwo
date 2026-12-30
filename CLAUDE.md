@@ -3198,6 +3198,12 @@ le temps de détente possible. Dormir moins ne fait pas gagner : le sommeil à d
 blanc sur la barre des heures actives. Titre = l'objectif chiffré, phrase = ce qu'on y gagne. Un conseil : ne bloque rien, ne touche ni le rang ni
 les badges ; absent pendant Le minimum. Mobile seulement. Tests : `test/week_priority_test.dart`.
 
+**La barre des heures actives va jusqu'au meilleur rang** (2026-12-30, maquette validée, À L'ESSAI : « si je perds la vision globale sur les
+168 heures, on fera marche arrière » ; `kRankBarOnBest = false` = retour aux 25 rangs) : REMPLACE les 25 crans d'`ActiveSidesBar`. « rang 12 / 17 » =
+le meilleur rang atteint (`hoursRankTop`), puis une case dorée = le rang suivant (`active-sides-next`), qui se remplit dès le record égalé ; record
+battu = la barre s'allonge d'une case, jusqu'à 25. Dessous, `active-sides-record` : « Ton record : rang 17 à 68 h » (total, jamais « encore … », qui
+contredirait celui du jour). Le trait blanc du sommeil n'est pas dessiné au-delà de la barre. Calcul pur `rankBarScale` (`utils/hours_rank.dart`).
+
 **Cacher une activité jusqu'à une date** (2026-12-30, demande user : « pas d'intervention avant lundi ») : appui long dans le lanceur (et la
 feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le jour où elle REVIENT. `AppLogic.hideActivityUntil` = `snoozedUntil`
 (23:59 la veille) + un gel de la même durée (`withHideFreeze`, ajouté sans toucher aux gels déjà posés), donc rien n'est réclamé d'ici là ;

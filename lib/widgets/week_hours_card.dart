@@ -647,7 +647,7 @@ class WeekHoursHero extends StatelessWidget {
         InkWell(
           key: const ValueKey('hours-sides'),
           onTap: () => showActiveSides(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 6), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 6), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep, top: rn.top)),
         ),
         // Le reste de la semaine : sommeil et détente sur 68 h, et ce qui est tracé en tout ; tap = le détail des 7 jours.
         InkWell(
@@ -835,7 +835,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
         decoration: BoxDecoration(color: cs.onSurface.withValues(alpha: .05), borderRadius: BorderRadius.circular(14)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level),
+          ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level, top: logic.hoursRankTop),
           const SizedBox(height: 9),
           Text(wellShareSentence(h.wellMin, h.activeMin), key: const ValueKey('week-hours-share'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.35)),
           InkWell(

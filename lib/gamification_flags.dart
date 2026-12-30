@@ -34,3 +34,8 @@ final bool kSniperTuningEnabled = true;
 /// restent : elles n'apparaissent que lorsqu'il y a quelque chose à faire. Le code reste, repasser à true pour
 /// tout remettre. Même principe `final` que ci-dessus : code mort conservé.
 final bool kTodayNowEnabled = false;
+
+/// La barre des heures actives graduée sur le MEILLEUR rang atteint, avec la case dorée du rang suivant (2026-12-30,
+/// à l'essai : « si je perds la vision globale sur les 168 heures, on fera marche arrière »). false = la barre
+/// revient aux 25 rangs (100 h). Même principe `final`.
+final bool kRankBarOnBest = true;
