@@ -146,3 +146,12 @@ String rankDayLine(RankDay d, int? top) {
   final name = d.level > 0 && !rankUnlocked(d.level, top) ? 'rang ${d.level}' : rankName(d.level);
   return '$when · $name · ${spanExact(d.activeMin)} actives${d.frozen ? ' · figé ❄' : ''}';
 }
+
+/// Le reste de la semaine : 168 h moins les 100 h de l'échelle des rangs = 68 h, pour le sommeil et la détente.
+const int kRestHoursMin = kWeekHoursMin - kRankMax * kRankStepMin;
+
+/// La part tracée de ces 68 h, en pour cent (100 au plus : dormir et souffler peuvent dépasser 68 h).
+int restTracedPct(WeekHours h) => (100 * (h.sleepMin + h.leisureMin) / kRestHoursMin).round().clamp(0, 100);
+
+/// La part tracée des 168 h.
+int weekTracedPct(WeekHours h) => (100 * h.trackedMin / kWeekHoursMin).round().clamp(0, 100);
