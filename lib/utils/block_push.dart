@@ -71,6 +71,11 @@ PushPlan? pushDay(List<PushSpan> others, PushSpan held, {int from = 0, bool stre
     }
     if (m.end > _dayEnd || _hit(fixed, m) != null) return null;
   }
+  return _pushSoft(soft, fixed, m);
+}
+
+/// [m] est posé : les autres se poussent. Null si l'un d'eux sort de la journée.
+PushPlan? _pushSoft(List<PushSpan> soft, List<PushSpan> fixed, PushSpan m) {
   // Seul un bloc touché par le bloc tenu, ou par un bloc déjà poussé, se pousse : deux blocs posés en parallèle le
   // restent tant que rien n'arrive sur eux.
   final moved = <String, int>{};
@@ -103,4 +108,50 @@ int? firstFree(List<PushSpan> blocks, int dur, {int from = 0, required int open,
   }
 
   return search(open, close) ?? search(math.max(open, from), _dayEnd);
+}
+
+/// Un trou de la liste (« 45 min libre ») reçoit un bloc : il s'y pose au début, raccourci s'il est trop long. Rien ne
+/// se pousse. [others] = la journée sans le bloc tenu, dont la place compte alors comme libre.
+PushPlan? dropInGap(List<PushSpan> others, ({int start, int end}) gap, int dur, {int from = 0}) {
+  var a = from, z = _dayEnd;
+  for (final o in others) {
+    if (o.end <= gap.start) a = math.max(a, o.end);
+    if (o.start >= gap.end) z = math.min(z, o.start);
+  }
+  if (z - a < math.min(kDragSnapMin, dur)) return null;
+  if (dur >= z - a) return PushPlan(a, z - a, const {});
+  return PushPlan(gap.start.clamp(a, z - dur), dur, const {});
+}
+
+/// Lâché entre deux lignes de la liste, avant ou après [targetId]. [spans] = toute la journée, bloc tenu compris s'il
+/// y est déjà. Descendre un bloc derrière ceux qui le suivent de près les fait remonter à sa place ; sinon il se pose
+/// là et les blocs souples suivants se poussent. Null = pas de place.
+PushPlan? dropBeside(List<PushSpan> spans, PushSpan held, String targetId, {required bool after, int from = 0}) {
+  final others = [for (final s in spans) if (s.id != held.id) s]..sort((a, b) => a.start.compareTo(b.start));
+  final was = [for (final s in spans) if (s.id == held.id) s].firstOrNull;
+  var i = others.indexWhere((s) => s.id == targetId);
+  if (i < 0) return null;
+  // « Avant C » juste derrière B = « après B » : une seule ligne d'insertion, un seul résultat.
+  if (!after && i > 0 && others[i - 1].end == others[i].start) {
+    i--;
+    after = true;
+  }
+  final o = others[i];
+  if (was != null && after && o.start > was.start) {
+    final mid = [for (final s in others) if (s.start > was.start && s.start <= o.start) s];
+    var end = was.end;
+    var tight = true;
+    for (final s in mid) {
+      if (s.fixed || s.start != end) tight = false;
+      end = s.end;
+    }
+    if (tight) {
+      final m = PushSpan(held.id, end - held.dur, held.dur);
+      return PushPlan(m.start, m.dur, {for (final s in mid) s.id: s.start - held.dur});
+    }
+  }
+  final m = PushSpan(held.id, after ? o.end : o.start, held.dur);
+  final fixed = [for (final s in others) if (s.fixed) s];
+  if (m.start < from || m.end > _dayEnd || _hit(fixed, m) != null) return null;
+  return _pushSoft([for (final s in others) if (!s.fixed) s], fixed, m);
 }

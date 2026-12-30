@@ -41,6 +41,9 @@ import 'package:productivitwo_v1/widgets/moment_card.dart';
 import 'package:productivitwo_v1/widgets/moment_item.dart';
 import 'package:productivitwo_v1/widgets/progress_bricks.dart' show StepDots;
 import 'package:productivitwo_v1/widgets/undo_snack.dart';
+import 'package:productivitwo_v1/widgets/block_tray.dart' show BlockTrayController;
+import 'package:productivitwo_v1/widgets/day_timeline_view.dart' show DayTimelineIo;
+import 'package:productivitwo_v1/widgets/program_list_drag.dart';
 import 'package:productivitwo_v1/utils/mode.dart' show DayMode;
 import 'package:productivitwo_v1/utils/recharge.dart' show isBasicNeedBlock, isSleepBlock, isSleepName;
 
@@ -73,6 +76,10 @@ class DailyScheduleView extends StatefulWidget {
   /// Tests d'écran : ce programme, sans rien lire ni écrire dans Firestore.
   @visibleForTesting
   final DailySchedule? preview;
+  /// La réserve de blocs sous la liste : avec elle, les blocs se glissent (`program_list_drag.dart`).
+  final BlockTrayController? tray;
+  @visibleForTesting
+  final DayTimelineIo? io;
 
   const DailyScheduleView(
       {super.key,
@@ -87,13 +94,33 @@ class DailyScheduleView extends StatefulWidget {
       this.visible = true,
       this.onlyToDo = false,
       this.onStop,
-      this.preview});
+      this.preview,
+      this.tray,
+      this.io});
 
   @override
   State<DailyScheduleView> createState() => _DailyScheduleViewState();
 }
 
-class _DailyScheduleViewState extends State<DailyScheduleView> {
+class _DailyScheduleViewState extends State<DailyScheduleView> with ProgramListDrag {
+  // ── Glisser (`ProgramListDrag`) ──
+  @override
+  late final DayTimelineIo dragIo = widget.io ?? DayTimelineIo.of(_sync);
+  @override
+  List<ScheduleBlock> get dragBlocks => _schedule?.blocks ?? const [];
+  @override
+  GlobalKey rowKey(String id) => _keyFor(id);
+  @override
+  Color dragColorOf(ScheduleBlock b, ColorScheme cs) => _colorOf(b, cs);
+  @override
+  void addDragged(ScheduleBlock b) => (_dayDoc ??= DailySchedule(date: widget.date, generatedBy: 'user')).blocks.add(b);
+  @override
+  void redrawDay() => _recompose();
+  @override
+  void openRow(ScheduleBlock b) => _openItem.settle(b.id, () => setState(() => _openItem.toggle(b.id, null)));
+  @override
+  Future<void> askRemove(ScheduleBlock b) => _removeBlock(b);
+
   late final _sync = FirestoreSync();
   DailySchedule? _schedule;
   // Journée vécue : le doc du lendemain apporte les blocs de la nuit (avant la
@@ -113,6 +140,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     }
     setState(() => _schedule = merged);
     if (_isToday) widget.logic.todayBlocks = merged?.blocks ?? [];
+    tellTray();
   }
   StreamSubscription<DailySchedule?>? _sub;
   StreamSubscription<Map<String, dynamic>>? _metaSub;
@@ -176,10 +204,12 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     // Expose « scroll vers HH:mm » au parent (saut minimap de la jauge).
     widget.onRegisterScrollToMinute?.call(_scrollToMinute);
     if (widget.preview != null) {
-      _schedule = widget.preview;
+      _schedule = _dayDoc = widget.preview;
+      tellTray();
     } else {
       _listen();
     }
+    attachDrag();
     // Un chrono lancé / arrêté redessine aussitôt le bloc en cours (bug user
     // 2026-11-02 : dans la feuille Programme, rien ne bougeait avant la minute).
     widget.logic.addListener(_onLogic);
@@ -192,16 +222,21 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
   }
 
   void _listen() {
-    _sub = _sync.streamDailySchedule(widget.date).listen((s) {
+    _sub = dragIo.stream(widget.date).listen((s) {
       if (!mounted) return;
-      _dayDoc = s;
-      _recompose();
+      whenDropped(() {
+        _dayDoc = s;
+        _recompose();
+      });
     });
-    _nextSub = _sync.streamDailySchedule(nextYmd(widget.date)).listen((s) {
+    _nextSub = dragIo.stream(nextYmd(widget.date)).listen((s) {
       if (!mounted) return;
-      _nextDoc = s;
-      _recompose();
+      whenDropped(() {
+        _nextDoc = s;
+        _recompose();
+      });
     });
+    if (widget.io != null) return;
     _metaSub = _sync.streamMetaDoc().listen((m) {
       final raw = m['mirrorActivities'];
       if (raw is! Map || !mounted) return;
@@ -223,7 +258,14 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
   }
 
   @override
+  void didUpdateWidget(DailyScheduleView old) {
+    super.didUpdateWidget(old);
+    swapTray(old.tray);
+  }
+
+  @override
   void dispose() {
+    detachDrag();
     widget.logic.removeListener(_onLogic);
     _nowTick?.cancel();
     _sub?.cancel();
@@ -688,7 +730,8 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     // Liste 48 px (handoff iOS 2026-09 § 3.3) : sans titre de section, la
     // rangée « Ajouter un bloc » remplace le « + » de l'en-tête.
     final bare = widget.title.isEmpty;
-    return Column(
+    if (visible.isEmpty) dragRows = const [];
+    return dragArea(Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!bare)
@@ -746,6 +789,12 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
             final nowAtEnd = _isToday && nowBlock == null && nowIndex == -1;
             if (nowAtEnd) nowIndex = rows.length;
             final free = widget.onlyToDo ? const <String, ({int start, int end})>{} : freeSlots(visible, nowMin: _isToday ? nowMin : null);
+            dragRows = [
+              for (final b in rows) ...[
+                if (free[b.id] case final slot?) (id: b.id, gap: slot),
+                (id: b.id, gap: null),
+              ],
+            ];
             return Column(children: [
               if (fold.folded.isNotEmpty) _earlierRow(cs, fold.folded),
               if (_isToday && _showEarlier && foldEarlierBlocks(visible, nowMin).folded.isNotEmpty)
@@ -753,7 +802,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
               for (var i = 0; i < rows.length; i++) ...[
                 if (i == nowIndex)
                   KeyedSubtree(key: _nowKey, child: _nowLine(now)),
-                if (free[rows[i].id] case final slot?) _freeRow(cs, slot),
+                if (free[rows[i].id] case final slot?) dragGap(rows[i].id, slot, _freeRow(cs, slot)),
                 // GlobalKey par bloc : cible du saut minimap (jauge) ; le
                 // bloc qui porte le trait est aussi la cible de l'auto-scroll.
                 if (nowBlock != null && rows[i].id == nowBlock.id)
@@ -784,7 +833,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
         if (asideLabel(aside) != null && !widget.onlyToDo) _asideRow(cs, aside),
         if (bare && !widget.onlyToDo) _addRow(cs),
       ],
-    );
+    ));
   }
 
   /// « 1 h 05 fait · Marquer fait ? » : le temps de chrono a atteint le seuil
@@ -1156,15 +1205,16 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
         // ajuster le bloc — heure et durée se changent SANS pénalité.
         child: block.kind == 'session'
             ? GestureDetector(onTap: () => _openSessionBlock(context, block), child: _blockLine(context, cs, block, nowInside: nowInside))
-            : MomentItem(
+            : dragRow(block, open: _openItem.isOpen(block.id, null), MomentItem(
                 key: _openItem.keyFor(block.id),
                 padding: EdgeInsets.zero,
                 open: _openItem.isOpen(block.id, null),
                 collapsed: _blockLine(context, cs, block, nowInside: nowInside),
                 expanded: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _blockCard(context, cs, block)),
-                onToggle: () => _openItem.settle(block.id, () => setState(() => _openItem.toggle(block.id, null))),
-                onLongPress: block.status == 'pending' && !block.isPrep ? () => _showAdjustSheet(context, block) : null,
-              ),
+                onToggle: () => openRow(block),
+                // Avec la réserve, l'appui long tient le bloc : l'ajustement est dans le bloc ouvert.
+                onLongPress: !canDrag && block.status == 'pending' && !block.isPrep ? () => _showAdjustSheet(context, block) : null,
+              )),
       ),
     );
   }
@@ -1390,7 +1440,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                   Text(
-                    '${block.startTime} → ${_clockOfMin(startMin + block.durationMin)}'
+                    '${hourChanged(block) ? _clockOfMin(startShown(block)) : block.startTime} → ${_clockOfMin(startShown(block) + durShown(block))}'
                     '${nowInside && block.durationMin < 10 ? ' · reste ${startMin + block.durationMin - nowMin} min' : current ? ' · en cours' : ''}',
                     maxLines: 1,
                     softWrap: false,
@@ -1398,14 +1448,14 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                       fontSize: 12.5,
                       fontWeight: current ? FontWeight.w700 : FontWeight.w500,
                       fontFeatures: const [FontFeature.tabularFigures()],
-                      color: current ? primary : hourColor,
+                      color: hourChanged(block) ? (dark ? kChangedHour : const Color(0xFF9A6A00)) : current ? primary : hourColor,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text.rich(
                       TextSpan(children: [
-                        TextSpan(text: fmtMin(block.durationMin)),
+                        TextSpan(text: fmtMin(durShown(block))),
                         // Réel attribuable au bloc (action → tâche → activité).
                         if (loggedMin > 0)
                           TextSpan(
@@ -1443,7 +1493,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                   // Coche 24 px. Le bloc en cours garde une vraie coche (cerclée
                   // de la couleur primaire) : un point seul ne se lisait pas
                   // comme « à cocher » et cachait la feuille de la tâche.
-                  GestureDetector(
+                  ownFinger(GestureDetector(
                     onTap: () => _toggleDone(block),
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
@@ -1480,7 +1530,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                         ),
                       ),
                     ),
-                  ),
+                  )),
                   // Pastille catégorie 8 px
                   Padding(
                     padding: const EdgeInsets.only(top: 8, right: 10),
@@ -1523,7 +1573,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                   // ▶ lancer (chrono + focus tâche) — le bloc en cours a son
                   // grand bouton dessous (`_currentButton`).
                   if (launchable)
-                    GestureDetector(
+                    ownFinger(GestureDetector(
                       onTap: () {
                         HapticFeedback.lightImpact();
                         widget.onLaunch!(block);
@@ -1533,11 +1583,11 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
                         padding: const EdgeInsets.only(left: 8, top: 2),
                         child: Icon(Icons.play_circle_outline, size: 20, color: color),
                       ),
-                    ),
+                    )),
                 ]),
                 if (block.status == 'pending' && !block.noAutoWin && _suggested.containsKey(block.id))
-                  _suggestRow(cs, block, _suggested[block.id]!),
-                if (canLaunch && current) _currentButton(block, color),
+                  ownFinger(_suggestRow(cs, block, _suggested[block.id]!)),
+                if (canLaunch && current) ownFinger(_currentButton(block, color)),
                 if (nowInside) _nowZone(context, cs, block, now, startMin),
               ],
             ),
@@ -1746,7 +1796,7 @@ class _DailyScheduleViewState extends State<DailyScheduleView> {
     // Sans compte Firebase, le flux est vide (pas « pas de programme ») : le
     // programme ne vit que dans le cloud — dire la vraie cause (constaté :
     // session Apple expirée, l'utilisateur a cherché un bug d'affichage).
-    final offline = _sync.uid == null;
+    final offline = widget.io == null && _sync.uid == null;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: offline ? null : () => _addManualBlock(context),
