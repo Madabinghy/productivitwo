@@ -13,7 +13,6 @@ import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, 
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
-import 'package:productivitwo_v1/widgets/rank_grid_sheet.dart';
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
@@ -537,7 +536,7 @@ class WeekHoursHero extends StatelessWidget {
                   label: 'Rang ${r.level} sur $kRankMax, ${r.name} · ${ranksFound(r.level, rn.top)} rangs découverts · touche pour les voir',
                   child: InkWell(
                     key: const ValueKey('rank-tile-title'),
-                    onTap: () => showRankGridSheet(context, logic, h),
+                    onTap: () => showHoursRankSheet(context, logic, h, ranksOnly: true),
                     child: ExcludeSemantics(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(14, 14, 4, 5),
