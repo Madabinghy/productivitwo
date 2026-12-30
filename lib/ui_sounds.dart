@@ -18,7 +18,13 @@ enum UiSound {
   rankUp('ui_rank_up.wav'),
 
   /// Un rang perdu.
-  rankDown('ui_rank_down.wav');
+  rankDown('ui_rank_down.wav'),
+
+  /// Un bloc du programme qui change de quart d'heure sous le doigt (très discret).
+  blockTick('ui_block_tick.wav'),
+
+  /// Un bloc posé dans la journée.
+  blockDrop('ui_block_drop.wav');
 
   const UiSound(this.file);
   final String file;

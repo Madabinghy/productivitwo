@@ -102,7 +102,7 @@ void main() {
   testWidgets('Paramètres : l\'interrupteur coupe tout, « Écouter » joue chaque son et dit le résultat', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: UiSoundsSetting())));
-    expect(find.text('Coche, +1, tir du Sniper, rang · au volume du téléphone'), findsOneWidget);
+    expect(find.text('Coche, +1, tir du Sniper, rang, blocs · au volume du téléphone'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-ui-sound-status')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('settings-ui-sound-hit')));

@@ -40,6 +40,7 @@ import 'package:productivitwo_v1/widgets/chain_screen.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart' show livedDate, livedDayStart, mergeLivedDay, nextYmd;
 import 'package:productivitwo_v1/utils/evening_ledger.dart';
 import 'package:productivitwo_v1/widgets/daily_schedule_view.dart';
+import 'package:productivitwo_v1/widgets/block_tray.dart';
 import 'package:productivitwo_v1/widgets/day_timeline_view.dart';
 import 'package:productivitwo_v1/widgets/gcal_settings_sheet.dart';
 import 'package:productivitwo_v1/widgets/focus_screen.dart';
@@ -2331,13 +2332,17 @@ class TodayViewState extends State<TodayView> {
     final text3 = dark ? kBText3 : cs.onSurface.withOpacity(.55);
     // « Demain » bascule DANS la feuille (retour user 2026-10-30) : la page ne bouge pas.
     var tomorrow = false;
+    // Une réserve de blocs par jour affiché, sous la frise.
+    final trays = <String, BlockTrayController>{};
     showFiche<void>(context, builder: (ctx, scroll) {
       return StatefulBuilder(builder: (ctx, setLocal) {
         final date = tomorrow ? _ymd(widget.logic.livedToday.add(const Duration(days: 1))) : widget.logic.livedTodayYmd;
-        return ListView(
+        final tray = _timeline ? trays.putIfAbsent(date, BlockTrayController.new) : null;
+        final list = ListView(
           controller: scroll,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
           children: _programSection(cs, link, text3, date,
+              tray: tray,
               tomorrow: tomorrow,
               onToggleDay: () => setLocal(() => tomorrow = !tomorrow),
               refresh: () {
@@ -2345,21 +2350,48 @@ class TodayViewState extends State<TodayView> {
                 if (mounted) setState(() {});
               }),
         );
+        return tray == null
+            ? list
+            : Column(children: [
+                Expanded(child: list),
+                BlockTray(key: ValueKey('tray-$date'), controller: tray, logic: widget.logic, date: date),
+              ]);
       });
     }).whenComplete(() {
       _programOpen = false;
+      for (final t in trays.values) {
+        t.dispose();
+      }
       if (mounted) setState(() {});
     });
   }
 
-  /// En-tête, liste ou frise, bascule liste ⇄ frise. [tomorrow] / [onToggleDay] :
+  /// En-tête, bascule liste ⇄ frise, puis l'une ou l'autre. [tomorrow] / [onToggleDay] :
   /// la feuille bascule elle-même entre aujourd'hui et demain ; sans eux, la page.
   List<Widget> _programSection(ColorScheme cs, Color link, Color text3, String date,
-      {bool? tomorrow, VoidCallback? onToggleDay, required VoidCallback refresh}) {
+      {bool? tomorrow, VoidCallback? onToggleDay, required VoidCallback refresh, BlockTrayController? tray}) {
     final t = tomorrow ?? _showTomorrow;
     return [
       _programHeader(cs, link, text3, tomorrow: t, onToggleDay: onToggleDay),
-      const SizedBox(height: 8),
+      const SizedBox(height: 4),
+      // Liste ⇄ frise, persistée. En tête depuis que la frise se manipule (2026-12-30).
+      SegmentedButton<bool>(
+        key: const ValueKey('program-view'),
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+            visualDensity: VisualDensity.compact, textStyle: TextStyle(fontFamily: kAppFont, fontSize: 13, fontWeight: FontWeight.w700)),
+        segments: const [
+          ButtonSegment(value: false, icon: Icon(Icons.view_list_outlined, size: 16), label: Text('Liste')),
+          ButtonSegment(value: true, icon: Icon(Icons.calendar_view_day_outlined, size: 16), label: Text('Frise')),
+        ],
+        selected: {_timeline},
+        onSelectionChanged: (v) {
+          _timeline = v.first;
+          refresh();
+          SharedPreferences.getInstance().then((p) => p.setBool(_timelinePrefKey, _timeline));
+        },
+      ),
+      const SizedBox(height: 10),
       // key par date : force un nouveau state (nouveau stream Firestore)
       // quand on bascule aujourd'hui ↔ demain.
       if (_timeline)
@@ -2368,6 +2400,7 @@ class TodayViewState extends State<TodayView> {
           date: date,
           logic: widget.logic,
           visible: widget.visible,
+          tray: tray,
           // ▶ n'a de sens que pour le jour même (chrono maintenant).
           onLaunch: t ? null : widget.onLaunch,
           onOpenSource: widget.onOpenSource,
@@ -2387,21 +2420,6 @@ class TodayViewState extends State<TodayView> {
               ? 'Rien de prévu pour demain.\nTouche pour ajouter un bloc, ou demande à Claude/ORION de planifier ta journée.'
               : _domainsPlaceholder(),
         ),
-      // Bascule liste ⇄ frise en fin de section (§ 3.3), persistée.
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton.icon(
-          icon: Icon(_timeline ? Icons.view_list_outlined : Icons.calendar_view_day_outlined, size: 16),
-          label: Text(_timeline ? 'Voir en liste' : 'Voir en frise'),
-          style: TextButton.styleFrom(
-              foregroundColor: link, textStyle: TextStyle(fontFamily: kAppFont, fontSize: 13, fontWeight: FontWeight.w600)),
-          onPressed: () {
-            _timeline = !_timeline;
-            refresh();
-            SharedPreferences.getInstance().then((p) => p.setBool(_timelinePrefKey, _timeline));
-          },
-        ),
-      ),
     ];
   }
 

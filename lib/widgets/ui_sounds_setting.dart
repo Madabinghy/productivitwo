@@ -31,7 +31,7 @@ class _UiSoundsSettingState extends State<UiSoundsSetting> {
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.music_note_outlined),
           title: const Text('Sons de l\'app'),
-          subtitle: Text(UiSounds.enabled ? 'Coche, +1, tir du Sniper, rang · au volume du téléphone' : 'Coupés · les vibrations restent'),
+          subtitle: Text(UiSounds.enabled ? 'Coche, +1, tir du Sniper, rang, blocs · au volume du téléphone' : 'Coupés · les vibrations restent'),
           value: UiSounds.enabled,
           onChanged: (v) async {
             await UiSounds.setEnabled(v);
@@ -58,6 +58,8 @@ class _UiSoundsSettingState extends State<UiSoundsSetting> {
                       (UiSound.hit, 'Touché'),
                       (UiSound.rankUp, 'Rang gagné'),
                       (UiSound.rankDown, 'Rang perdu'),
+                      (UiSound.blockTick, 'Bloc qui glisse'),
+                      (UiSound.blockDrop, 'Bloc posé'),
                     ])
                       OutlinedButton(
                         key: ValueKey('settings-ui-sound-${sound.name}'),

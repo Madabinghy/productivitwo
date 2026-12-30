@@ -3107,6 +3107,21 @@ une ligne par mois (plus bas en vert, moyenne en trait blanc, plus haut ; tap = 
 trop de trous ; à défaut 7 jours après le premier chrono ; 400 jours au plus). Logique pure `utils/rank_history.dart`. Rien d'autre à
 ajouter en statistiques (choix assumé), et pas dans Aujourd'hui. Tests : `test/rank_history_test.dart`.
 
+## Blocs à glisser au doigt (2026-12-30, maquette validée « Blocs à glisser »)
+
+Demande user : « un petit côté ludique, sans gros projet de gamification ». La FRISE d'une journée (`day_timeline_view.dart` : feuille
+Programme en mode « Frise », écran « Planifier » d'un jour) se manipule ; ni points ni badges. REMPLACE l'ancien mode édition à poignées.
+- **Maintenir** un bloc (190 ms) le décolle : il suit le doigt (`_ghostWidget`, overlay) avec ses heures, sa place en pointillés, les autres
+  se poussent en direct, l'écran défile aux bords. **Tirer son bord bas** = sa durée. **Toucher** = la barre d'actions (heure exacte…).
+- **Réserve** en bas (`BlockTray`, `BlockTrayController`, `widgets/block_tray.dart` ; cartes = `trayItems`, `utils/tray_items.dart` : Deep
+  work · Petites choses · Détente, activités avec ce qu'il leur reste) : glisser une carte vers la journée, ou la toucher = premier trou de la
+  journée active. Ramener un bloc en bas l'enlève (à l'instant ou jour à venir : direct ; bloc d'aujourd'hui : « Pourquoi ? »). Les
+  messages et « Annuler » s'y lisent.
+- Règles pures `utils/block_push.dart` (`pushDay`, `firstFree`) : pas de 15 min, rien dans le passé ; ne bougent pas : fait, commencé, rendez-vous
+  d'agenda, séance 🎯, Sommeil, prépa. Un bloc poussé sans place passe après l'obstacle ; aucune place = rien ne bouge.
+- Écriture d'un geste en une fois : `FirestoreSync.placeScheduleBlocks`. Sons `UiSound.blockTick` / `blockDrop`, vibrations.
+Tests : `test/block_push_test.dart`, `test/day_timeline_drag_test.dart` (`DayTimelineIo`, `SHOT_DIR=<dossier>` y dépose des captures).
+
 ## Heures actives : projets et bien-être (2026-12-29, maquette validée, choix « une barre, deux couleurs »)
 
 Demande user : voir, dans les heures actives, ce qui va aux projets et ce qui va à soi. **Deux côtés, UN rang** : le rang compte les deux.
