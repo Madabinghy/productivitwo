@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_logic.dart';
+import 'package:productivitwo_v1/gamification_flags.dart' show kRankBarOnBest;
 import 'package:productivitwo_v1/hours_rank_now.dart';
 import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/models.dart';
@@ -12,7 +13,7 @@ import 'package:productivitwo_v1/utils/week_priority.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, hoursKindInk, kRankGold;
 
-/// Les heures actives sur l'échelle des 25 rangs, en UNE barre à deux couleurs (maquette validée 2026-12-29, choix B) :
+/// Les heures actives sur l'échelle des rangs, jusqu'au meilleur rang atteint, en UNE barre à deux couleurs (maquette validée 2026-12-29, choix B) :
 /// les projets puis le bien-être, chacun à la couleur du domaine qui y pèse le plus. Un seul rang : il compte les deux.
 class ActiveSidesBar extends StatelessWidget {
   final WeekHours h;
@@ -22,13 +23,18 @@ class ActiveSidesBar extends StatelessWidget {
 
   /// Le sommeil à dépasser, en minutes : un trait blanc sur la barre (null = pas de trait).
   final int? goalMin;
-  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin});
+
+  /// Le meilleur rang atteint (`rankBarScale`) ; null = la barre va jusqu'au rang 25.
+  final int? top;
+  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin, this.top});
 
   @override
   Widget build(BuildContext context) {
     final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .7);
+    final scale = rankBarScale(h.activeMin, kRankBarOnBest ? top : null);
+    final max = scale.cells > level ? scale.cells : level;
     return _Running(on: isActiveKind(h.nowKind), builder: (context, t) => Semantics(
-      label: 'Heures actives ${spanExact(h.activeMin)}, rang $level sur $kRankMax · projets ${spanExact(h.projectMin)} · bien-être ${spanExact(h.wellMin)}',
+      label: 'Heures actives ${spanExact(h.activeMin)}, rang $level sur $max${scale.line == null ? '' : ' · ${scale.line}'} · projets ${spanExact(h.projectMin)} · bien-être ${spanExact(h.wellMin)}',
       child: ExcludeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
@@ -47,35 +53,80 @@ class ActiveSidesBar extends StatelessWidget {
             Text.rich(
               TextSpan(text: 'rang ', children: [
                 TextSpan(text: '$level', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kRankGold)),
-                const TextSpan(text: ' / $kRankMax'),
+                TextSpan(text: ' / $max'),
               ]),
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute),
             ),
           ]),
           const SizedBox(height: 7),
-          SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h), goal: goalMin, running: h.nowKind, t: t))),
+          Row(children: [
+            Expanded(
+              flex: scale.cells,
+              child: SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h), cells: scale.cells, goal: goalMin, running: h.nowKind, t: t))),
+            ),
+            if (scale.next != null) ...[
+              const SizedBox(width: 5),
+              Expanded(child: _NextRank(rank: scale.next!, fill: scale.nextFill)),
+            ],
+          ]),
           const SizedBox(height: 7),
           Wrap(spacing: 16, runSpacing: 2, children: [
             _part('active-sides-project', 'Projets', HoursKind.active, h.projectMin, h, t),
             _part('active-sides-well', 'Bien-être', HoursKind.well, h.wellMin, h, t),
           ]),
+          if (scale.line != null) ...[
+            const SizedBox(height: 4),
+            Text(scale.line!, key: const ValueKey('active-sides-record'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mute)),
+          ],
         ]),
       ),
     ));
   }
 }
 
+/// La case dorée au bout de la barre : le prochain rang à débloquer. Elle se remplit une fois le record égalé.
+class _NextRank extends StatelessWidget {
+  final int rank;
+  final double fill;
+  const _NextRank({required this.rank, required this.fill});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('active-sides-next'),
+        height: 14,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(5)),
+        foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: kRankGold, width: 1.3)),
+        child: Stack(alignment: Alignment.center, children: [
+          Positioned.fill(
+            child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: fill, child: const ColoredBox(color: Color(0xFF7D6320))),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('$rank', textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 9.5, height: 1, fontWeight: FontWeight.w800, color: kRankGold)),
+            ),
+          ),
+        ]),
+      );
+}
+
 class _SidesPainter extends CustomPainter {
   final int project, well;
+
+  /// Le nombre de rangs de la barre.
+  final int cells;
   final int? goal;
   final Color projectCol, wellCol;
   final HoursKind running;
   final Animation<double>? t;
-  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol, {this.goal, required this.running, this.t}) : super(repaint: t);
+  _SidesPainter(this.project, this.well, this.projectCol, this.wellCol, {required this.cells, this.goal, required this.running, this.t}) : super(repaint: t);
 
   @override
   void paint(Canvas canvas, Size size) {
-    const gap = 1.5, top = kRankMax * kRankStepMin;
+    const gap = 1.5;
+    final top = cells * kRankStepMin;
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(5)));
     double x(int min) => size.width * math.min(1, min / top);
@@ -87,18 +138,19 @@ class _SidesPainter extends CustomPainter {
     if (project > 0 && well > 0) _split(canvas, x(project), size.height);
     // Un cran par rang.
     final cut = Paint()..color = const Color(0xFF0E1813);
-    for (var i = 1; i < kRankMax; i++) {
-      canvas.drawRect(Rect.fromLTWH(size.width * i / kRankMax - gap / 2, 0, gap, size.height), cut);
+    for (var i = 1; i < cells; i++) {
+      canvas.drawRect(Rect.fromLTWH(size.width * i / cells - gap / 2, 0, gap, size.height), cut);
     }
     canvas.restore();
-    // Le sommeil à dépasser : un trait qui sort de la barre, pour ne pas le confondre avec un cran.
-    if (goal != null) {
+    // Le sommeil à dépasser : un trait qui sort de la barre, pour ne pas le confondre avec un cran. Au-delà du
+    // meilleur rang, il n'est pas dessiné : l'objectif en haut de la page le dit déjà.
+    if (goal != null && goal! <= top) {
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x(goal!) - 1, -4, x(goal!) + 1, size.height + 4), const Radius.circular(1)), Paint()..color = Colors.white);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SidesPainter o) => o.project != project || o.goal != goal || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol || o.running != running || o.t != t;
+  bool shouldRepaint(covariant _SidesPainter o) => o.cells != cells || o.project != project || o.goal != goal || o.well != well || o.projectCol != projectCol || o.wellCol != wellCol || o.running != running || o.t != t;
 }
 
 /// Le reflet (animation A, maquette validée 2026-12-30) : quand un chrono tourne, une lumière glisse dans la partie
@@ -207,7 +259,7 @@ Widget _part(String key, String label, HoursKind kind, int min, WeekHours h, Ani
     ]);
 
 /// Le reste de la semaine (maquette validée 2026-12-30) : les 68 h qui complètent les 100 h de la barre des rangs, avec ce
-/// qui en est tracé en sommeil et en détente. Mêmes cases de 4 h : la barre fait 68 % de la largeur de l'autre.
+/// qui en est tracé en sommeil et en détente. Des cases de 4 h, sur 68 % de la largeur : le pourcentage tient à droite.
 class RestBar extends StatelessWidget {
   final WeekHours h;
   const RestBar({super.key, required this.h});
@@ -461,7 +513,7 @@ class _ActiveSidesSheetState extends State<ActiveSidesSheet> {
       const SizedBox(height: 4),
       Text('Touche pour ranger un domaine d’un côté ou de l’autre.', style: TextStyle(fontSize: 13.5, color: mute)),
       const SizedBox(height: 16),
-      ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level),
+      ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level, top: logic.hoursRankTop),
       const SizedBox(height: 14),
       for (final d in domains) row(d),
       const SizedBox(height: 12),

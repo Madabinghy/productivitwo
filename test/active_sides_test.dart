@@ -140,7 +140,7 @@ void main() {
     expect(t.widget<Text>(find.byKey(const ValueKey('rest-leisure'))).textSpan!.toPlainText(), 'Détente 7 h');
     expect(t.widget<Text>(find.byKey(const ValueKey('rest-pct'))).textSpan!.toPlainText(), '82 % tracé');
     expect(t.widget<Text>(find.byKey(const ValueKey('week-traced'))).textSpan!.toPlainText(), 'Semaine tracée 98 h sur 168 h · 58 %');
-    // Même échelle que la barre des rangs : 68 h font 68 % de ses 100 h.
+    // Meilleur rang pas encore lu : la barre des rangs fait toute la largeur, celle des 68 h en fait 68 %.
     expect(t.getSize(find.byKey(const ValueKey('rest-bar'))).width / t.getSize(find.byKey(const ValueKey('active-sides-bar'))).width, closeTo(.68, .005));
     await save('carte');
     await t.tap(find.byKey(const Key('hours-tile')));
@@ -152,6 +152,63 @@ void main() {
     await t.tap(find.byKey(const ValueKey('week-hours-sort')));
     await t.pumpAndSettle();
     expect(find.text('Ce qui compte pour toi'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  test('la barre va jusqu\'au meilleur rang, la case dorée est le suivant', () {
+    String of(int hours, int? top) {
+      final b = rankBarScale(hours * 60, top);
+      return '${b.cells} ${b.next} ${b.nextFill} ${b.line}';
+    }
+
+    expect(of(50, 17), '17 18 0.0 Ton record : rang 17 à 68 h');
+    expect(of(70, 17), '17 18 0.5 Record égalé · rang 18 à 72 h');
+    // Record battu : la barre s'allonge d'elle-même, même avant que le compte le retienne.
+    expect(of(73, 17), '18 19 0.25 Record égalé · rang 19 à 76 h');
+    expect(of(2, 0), '1 2 0.0 Ton premier rang 1 à 4 h');
+    // Au sommet, plus rien à débloquer ; meilleur rang pas encore lu : les 25 rangs.
+    expect(of(50, 25), '25 null 0.0 null');
+    expect(of(50, null), '25 null 0.0 null');
+  });
+
+  testWidgets('la barre à l\'écran : 12 / 17, record égalé, débutant, grand texte', (t) async {
+    final dir = Platform.environment['SHOT_DIR'];
+    if (dir != null) await inter();
+    WeekHours hours(int project, int well) =>
+        WeekHours(activeMin: project + well, wellMin: well, sleepMin: 49 * 60, leisureMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const [], nowKind: HoursKind.free);
+    final shot = GlobalKey();
+    Future<void> show(double scale) => t.pumpWidget(MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+                body: SingleChildScrollView(
+                    child: RepaintBoundary(
+                        key: shot,
+                        child: SizedBox(
+                          width: 320,
+                          child: Column(children: [
+                            ActiveSidesBar(h: hours(1980, 1020), level: 12, top: 17, goalMin: 49 * 60),
+                            const SizedBox(height: 24),
+                            ActiveSidesBar(h: hours(2790, 1410), level: 17, top: 17, goalMin: 49 * 60),
+                            const SizedBox(height: 24),
+                            ActiveSidesBar(h: hours(330, 240), level: 2, top: 3, goalMin: 49 * 60),
+                          ]),
+                        )))),
+          ),
+        ));
+    await show(1);
+    expect(find.text('rang 12 / 17', findRichText: true), findsOneWidget);
+    expect(find.text('rang 17 / 17', findRichText: true), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('active-sides-next')), matching: find.text('18')), findsNWidgets(2));
+    expect(find.text('Ton record : rang 3 à 12 h'), findsOneWidget);
+    if (dir != null) {
+      await t.runAsync(() async {
+        final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/record.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+    await show(1.3);
     expect(t.takeException(), isNull);
   });
 
