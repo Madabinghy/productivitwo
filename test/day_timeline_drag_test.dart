@@ -31,6 +31,7 @@ void main() {
   late StreamController<DailySchedule?> stream;
   late List<String> log;
   late List<UiSound> sounds;
+  late Map<String, String> memory;
   late BlockTrayController tray;
 
   ScheduleBlock b(String id, String at, int min, {String? gcal, String? activityId, String? time}) =>
@@ -47,6 +48,7 @@ void main() {
     doc = blocks;
     log = [];
     sounds = [];
+    memory = {};
     UiSounds.debugOnPlay = sounds.add;
     addTearDown(() => UiSounds.debugOnPlay = null);
     stream = StreamController<DailySchedule?>();
@@ -83,6 +85,13 @@ void main() {
         doc.firstWhere((x) => x.id == id).status = s;
         emit();
       },
+      link: (y, x) async {
+        log.add('link ${x.id} ${x.activityId}');
+        doc[doc.indexWhere((d) => d.id == x.id)] = x;
+        if (x.gcalEventId != null && x.activityId != null) memory[x.title.toLowerCase()] = x.activityId!;
+        emit();
+      },
+      forget: (title) async => memory.remove(title.toLowerCase()),
     );
     emit();
     await t.pumpWidget(RepaintBoundary(
@@ -263,6 +272,94 @@ void main() {
     await t.tap(find.byKey(const ValueKey('tray-small')));
     await t.pumpAndSettle();
     expect(times(), contains('Petites choses 14:15 45'));
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('une activité lâchée sur un rendez-vous s’y associe : ni heure ni titre ne bougent, « Annuler » la retire', (t) async {
+    await pump(t, sample());
+    await t.tap(find.byKey(const ValueKey('tray-domain-s')));
+    await Scrollable.ensureVisible(t.element(block('Dentiste')), alignment: .5);
+    await t.pumpAndSettle();
+    final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('tray-m'))));
+    await g.moveBy(const Offset(0, -30));
+    await g.moveTo(t.getCenter(block('Dentiste')));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(find.text('Associer à « Dentiste »'), findsOneWidget);
+    await capture(t, 'associer');
+    await g.up();
+    await t.pumpAndSettle();
+    expect(log, ['link Dentiste m']);
+    expect(times(), 'Deep 09:00 90 · Repas 11:00 60 · Dentiste 13:00 60 · Sport 15:00 60');
+    expect(memory, {'dentiste': 'm'});
+    expect(find.text('Dentiste compte pour Marche'), findsOneWidget);
+    await capture(t, 'associe');
+    await t.tap(find.byKey(const ValueKey('tray-undo')));
+    await t.pumpAndSettle();
+    expect(doc.firstWhere((x) => x.id == 'Dentiste').activityId, isNull);
+    expect(memory, isEmpty);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('un Deep work ne s’associe pas à un rendez-vous, une activité sur un bloc souple le pousse', (t) async {
+    await pump(t, sample());
+    await Scrollable.ensureVisible(t.element(block('Dentiste')), alignment: .5);
+    await t.pumpAndSettle();
+    var g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('tray-small'))));
+    await g.moveBy(const Offset(0, -30));
+    await g.moveTo(t.getCenter(block('Dentiste')));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('Associer'), findsNothing);
+    await g.cancel();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('tray-domain-s')));
+    await t.pumpAndSettle();
+    g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('tray-m'))));
+    await g.moveBy(const Offset(0, -30));
+    await g.moveTo(t.getCenter(block('Repas')));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('Associer'), findsNothing);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(log.where((l) => l.startsWith('link')), isEmpty);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('toucher un bloc : « Associer une activité », puis « Aucune activité »', (t) async {
+    await pump(t, [...sample(), b('Dentiste2', '17:00', 60, gcal: 'y')..title = 'Dentiste']);
+    await Scrollable.ensureVisible(t.element(block('Dentiste')), alignment: .5);
+    await t.pumpAndSettle();
+    await t.tap(block('Dentiste'));
+    await t.pumpAndSettle();
+    await capture(t, 'barre');
+    await t.tap(find.text('Associer une activité'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Marche').last);
+    await t.pumpAndSettle();
+    expect(log, ['link Dentiste m', 'link Dentiste2 m']);
+    expect(find.text('Dentiste compte pour Marche · et 1 autre du même nom'), findsOneWidget);
+    await t.tap(block('Dentiste'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Activité : Marche'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aucune activité'));
+    await t.pumpAndSettle();
+    expect(doc.where((x) => x.title == 'Dentiste').map((x) => x.activityId), [null, null]);
+    expect(memory, isEmpty);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('un bloc de temps garde son mode et prend l’activité dans son titre', (t) async {
+    await pump(t, [b('Deep work', '09:00', 90, time: 'deep')]);
+    await t.tap(block('Deep work'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Associer une activité'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Kingdom').last);
+    await t.pumpAndSettle();
+    expect(doc.single.timeBlock, 'deep');
+    expect(doc.single.activityId, 'k');
+    expect(doc.single.title, 'Deep work · Kingdom');
+    expect(times(), 'Deep work · Kingdom 09:00 90');
     await t.pump(const Duration(seconds: 7));
   });
 }

@@ -13,6 +13,7 @@ import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/utils/block_push.dart';
+import 'package:productivitwo_v1/utils/block_stack.dart';
 import 'package:productivitwo_v1/utils/challenge_reminders.dart';
 import 'package:productivitwo_v1/utils/interventions.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
@@ -23,6 +24,7 @@ import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/routine_match.dart';
 import 'package:productivitwo_v1/utils/schedule_suggest.dart';
+import 'package:productivitwo_v1/utils/today_logic.dart' show applyMirrorMemory, mirrorKey;
 import 'package:productivitwo_v1/widgets/gcal_settings_sheet.dart';
 import 'package:productivitwo_v1/widgets/plan_day_screen.dart';
 import 'package:productivitwo_v1/widgets/remove_block_sheet.dart';
@@ -55,7 +57,29 @@ class DayTimelineIo {
   final Future<DayWindow> Function() window;
   final Future<List<SessionTemplate>> Function() templates;
   final DateTime Function() now;
-  const DayTimelineIo({required this.stream, required this.place, required this.setStatus, required this.window, required this.templates, this.now = DateTime.now});
+
+  /// Écrit l'activité d'un bloc ; celle d'un rendez-vous est retenue pour ses prochaines occurrences.
+  final Future<void> Function(String ymd, ScheduleBlock b) link;
+
+  /// Oublie l'activité retenue pour les rendez-vous de ce titre.
+  final Future<void> Function(String title) forget;
+
+  /// Mémoire « titre de rendez-vous → activité ».
+  final Stream<Map<String, String>> Function() memory;
+  const DayTimelineIo(
+      {required this.stream,
+      required this.place,
+      required this.setStatus,
+      required this.window,
+      required this.templates,
+      this.now = DateTime.now,
+      this.link = _noLink,
+      this.forget = _noForget,
+      this.memory = _noMemory});
+
+  static Future<void> _noLink(String _, ScheduleBlock __) async {}
+  static Future<void> _noForget(String _) async {}
+  static Stream<Map<String, String>> _noMemory() => const Stream.empty();
 
   factory DayTimelineIo.of(FirestoreSync sync) => DayTimelineIo(
         stream: sync.streamDailySchedule,
@@ -63,6 +87,12 @@ class DayTimelineIo {
         setStatus: (ymd, id, status) => sync.updateBlockStatus(ymd, id, status),
         window: sync.fetchDayWindow,
         templates: sync.fetchSessionTemplates,
+        link: sync.upsertScheduleBlock,
+        forget: sync.forgetMirrorActivity,
+        memory: () => sync.streamMetaDoc().map((m) {
+          final raw = m['mirrorActivities'];
+          return {if (raw is Map) for (final e in raw.entries) e.key.toString(): e.value.toString()};
+        }),
       );
 }
 
@@ -127,6 +157,9 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
   int _heldDur = 0; // durée du bloc tenu (celle qu'on étire)
   double _grabDy = 0; // du haut du bloc au doigt
   Offset _from = Offset.zero, _ptr = Offset.zero;
+  ScheduleBlock? _onto; // rendez-vous qui recevrait l'activité tenue
+  Map<String, String> _memory = const {};
+  StreamSubscription<Map<String, String>>? _memorySub;
   PushPlan? _plan; // null = pas de place, ou au-dessus de la réserve
   OverlayEntry? _ghost;
   Timer? _scroller;
@@ -157,6 +190,10 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
         _take(s);
       }
     });
+    _memorySub = _io.memory().listen((m) {
+      _memory = m;
+      if (mounted && applyMirrorMemory(_schedule?.blocks ?? const [], m) > 0) setState(() {});
+    }, onError: (_) {});
     _io.window().then((w) => _window = w, onError: (_) => _window);
     // Un chrono lancé / arrêté redessine aussitôt le bloc en cours (bug user
     // 2026-11-02 : dans la feuille Programme, rien ne bougeait avant la minute).
@@ -184,6 +221,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
   bool _opened = false;
 
   void _take(DailySchedule? s) {
+    applyMirrorMemory(s?.blocks ?? const [], _memory);
     setState(() => _schedule = s);
     // Un jour à venir s'ouvre sur le début de la journée, pas sur minuit.
     if (!_opened && !_isToday && widget.tray != null) WidgetsBinding.instance.addPostFrameCallback((_) => _show(_window.startMin, at: .1));
@@ -212,6 +250,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     widget.logic.removeListener(_onLogic);
     _nowTick?.cancel();
     _sub?.cancel();
+    _memorySub?.cancel();
     _scroller?.cancel();
     _ghost?.remove();
     final tray = widget.tray;
@@ -321,11 +360,117 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     ];
   }
 
-  Color _colorOf(ScheduleBlock b, ColorScheme cs) => b.gcalEventId != null
-      ? Colors.blueGrey
-      : b.challenge
-          ? const Color(0xFFB8860B)
-          : blockDomainColor(b, activities: widget.logic.state.activities, projects: widget.logic.currentProjects, domains: widget.logic.state.activeDomains) ?? _categoryColor(b.category, cs);
+  Color _colorOf(ScheduleBlock b, ColorScheme cs) => b.challenge
+      ? const Color(0xFFB8860B)
+      : blockDomainColor(b, activities: widget.logic.state.activities, projects: widget.logic.currentProjects, domains: widget.logic.state.activeDomains) ??
+          (b.gcalEventId != null ? Colors.blueGrey : _categoryColor(b.category, cs));
+
+  // ── Associer une activité à un bloc déjà posé ──────────────────────────────
+
+  /// Peut changer d'activité : à faire, ni nuit, ni pause, ni routine (son activité EST la routine).
+  bool _linkable(ScheduleBlock b) => canStackOn(b) && !isSleepBlock(b, _byId) && !(_byId[b.activityId]?.isHabit ?? false);
+
+  /// Le rendez-vous sous le doigt (fixe, donc rien à pousser) qui prendrait l'activité de la carte tenue.
+  ScheduleBlock? _ontoAt(Offset inLane, double laneW) {
+    final add = BlockLayers.of(_held!);
+    if (!add.activityOnly) return null;
+    final shown = [...?_schedule?.blocks].where((b) => b.status != 'deleted' && b.status != 'skipped').toList();
+    for (final e in _layout(shown)) {
+      final b = e.b, top = _toMin(b.startTime) / 60 * _hourH;
+      final h = math.max(_minBlockH, b.durationMin / 60 * _hourH), w = laneW / e.cols, x = inLane.dx - _leftGutter - 2;
+      if (inLane.dy < top || inLane.dy > top + h || (e.cols > 1 && (x < e.col * w || x > (e.col + 1) * w))) continue;
+      if ((b.gcalEventId != null || _isSession(b)) && _linkable(b)) return b;
+    }
+    return null;
+  }
+
+  /// Le titre que l'app donne à un bloc d'après ce qu'il porte.
+  String _autoTitle(BlockLayers l) => layersTitle(timeBlock: l.timeBlock, activity: _byId[l.activityId]?.name, targets: [
+        for (final t in l.targets)
+          () {
+            final p = widget.logic.currentProjects.where((p) => p.id == t.projectId).firstOrNull;
+            return (project: p?.title, task: p?.tasks.where((x) => x.id == t.taskId).firstOrNull?.title);
+          }(),
+      ]);
+
+  /// Le bloc garde sa place, sa durée et ce qu'il visait ; seule son activité change ([activityId] null = aucune).
+  /// Les rendez-vous du même nom de la journée suivent.
+  void _link(String id, String? activityId) {
+    final b = _schedule?.blocks.where((x) => x.id == id).firstOrNull;
+    if (b == null) return;
+    final before = BlockLayers.of(b);
+    if (activityId == before.activityId) {
+      if (activityId != null) _say('${b.title} compte déjà pour ${_byId[activityId]?.name}');
+      return;
+    }
+    final after = activityId == null ? before.withoutActivity() : stackLayers(before, BlockLayers(activityId: activityId));
+    final agenda = b.gcalEventId != null;
+    final remembered = agenda && b.taskId == null;
+    final all = [
+      b,
+      if (remembered)
+        for (final x in _schedule!.blocks)
+          if (x.id != id &&
+              x.gcalEventId != null &&
+              x.projectId == null &&
+              x.status == 'pending' &&
+              x.activityId == before.activityId &&
+              mirrorKey(x.title) == mirrorKey(b.title))
+            x,
+    ];
+    final was = {for (final x in all) x.id: (BlockLayers.of(x), x.title)};
+    final title = b.title;
+    if (remembered && activityId == null) _memory = {..._memory}..remove(mirrorKey(title));
+    for (final x in all) {
+      (x == b ? after : stackLayers(BlockLayers.of(x), BlockLayers(activityId: activityId))).applyTo(x);
+      if (activityId == null) x.activityId = null;
+    }
+    if (!agenda) b.title = retitled(title, _autoTitle(before), _autoTitle(after));
+    _writeLinks(was.keys.toSet(), forget: remembered && activityId == null ? title : null);
+    HapticFeedback.mediumImpact();
+    UiSounds.play(UiSound.blockDrop);
+    _say(
+        activityId == null
+            ? '$title ne compte plus pour ${_byId[before.activityId]?.name ?? 'une activité'}'
+            : '$title compte pour ${_byId[activityId]?.name}${all.length > 1 ? ' · et ${all.length - 1} autre${all.length > 2 ? 's' : ''} du même nom' : ''}',
+        undo: () {
+      if (remembered && before.activityId == null) _memory = {..._memory}..remove(mirrorKey(title));
+      for (final x in _schedule?.blocks ?? const <ScheduleBlock>[]) {
+        final w = was[x.id];
+        if (w == null) continue;
+        w.$1.applyTo(x);
+        x.title = w.$2;
+      }
+      _writeLinks(was.keys.toSet(), forget: remembered && before.activityId == null ? title : null);
+    });
+  }
+
+  void _writeLinks(Set<String> ids, {String? forget}) {
+    final date = widget.date, io = _io;
+    final copies = [
+      for (final x in _schedule?.blocks ?? const <ScheduleBlock>[])
+        if (ids.contains(x.id)) ScheduleBlock.from(x.toJson()),
+    ];
+    if (mounted) _take(_schedule);
+    _save(() async {
+      for (final x in copies) {
+        await io.link(date, x);
+      }
+      if (forget != null) await io.forget(forget);
+    });
+  }
+
+  Future<void> _pickActivity(ScheduleBlock b) async {
+    const none = '~none';
+    setState(() => _selectedId = null);
+    final picked = await showActivityPicker(context,
+        activities: widget.logic.state.activities.where((a) => !a.isHabit && !a.deleted).toList(),
+        domains: widget.logic.state.activeDomains,
+        title: '« ${b.title} » compte pour quelle activité ?',
+        selectedId: b.activityId,
+        extras: [if (b.activityId != null) const ActivityPickerExtra(none, 'Aucune activité')]);
+    if (picked != null && mounted) _link(b.id, picked == none ? null : picked);
+  }
 
   void _say(String text, {VoidCallback? undo}) {
     final tray = widget.tray;
@@ -360,6 +505,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     _from = _ptr = global;
     _moved = _armed = _overTray = false;
     _plan = null;
+    _onto = null;
     _selectedId = null;
     HapticFeedback.mediumImpact();
     if (!stretch) {
@@ -384,6 +530,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     if (b == null || box is! RenderBox) return;
     final y = box.globalToLocal(_ptr).dy - 6;
     final PushPlan? plan;
+    ScheduleBlock? onto;
     var over = false;
     if (_stretching) {
       final start = _toMin(b.startTime);
@@ -393,14 +540,15 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     } else {
       over = widget.tray?.contains(_ptr) ?? false;
       final start = !_moved && !_heldNew ? _toMin(b.startTime) : snapDrag((y - _grabDy) / _hourH * 60);
-      plan = over ? null : pushDay(_others(b.id), PushSpan(b.id, start, _heldDur), from: !_moved && !_heldNew ? 0 : _floorMin);
+      if (_heldNew && _moved && !over) onto = _ontoAt(box.globalToLocal(_ptr) - const Offset(0, 6), box.size.width - _leftGutter - 6);
+      plan = over || onto != null ? null : pushDay(_others(b.id), PushSpan(b.id, start, _heldDur), from: !_moved && !_heldNew ? 0 : _floorMin);
       if (!_heldNew) widget.tray?.setRemoving(true, over: over);
     }
-    final changed = plan?.start != _plan?.start || plan?.dur != _plan?.dur || over != _overTray;
+    final changed = plan?.start != _plan?.start || plan?.dur != _plan?.dur || over != _overTray || onto?.id != _onto?.id;
     if (changed && !first) {
       HapticFeedback.selectionClick();
       final t = DateTime.now();
-      if (plan != null && t.difference(_lastTick).inMilliseconds > 45) {
+      if ((plan != null || onto != null) && t.difference(_lastTick).inMilliseconds > 45) {
         _lastTick = t;
         UiSounds.play(UiSound.blockTick);
       }
@@ -408,6 +556,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     if (changed || first) {
       setState(() {
         _plan = plan;
+        _onto = onto;
         _overTray = over;
       });
     }
@@ -440,12 +589,13 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
   void _letGo({bool cancel = false}) {
     final b = _held;
     if (b == null) return;
-    final plan = _plan, over = _overTray, isNew = _heldNew, moved = _moved, stretch = _stretching;
+    final plan = _plan, onto = _onto, over = _overTray, isNew = _heldNew, moved = _moved, stretch = _stretching;
     _scroller?.cancel();
     _ghost?.remove();
     _ghost = null;
     _held = null;
     _plan = null;
+    _onto = null;
     _overTray = false;
     widget.tray?.setRemoving(false);
     final queued = _queued;
@@ -460,6 +610,7 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
       setState(() {});
     }
     if (cancel || commit) return;
+    if (onto != null) return _link(onto.id, b.activityId);
     if (over && !isNew) {
       _remove(b);
     } else if (!moved && !isNew && !stretch) {
@@ -616,17 +767,21 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     final cs = theme.colorScheme;
     final color = _overTray ? cs.error : _colorOf(b, cs);
     final left = lane.localToGlobal(Offset.zero).dx + _leftGutter + 2;
-    final h = (_heldDur / 60 * _hourH).clamp(44.0, 170.0);
+    final onto = _onto;
+    // Au-dessus d'un rendez-vous : petit et plus haut que le doigt, on voit ce qui va le recevoir.
+    final h = onto != null ? 44.0 : (_heldDur / 60 * _hourH).clamp(44.0, 170.0);
     final dx = (_ptr.dx - _from.dx) * .25;
     final p = _plan;
     final line = _overTray
         ? (_heldNew ? 'Glisse-le vers ta journée' : 'Lâche pour l\'enlever')
+        : onto != null
+            ? 'Associer à « ${onto.title} »'
         : p == null
             ? 'Pas de place ici'
             : '${_toHm(p.start)} → ${_toHm((p.start + p.dur) % 1440)}';
     return Positioned(
       left: left + dx,
-      top: _ptr.dy - math.min(_grabDy, h - 8),
+      top: onto != null ? _ptr.dy - h - 22 : _ptr.dy - math.min(_grabDy, h - 8),
       width: lane.size.width - _leftGutter - 10,
       height: h,
       child: IgnorePointer(
@@ -1401,6 +1556,10 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     final isDone = b.status == 'done';
     final color = _colorOf(b, cs);
     final free = !_pinned(b, _byId);
+    final aimed = b.id == _onto?.id;
+    // Son activité, quand le titre ne la dit pas déjà ; pendant le geste, celle qu'il prendrait.
+    final name = aimed ? '+ ${_held!.title}' : _byId[b.activityId]?.name;
+    final activity = name == null || (!aimed && b.title.toLowerCase().contains(name.toLowerCase())) ? null : name;
 
     final top = start / 60 * _hourH + 6;
     // Un bloc qui passe minuit (Sommeil 22:00 → 05:00) s'arrête au bord de
@@ -1421,13 +1580,13 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
             decoration: BoxDecoration(
               color: color.withOpacity(isDone
                   ? .10
-                  : isSel || isHeld
+                  : isSel || isHeld || aimed
                       ? .38
                       : .20),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                  color: color.withOpacity(isSel || isHeld ? 1 : .5),
-                  width: isSel || isHeld ? 1.6 : 1),
+                  color: aimed ? _colorOf(_held!, cs) : color.withOpacity(isSel || isHeld ? 1 : .5),
+                  width: aimed ? 3 : isSel || isHeld ? 1.6 : 1),
             ),
             child: Align(
               alignment: Alignment.topLeft,
@@ -1436,11 +1595,12 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
                   TextSpan(
                       text: '${isDone ? '✓ ' : ''}${b.challenge ? '🔥 ' : ''}${b.title}'
                           '${b.gcalEventId != null ? ' · Agenda' : ''}'
-                          '${cut ? ' · → ${_toHm((start + dur) % (24 * 60))}' : ''}'),
+                          '${cut ? ' · → ${_toHm((start + dur) % (24 * 60))}' : ''}'
+                          '${activity != null && height < 48 ? ' · $activity' : ''}'),
                   // L'heure en direct pendant qu'on étire ou que les autres poussent.
                   if (height >= 48 || isHeld)
                     TextSpan(
-                        text: '${height >= 48 ? '\n' : ' · '}${_toHm(start)} · ${spanExact(dur)}',
+                        text: '${height >= 48 ? '\n' : ' · '}${_toHm(start)} · ${spanExact(dur)}${activity != null && height >= 48 ? ' · $activity' : ''}',
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: cs.onSurface.withOpacity(isDone ? .4 : .65))),
                 ]),
                 maxLines: height > 40 ? 2 : 1,
@@ -1529,8 +1689,9 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
     final dur = _durOf(b);
     final blockH = (dur / 60 * _hourH).clamp(_minBlockH, 24 * _hourH);
     final below = start / 60 * _hourH + 6 + blockH + 16;
-    final fitsBelow = below < 24 * _hourH - 44;
-    final top = fitsBelow ? below : start / 60 * _hourH + 6 - 52;
+    final link = _linkable(b);
+    final fitsBelow = below < 24 * _hourH - (link ? 84 : 44);
+    final top = fitsBelow ? below : start / 60 * _hourH + 6 - (link ? 92 : 52);
 
     Widget btn(IconData icon, String tip, VoidCallback? onTap) => IconButton(
           tooltip: tip,
@@ -1556,7 +1717,8 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             // WYSIWYG (test) : les miroirs ont la barre complète — leurs
             // modifs sont poussées sur le vrai rendez-vous (_pushMirror).
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
                     // Tap sur le label → édition EXACTE heure + durée (les
                     // poignées snappent à 15 min, ici tout est libre).
                     InkWell(
@@ -1609,6 +1771,24 @@ class _DayTimelineViewState extends State<DayTimelineView> implements DayDropTar
                     btn(Icons.delete_outline, 'Retirer',
                         () => _deleteSelected(b)),
                   ]),
+              if (link)
+                InkWell(
+                  key: const ValueKey('tl-link-activity'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _pickActivity(b),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 10, 10),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.bolt_rounded, size: 17, color: cs.primary),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(_byId[b.activityId] == null ? 'Associer une activité' : 'Activité : ${_byId[b.activityId]!.name}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                  ),
+                ),
+            ]),
           ),
         ),
       ),
