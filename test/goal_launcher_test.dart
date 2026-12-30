@@ -133,4 +133,68 @@ void main() {
     expect(find.text('Chercher une activité…'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('appui long : cachée jusqu\'à lundi, gelée d\'autant, puis remise', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(1000, 1800);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final logic = logicOf()..dayStartMin = 0;
+    final shot = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(
+        key: shot,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+          home: Scaffold(
+            body: ActivityLauncher(
+              logic: logic,
+              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450)),
+              onStart: (_) {},
+              onStartTimed: (_, __) {},
+              onDeepWork: (_) {},
+              onOpenFiche: (_) async {},
+              onStop: () async {},
+              onNew: () {},
+            ),
+          ),
+        )));
+    await t.pump();
+    Future<void> snap(String name) async {
+      final dir = Platform.environment['SHOT_DIR'];
+      if (dir == null) return;
+      await t.runAsync(() async {
+        final img = await (shot.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        final png = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+
+    final now = logic.livedToday;
+    final monday = DateTime(now.year, now.month, now.day + 8 - now.weekday);
+    await t.longPress(find.text('Interventions'));
+    await t.pumpAndSettle();
+    await snap('cacher-choix');
+    await t.tap(find.text(now.weekday == DateTime.sunday ? 'Demain' : 'Lundi ${monday.day}'));
+    await t.pumpAndSettle();
+    await snap('cacher-fait');
+    expect(find.text('Interventions'), findsNothing);
+    expect(find.text('Interventions revient ${backDayLabel(monday)}.'), findsOneWidget);
+    expect(logic.isActivitySnoozed('cours', monday.subtract(const Duration(minutes: 1))), isTrue);
+    expect(logic.isActivitySnoozed('cours', monday), isFalse);
+    expect(logic.freezeOf('cours'), isNotNull);
+
+    await t.tap(find.byKey(const ValueKey('goal-all')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.byKey(const ValueKey('launcher-hidden')), 200, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.byKey(const ValueKey('launcher-hidden')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.byKey(const ValueKey('launcher-show-cours')), 200, scrollable: find.byType(Scrollable).first);
+    await snap('cacher-liste');
+    await t.tap(find.byKey(const ValueKey('launcher-show-cours')));
+    await t.pumpAndSettle();
+    expect(logic.isActivitySnoozed('cours', DateTime.now()), isFalse);
+    expect(logic.freezeOf('cours'), isNull);
+    expect(t.takeException(), isNull);
+  });
 }
