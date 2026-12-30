@@ -15,7 +15,7 @@ import 'package:productivitwo_v1/widgets/day_planner_screen.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showHoursRankSheet;
 import 'package:productivitwo_v1/widgets/info_dot.dart';
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kHoursWell, kRankGold;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, kHoursActive, kHoursLoss, kHoursWell, kRankGold;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Garder ou gagner un rang (maquette validée 2026-12-21 « Monter de rang ») : la règle du jour de la carte des
@@ -308,6 +308,9 @@ class RankDayColumn extends StatelessWidget {
 
   /// Ce qui est fait, en deux couleurs : la part du bien-être (null = une seule couleur, comme dans la stratégie).
   final int? well;
+
+  /// Les couleurs de ces deux parts : celles des domaines qui y pèsent le plus.
+  final Color projectColor, wellColor;
   final bool today, past, picked;
   final double barH;
   final String name, label;
@@ -329,6 +332,8 @@ class RankDayColumn extends StatelessWidget {
     this.done = 0,
     this.posted = 0,
     this.well,
+    this.projectColor = kHoursActive,
+    this.wellColor = kHoursWell,
     this.levelKey,
     this.postedKey,
   });
@@ -337,7 +342,7 @@ class RankDayColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final split = well != null && (today || past);
-    final col = split || min >= lastWeek ? kHoursActive : kHoursLoss;
+    final col = split ? projectColor : (min >= lastWeek ? kHoursActive : kHoursLoss);
     final made = today ? math.min(done, min) : min;
     final mine = split ? math.min(well!, made) : 0;
     // Dans la carte (barres courtes), tout se resserre.
@@ -378,7 +383,7 @@ class RankDayColumn extends StatelessWidget {
                       right: 5,
                       bottom: hh(made - mine),
                       height: hh(mine),
-                      child: DecoratedBox(decoration: BoxDecoration(color: kHoursWell, borderRadius: BorderRadius.vertical(top: Radius.circular(today && done < min ? 0 : 5)))),
+                      child: DecoratedBox(decoration: BoxDecoration(color: wellColor, borderRadius: BorderRadius.vertical(top: Radius.circular(today && done < min ? 0 : 5)))),
                     ),
                   if (posted > 0)
                     Positioned(
@@ -496,6 +501,8 @@ class _RankWeekChartState extends State<RankWeekChart> {
                 past: !d.planned,
                 done: d.done,
                 well: facts.well[planYmd(d.day)] ?? 0,
+                projectColor: hoursKindColor(HoursKind.active, widget.h),
+                wellColor: hoursKindColor(HoursKind.well, widget.h),
                 posted: d.posted,
                 maxV: maxV,
                 barH: 66,

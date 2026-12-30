@@ -12,13 +12,20 @@ import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, hoursKindColor, hoursKindInk, kHoursActive, kHoursFree, kHoursLeisure;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final now = DateTime(2026, 12, 29, 15);
-  Domain d(String id, String name) => Domain(id: id, name: name);
-  final domains = [d('b', 'Business'), d('sp', 'Spiritualité'), d('m', 'Musculation'), d('f', 'Finances'), d('c', 'Chill'), d('n', 'Sommeil')];
+  Domain d(String id, String name, int color) => Domain(id: id, name: name, colorValue: color);
+  final domains = [
+    d('b', 'Business', 0xFF4FA3F7),
+    d('sp', 'Spiritualité', 0xFFF2B84B),
+    d('m', 'Musculation', 0xFFE5604D),
+    d('f', 'Finances', 0xFF3DDC84),
+    d('c', 'Chill', 0xFFF08BC0),
+    d('n', 'Sommeil', 0xFF5B5BD6),
+  ];
   final acts = [
     Activity(id: 'kingdom', domainId: 'b', name: 'Kingdom'),
     Activity(id: 'manger', domainId: 'b', name: 'Manger'),
@@ -61,6 +68,26 @@ void main() {
     expect(a.sleepMin, 30);
     expect(b.activeMin, a.activeMin);
     expect(b.wellMin, 1740 + 30);
+  });
+
+  test('chaque partie prend la couleur du domaine qui y pèse le plus', () {
+    WeekHours h(List<Session> l, Map<String, int> colors) =>
+        weekHours(sessions: l, activities: acts, now: now, wellIds: {'prier', 'muscu'}, leisureIds: {'jeux'}, domainColors: colors);
+    final colors = {for (final x in domains) x.id: x.colorValue!};
+    final a = h(sessions(), colors);
+    // 600 min de Spiritualité contre 90 de Musculation ; la sieste de Musculation est tout le sommeil.
+    expect(a.topDomain, {HoursKind.active: 'b', HoursKind.well: 'sp', HoursKind.sleep: 'm'});
+    expect(hoursKindColor(HoursKind.active, a), const Color(0xFF4FA3F7));
+    expect(hoursKindColor(HoursKind.well, a), const Color(0xFFF2B84B));
+    // Plus de Musculation que de Spiritualité : la couleur suit.
+    final b = h([...sessions(), for (var i = 23; i < 29; i++) s('muscu', i, 18, 120)], colors);
+    expect(b.topDomain[HoursKind.well], 'm');
+    // Rien de tracé, ou pas de couleur : la couleur d'origine ; le temps libre garde toujours la sienne.
+    expect(hoursKindColor(HoursKind.leisure, a), kHoursLeisure);
+    expect(hoursKindColor(HoursKind.active, h(sessions(), const {})), kHoursActive);
+    expect(hoursKindColor(HoursKind.free, a), kHoursFree);
+    // Un bleu nuit reste lisible en texte.
+    expect(hoursKindInk(HoursKind.active, h(sessions(), {'b': 0xFF1A237E})).computeLuminance(), greaterThanOrEqualTo(.24));
   });
 
   test('au-delà de 68 h de sommeil et de détente, le pourcentage reste à 100', () {
