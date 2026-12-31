@@ -3217,6 +3217,12 @@ détente seule. Ordre : bien-être s'il ne dépasse pas la détente (il compte a
 le temps de détente possible. Dormir moins ne fait pas gagner : le sommeil à dépasser a pour plancher 7 × (cible − 30 min) (`sleepToBeat`), trait
 blanc sur la barre des heures actives. Titre = l'objectif chiffré, phrase = ce qu'on y gagne. Un conseil : ne bloque rien, ne touche ni le rang ni
 les badges ; absent pendant Le minimum. Mobile seulement. Tests : `test/week_priority_test.dart`.
+**La détente se gagne par jour** (2026-12-31, maquette validée ; retour user : 12 h de détente proposées d'un coup après une journée de projets) :
+REMPLACE « Objectif tenu, profite ». Bien-être d'abord comme avant ; puis la détente = le plus petit de : avance sur le sommeil, part du jour
+(`leisureDayShare` : un septième de 68 h − sommeil, plus ce qui n'a pas été pris les jours d'avant, 4 h au plus), 68 h − sommeil − détente,
+bien-être − détente ; avance et part sont comptées moins la détente de la journée vécue (`leisureMinSince`). À 5 min ou moins : projets
+jusqu'au rang suivant, ou le retard sur le sommeil s'il est plus grand ; à 100 h, « Cible tenue » (seul cas de la coche). Projets et bien-être
+s'écrivent avec un moins (temps qui reste), la détente sans moins avec un canapé (une coche se lisait comme déjà prise).
 
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au

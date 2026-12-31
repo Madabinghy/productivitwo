@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/utils/week_priority.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
@@ -7,13 +8,14 @@ import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 void main() {
   WeekHours h({required int project, required int well, required int sleep, required int leisure}) => WeekHours(
       activeMin: project + well, wellMin: well, sleepMin: sleep, leisureMin: leisure, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const []);
-  WeekPriority p(WeekHours x, {int night = 450}) => weekPriority(x, nightTargetMin: night);
+  WeekPriority p(WeekHours x, {int night = 450, int today = 0}) => weekPriority(x, nightTargetMin: night, leisureTodayMin: today);
 
   test('actif derrière le sommeil seul : les projets, la détente ne compte pas', () {
     final x = p(h(project: 2017, well: 569, sleep: 3078, leisure: 108));
     expect(x.kind, HoursKind.active);
-    expect(x.title, 'Objectif : 8 h 13 sur tes projets');
-    expect(x.why, 'Tu passeras alors plus de temps à avancer qu’à dormir.');
+    expect(x.minutes, 492);
+    expect(x.shortTime, '−8 h 12');
+    expect(x.why, 'Tu repasseras alors devant ton sommeil et ta détente du jour.');
   });
 
   test('bien-être derrière la détente : lui d\'abord, même si l\'actif est aussi en retard', () {
@@ -26,14 +28,55 @@ void main() {
   test('les deux règles tenues : le temps de détente possible', () {
     final x = p(h(project: 2640, well: 720, sleep: 3078, leisure: 480));
     expect(x.kind, HoursKind.leisure);
-    expect(x.title, 'Objectif tenu, profite');
-    expect(x.why, 'Tu peux te détendre 4 h sans déséquilibrer ta semaine.');
+    expect(x.minutes, 240);
+    expect(x.title, 'Ta détente du jour : 4 h');
+  });
+
+  test('le soir du 31 décembre : 25 min, pas 12 h', () {
+    final x = p(h(project: 2375, well: 880, sleep: 3200, leisure: 140), today: 30);
+    expect((x.kind, x.minutes, x.shortTime, x.shortPart), (HoursKind.leisure, 25, '25 min', 'de détente'));
+    expect(x.why, 'À prendre quand tu veux. Sinon, 1 h 45 de projets pour le rang 14.');
+  });
+
+  test('la détente du jour prise : les projets jusqu\'au rang suivant, puis le retard s\'il est plus grand', () {
+    final x = p(h(project: 2375, well: 880, sleep: 3200, leisure: 170), today: 60);
+    expect((x.kind, x.shortTime, x.behind), (HoursKind.active, '−1 h 45', false));
+    expect(x.why, 'Pour le rang 14, en route vers tes 100 h.');
+    final late = p(h(project: 2375, well: 880, sleep: 3200, leisure: 300), today: 190);
+    expect((late.minutes, late.behind), (135, true));
+  });
+
+  test('la détente épargnée s\'ajoute, 4 h au plus par jour', () {
+    expect(leisureDayShare(3240, 120 * 6), 120);
+    expect(leisureDayShare(3240, 120 * 6 - 50), 170);
+    expect(leisureDayShare(3240, 0), 240);
+    expect(leisureDayShare(3240, 5000), 120);
+    expect(leisureDayShare(4200, 0), 0);
+    expect(p(h(project: 3180, well: 1500, sleep: 3240, leisure: 0)).minutes, 240);
+  });
+
+  test('jamais au-delà de 68 h de sommeil et détente ; à 100 h, la cible est tenue', () {
+    expect(p(h(project: 3180, well: 1500, sleep: 3600, leisure: 450)).minutes, 30);
+    expect(p(h(project: 3180, well: 1500, sleep: 3600, leisure: 480)).kind, HoursKind.active);
+    final x = p(h(project: 4500, well: 1500, sleep: 3360, leisure: 720), today: 60);
+    expect((x.held, x.title, '${x.shortTime} ${x.shortPart}'), (true, 'Cible tenue', 'Cible tenue'));
+  });
+
+  test('la détente de la journée vécue : une minute comptée une fois, le chrono en cours compris', () {
+    final from = DateTime(2026, 12, 31, 5), now = DateTime(2026, 12, 31, 17, 30);
+    Session s(String id, DateTime a, DateTime? b) => Session(id: id, activityId: 'jeu', startAt: a, endAt: b);
+    final acts = [Activity(id: 'jeu', name: 'Jeux vidéo', domainId: 'd')];
+    expect(
+        leisureMinSince(from,
+            sessions: [s('1', DateTime(2026, 12, 31, 4), DateTime(2026, 12, 31, 5, 20)), s('2', DateTime(2026, 12, 31, 5, 10), DateTime(2026, 12, 31, 5, 30)), s('3', DateTime(2026, 12, 31, 17), null)],
+            activities: acts, now: now, leisureIds: {'jeu'}),
+        60);
   });
 
   test('l\'objectif atteint fait vraiment basculer la règle', () {
     final a = p(h(project: 2017, well: 569, sleep: 3078, leisure: 108));
-    expect(p(h(project: 2017 + a.minutes, well: 569, sleep: 3078, leisure: 108)).kind, HoursKind.leisure);
-    expect(p(h(project: 2016 + a.minutes, well: 569, sleep: 3078, leisure: 108)).kind, HoursKind.active);
+    expect(p(h(project: 2017 + a.minutes, well: 569, sleep: 3078, leisure: 108)).behind, false);
+    expect(p(h(project: 2017 + a.minutes + 6, well: 569, sleep: 3078, leisure: 108)).kind, HoursKind.leisure);
   });
 
   test('dormir moins ne fait pas gagner', () {
@@ -49,11 +92,19 @@ void main() {
             data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
             child: Scaffold(body: SizedBox(width: 190, child: WeekPriorityTitle(h: x, priority: p(x)))))));
     expect(find.byIcon(Icons.flag_rounded), findsOneWidget);
-    expect(find.text('2 h 32 de bien-être', findRichText: true), findsOneWidget);
+    expect(find.text('−2 h 32 de bien-être', findRichText: true), findsOneWidget);
     await t.tap(find.byType(WeekPriorityTitle));
     await t.pumpAndSettle();
     expect(find.text('Objectif : 2 h 32 pour toi'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('la détente porte un canapé, pas une coche', (t) async {
+    final x = h(project: 2375, well: 880, sleep: 3200, leisure: 140);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: WeekPriorityTitle(h: x, priority: p(x, today: 30)))));
+    expect(find.byIcon(Icons.weekend_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    expect(find.text('25 min de détente', findRichText: true), findsOneWidget);
   });
 
   testWidgets('la ligne tient sur un écran étroit, texte agrandi', (t) async {

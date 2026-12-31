@@ -439,6 +439,15 @@ List<int> activeMinBetween({
 }) =>
     [for (final x in activeSplitBetween(sessions: sessions, activities: activities, now: now, cuts: cuts, leisureIds: leisureIds)) x.$1];
 
+/// Les minutes de détente entre [from] et [now] (la journée vécue), une minute comptée une fois comme dans la jauge.
+int leisureMinSince(DateTime from, {required List<Session> sessions, required List<Activity> activities, required DateTime now, Set<String> leisureIds = const {}}) {
+  final n = now.difference(from).inMinutes;
+  if (n <= 0) return 0;
+  final cells = List<HoursKind>.filled(n, HoursKind.free);
+  _paint(cells, from, sessions, {for (final a in activities) a.id: a}, leisureIds, now);
+  return cells.where((k) => k == HoursKind.leisure).length;
+}
+
 /// Les minutes chronométrées de chaque domaine sur les 168 dernières heures, repos et besoins de base à part (ils ont
 /// toujours le même côté) : l'écran « Ce qui compte pour toi ».
 Map<String, int> activeMinByDomain({required List<Session> sessions, required List<Activity> activities, required DateTime now}) {

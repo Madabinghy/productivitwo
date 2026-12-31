@@ -545,7 +545,7 @@ class WeekHoursHero extends StatelessWidget {
         '${tomorrow ? ' · demain si rien : ${hoursTomorrowLabel(h)} · demain à fond : ${hoursFullLabel(h)}' : ''}'
         ' · il y a 7 jours : ${hoursMomentLabel(h.pastKind, h.pastName)}';
     void openPlan() => showRankPlanSheet(context, logic, h, schedules: schedules, now: now);
-    final goal = weekPriorityNow(logic, h);
+    final goal = weekPriorityNow(logic, h, now: now);
     return Material(
       key: const Key('hours-hero'),
       color: kBSurface,
