@@ -231,7 +231,7 @@ void main() {
     expect(t.getRect(gauge).left, greaterThan(t.getRect(find.byKey(const ValueKey('rank-tile-name'))).right));
     expect(find.descendant(of: gauge, matching: find.byType(WeekHoursGauge)), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const Key('hours-tile-tracked'))).data, '124 h');
-    expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('Coder')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('il y a 7 jours Coder', findRichText: true)), findsOneWidget);
     expect(
         find.byTooltip('Tes 7 derniers jours · 124 h tracées sur 168 h, dont 72 h actives · rang 18, Forgeron irrécupérable · maintenant : aucun chrono'
             ' · demain si rien : 71 h actives · −52 min · demain à fond : 95 h actives · +23 h 08 · il y a 7 jours : Projets · Coder'),
@@ -261,7 +261,7 @@ void main() {
     const calm = WeekHours(activeMin: 62 * 60, wellMin: 0, sleepMin: 0, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: []);
     await t.pumpWidget(host(WeekHoursHero(logic: logic, hours: calm)));
     await t.pump();
-    expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('rien')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('hours-tile-past')), matching: find.text('il y a 7 jours rien', findRichText: true)), findsOneWidget);
     const chill = WeekHours(
         activeMin: 62 * 60, wellMin: 0, sleepMin: 0, leisureMin: 300, prevActiveMin: 0, leavingMin: 0, dayActive: [], days: [], nowKind: HoursKind.leisure, nowName: 'Jeux vidéo');
     await t.pumpWidget(host(WeekHoursHero(logic: logic, hours: chill)));

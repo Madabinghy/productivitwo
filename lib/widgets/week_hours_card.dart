@@ -604,6 +604,31 @@ class WeekHoursHero extends StatelessWidget {
                     ),
                   ),
                 ),
+                // ▼ ce qui tournait il y a 7 jours (le triangle blanc du cadran) : ici plutôt qu'au-dessus de la jauge,
+                // pour qu'elle soit plus grande (maquette validée 2026-12-30, « Sous le rang »).
+                InkWell(
+                  key: const Key('hours-tile-past'),
+                  onTap: () => showWeekHoursSheet(context, logic),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 5, 4, 11),
+                    child: Row(children: [
+                      CustomPaint(size: const Size(8, 7), painter: _TrianglePainter(Colors.white)),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(text: 'il y a 7 jours ', children: [
+                            TextSpan(
+                                text: hoursPastShort(h),
+                                style: TextStyle(fontWeight: FontWeight.w700, color: h.pastKind == HoursKind.free ? kBText2 : hoursKindInk(h.pastKind, h))),
+                          ]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kBText3, height: 1.2),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
               ]),
             ),
             Tooltip(
@@ -616,35 +641,14 @@ class WeekHoursHero extends StatelessWidget {
                   onTap: () => showWeekHoursSheet(context, logic),
                   child: ExcludeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 8, 8, 2),
+                      padding: const EdgeInsets.fromLTRB(0, 5, 5, 4),
                       child: Center(
                         child: SizedBox(
-                          width: 124,
-                          height: 122,
+                          width: 148,
+                          height: 134,
                           child: Stack(alignment: Alignment.center, children: [
-                            // En haut, ▼ ce qui tournait il y a 7 jours (le triangle du cadran) ; la jauge descend
-                            // un peu pour lui faire la place. Sous l'aiguille, tout le temps tracé des 168 h.
-                            Padding(padding: const EdgeInsets.only(top: 14), child: WeekHoursGauge(h: h, size: 106)),
-                            Positioned(
-                              top: 0,
-                              left: 4,
-                              right: 4,
-                              child: Row(key: const Key('hours-tile-past'), mainAxisAlignment: MainAxisAlignment.center, children: [
-                                CustomPaint(size: const Size(7, 6), painter: _TrianglePainter(Colors.white)),
-                                const SizedBox(width: 3),
-                                Flexible(
-                                  child: Text(hoursPastShort(h),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textScaler: TextScaler.noScaling,
-                                      style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          height: 1,
-                                          color: h.pastKind == HoursKind.free ? Colors.white.withValues(alpha: .45) : hoursKindInk(h.pastKind, h))),
-                                ),
-                              ]),
-                            ),
+                            // Sous l'aiguille, tout le temps tracé des 168 h.
+                            WeekHoursGauge(h: h, size: 148),
                             Positioned(
                               bottom: 2,
                               child: Column(children: [
@@ -652,9 +656,9 @@ class WeekHoursHero extends StatelessWidget {
                                     key: const Key('hours-tile-tracked'),
                                     maxLines: 1,
                                     textScaler: TextScaler.noScaling,
-                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: kBText, height: 1)),
+                                    style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: kBText, height: 1)),
                                 const SizedBox(height: 2),
-                                const Text('sur 168 h', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: kBText2, height: 1)),
+                                const Text('sur 168 h', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kBText2, height: 1)),
                               ]),
                             ),
                           ]),
