@@ -3203,7 +3203,7 @@ passe de 106 à 148 px. Rien d'autre au-dessus du cadran.
 **Carte des 7 jours allégée, feuille à deux onglets** (2026-12-30, maquette validée « Allégée ») : la carte garde l'essentiel, le détail vit
 dans la feuille. REMPLACE ce que ce fichier dit du trophée (`rank-tile-pill`, retiré), des légendes et pourcentages sous les deux barres, de la ligne
 du jour touché et de « Ma semaine › » (`hero-said`, `hero-week`), de la feuille des 7 jours (jour par jour, zone d'accélération, bloc du rang) et de
-l'échelle `ranksOnly`. Carte : « 7 JOURS · RANG n », nom, état du jour, jauge ; `ActiveSidesBar(compact: true)` (« record : rang 17 » + case dorée) ;
+l'échelle `ranksOnly`. Carte : « 7 JOURS · RANG n », nom, état du jour, jauge ; `ActiveSidesBar(compact: true)` (« rang 11 / 25 ») ;
 `RestBar` = « Sommeil et détente 54 h » + barre ; la semaine en colonnes. Touchers : titre du rang = onglet des rangs · reste à gauche = « Monter de
 rang » · un jour = « Monter de rang » sur ce jour · jauge et barres = onglet « Ma semaine ». Feuille `showWeekHoursSheet(ranks:)` : « Ma semaine »
 (jauge, OÙ VA TON TEMPS = les cinq parts `week-part-<k>` avec leur domaine principal, Ranger mes domaines, DEMAIN À LA MÊME HEURE en heures et
@@ -3222,11 +3222,10 @@ de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet
 plancher (une grille de trois par ligne a été essayée puis retirée, décision user). L'échelle avec la semaine et le calendrier reste derrière
 « Les rangs › » (feuille des 7 jours) et « Tous les rangs › » (stratégie).
 
-**La barre des heures actives va jusqu'au meilleur rang** (2026-12-30, maquette validée, À L'ESSAI : « si je perds la vision globale sur les
-168 heures, on fera marche arrière » ; `kRankBarOnBest = false` = retour aux 25 rangs) : REMPLACE les 25 crans d'`ActiveSidesBar`. « rang 12 / 17 » =
-le meilleur rang atteint (`hoursRankTop`), puis une case dorée = le rang suivant (`active-sides-next`), qui se remplit dès le record égalé ; record
-battu = la barre s'allonge d'une case, jusqu'à 25. Dessous, `active-sides-record` : « Ton record : rang 17 à 68 h » (total, jamais « encore … », qui
-contredirait celui du jour). Le trait blanc du sommeil n'est pas dessiné au-delà de la barre. Calcul pur `rankBarScale` (`utils/hours_rank.dart`).
+**La barre des heures actives garde ses 25 rangs** (2026-12-31, retour user) : la version graduée sur le meilleur rang avec une case dorée a été
+essayée une journée puis RETIRÉE (« trompeur » : plus longue que la barre du sommeil avec moins d'heures). `ActiveSidesBar` = 100 h, `RestBar` = 68 h :
+une heure prend la même largeur sur les deux, ne jamais les mettre à des échelles différentes. « rang 11 / 25 » à droite ; le record est dans l'onglet
+« Les 25 rangs ».
 
 **Cacher une activité jusqu'à une date** (2026-12-30, demande user : « pas d'intervention avant lundi ») : appui long dans le lanceur (et la
 feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le jour où elle REVIENT. `AppLogic.hideActivityUntil` = `snoozedUntil`

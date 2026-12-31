@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/active_sides.dart';
-import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
@@ -151,23 +150,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  test('la barre va jusqu\'au meilleur rang, la case dorée est le suivant', () {
-    String of(int hours, int? top) {
-      final b = rankBarScale(hours * 60, top);
-      return '${b.cells} ${b.next} ${b.nextFill} ${b.line}';
-    }
-
-    expect(of(50, 17), '17 18 0.0 Ton record : rang 17 à 68 h');
-    expect(of(70, 17), '17 18 0.5 Record égalé · rang 18 à 72 h');
-    // Record battu : la barre s'allonge d'elle-même, même avant que le compte le retienne.
-    expect(of(73, 17), '18 19 0.25 Record égalé · rang 19 à 76 h');
-    expect(of(2, 0), '1 2 0.0 Ton premier rang 1 à 4 h');
-    // Au sommet, plus rien à débloquer ; meilleur rang pas encore lu : les 25 rangs.
-    expect(of(50, 25), '25 null 0.0 null');
-    expect(of(50, null), '25 null 0.0 null');
-  });
-
-  testWidgets('la barre à l\'écran : 12 / 17, record égalé, débutant, grand texte', (t) async {
+  testWidgets('la barre à l\'écran : 25 rangs, même échelle que le sommeil, grand texte', (t) async {
     final dir = Platform.environment['SHOT_DIR'];
     if (dir != null) await inter();
     WeekHours hours(int project, int well) =>
@@ -184,20 +167,22 @@ void main() {
                         child: SizedBox(
                           width: 320,
                           child: Column(children: [
-                            ActiveSidesBar(h: hours(1980, 1020), level: 12, top: 17, goalMin: 49 * 60),
+                            ActiveSidesBar(h: hours(1980, 1020), level: 12, goalMin: 49 * 60),
+                            RestBar(h: hours(1980, 1020)),
                             const SizedBox(height: 24),
-                            ActiveSidesBar(h: hours(2790, 1410), level: 17, top: 17, goalMin: 49 * 60),
+                            ActiveSidesBar(h: hours(2790, 1410), level: 17, goalMin: 49 * 60),
                             const SizedBox(height: 24),
-                            ActiveSidesBar(h: hours(330, 240), level: 2, top: 3, goalMin: 49 * 60),
+                            ActiveSidesBar(h: hours(330, 240), level: 1, goalMin: 49 * 60),
                           ]),
                         )))),
           ),
         ));
     await show(1);
-    expect(find.text('rang 12 / 17', findRichText: true), findsOneWidget);
-    expect(find.text('rang 17 / 17', findRichText: true), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('active-sides-next')), matching: find.text('18')), findsNWidgets(2));
-    expect(find.text('Ton record : rang 3 à 12 h'), findsOneWidget);
+    expect(find.text('rang 12 / 25', findRichText: true), findsOneWidget);
+    expect(find.text('rang 17 / 25', findRichText: true), findsOneWidget);
+    // Une heure prend la même largeur partout : 100 h en haut, 68 h en dessous.
+    final active = t.getSize(find.byKey(const ValueKey('active-sides-bar')).first).width, rest = t.getSize(find.byKey(const ValueKey('rest-bar'))).width;
+    expect(rest / active, closeTo(.68, .001));
     if (dir != null) {
       await t.runAsync(() async {
         final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
@@ -236,7 +221,7 @@ void main() {
     }
 
     await open(1);
-    expect(find.text('record : rang 17'), findsOneWidget);
+    expect(find.text('rang 11 / 25', findRichText: true), findsOneWidget);
     Future<void> save(String name) => t.runAsync(() async {
           final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);
           File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
