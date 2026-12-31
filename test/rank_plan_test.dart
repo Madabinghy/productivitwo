@@ -203,7 +203,7 @@ void main() {
     expect(t.getRect(find.byKey(const ValueKey('hero-day-0'))).top, greaterThanOrEqualTo(t.getRect(find.byKey(const ValueKey('hours-rest'))).bottom - 1));
     expect(find.byKey(const ValueKey('hero-t-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('hero-t-4')), findsNothing);
-    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(385));
+    expect(t.getSize(find.byKey(const Key('hours-hero'))).height, lessThanOrEqualTo(396));
     await save('hero');
     // Toucher un jour ouvre la stratégie sur ce jour-là.
     await t.tap(find.byKey(const ValueKey('hero-day-2')));

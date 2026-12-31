@@ -3196,6 +3196,10 @@ au début de la partie foncée (`idleAt` : où les heures actives retombent dema
 de la partie qui tourne, à sa couleur, lisérée de blanc avec un halo (`hoursNeedleColor`). `kNeedleTravel` = 1,5 s (une minute avant).
 Le triangle reste blanc, le chiffre reste le total tracé.
 
+**Jauge plus grande, « il y a 7 jours » sous le rang** (2026-12-30, maquette validée) : dans la carte des 7 jours, la ligne « ▼ il y a 7 jours
+Productivitwo » (`hours-tile-past`, tap = la feuille des 7 jours) n'est plus au-dessus de la jauge mais à gauche, sous les textes du rang ; la jauge
+passe de 106 à 148 px. Rien d'autre au-dessus du cadran.
+
 **Carte des 7 jours allégée, feuille à deux onglets** (2026-12-30, maquette validée « Allégée ») : la carte garde l'essentiel, le détail vit
 dans la feuille. REMPLACE ce que ce fichier dit du trophée (`rank-tile-pill`, retiré), des légendes et pourcentages sous les deux barres, de la ligne
 du jour touché et de « Ma semaine › » (`hero-said`, `hero-week`), de la feuille des 7 jours (jour par jour, zone d'accélération, bloc du rang) et de
