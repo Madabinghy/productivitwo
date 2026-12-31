@@ -3195,6 +3195,7 @@ fin : un test avec un chrono en cours utilise `pump`, jamais `pumpAndSettle`.
 au début de la partie foncée (`idleAt` : où les heures actives retombent demain ; sans heure active, au bout du tracé). Un chrono = au bout
 de la partie qui tourne, à sa couleur, lisérée de blanc avec un halo (`hoursNeedleColor`). `kNeedleTravel` = 1,5 s (une minute avant).
 Le triangle reste blanc, le chiffre reste le total tracé.
+Sa pointe s'arrête au bord intérieur de la bande, sans la couvrir (`kNeedleLength`, 2026-12-31, demande user).
 
 **Jauge plus grande, « il y a 7 jours » sous le rang** (2026-12-30, maquette validée) : dans la carte des 7 jours, la ligne « ▼ il y a 7 jours
 Productivitwo » (`hours-tile-past`, tap = la feuille des 7 jours) n'est plus au-dessus de la jauge mais à gauche, sous les textes du rang ; la jauge

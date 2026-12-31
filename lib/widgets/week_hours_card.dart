@@ -284,6 +284,10 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with SingleTickerProvid
   }
 }
 
+/// Le cadran, en parts de sa largeur : rayon et épaisseur de la bande, longueur de l'aiguille. La pointe s'arrête juste
+/// avant la bande, liséré compris (2026-12-31, demande user : « pointe sur la jauge sans dépasser »).
+const kGaugeRadius = .358, kGaugeStroke = .067, kNeedleLength = kGaugeRadius - kGaugeStroke / 2 - .014;
+
 class _GaugePainter extends CustomPainter {
   final WeekHours h;
   final GaugeLayout g;
@@ -301,8 +305,8 @@ class _GaugePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
-    final stroke = w * .067;
-    final r = w * .358;
+    final stroke = w * kGaugeStroke;
+    final r = w * kGaugeRadius;
     final c = Offset(w / 2, w * .467);
     final rect = Rect.fromCircle(center: c, radius: r);
     Offset at(double radius, double a) => c + Offset(math.cos(a), math.sin(a)) * radius;
@@ -383,11 +387,11 @@ class _GaugePainter extends CustomPainter {
             ..strokeWidth = math.max(1.5, w * .02 * (1 - e)));
     }
 
-    // L'aiguille, effilée : elle traverse la bande. Éteinte (grise) quand rien ne tourne ; sinon à la couleur de la
+    // L'aiguille, effilée : sa pointe s'arrête au bord intérieur de la bande, sans la couvrir. Éteinte (grise) quand rien ne tourne ; sinon à la couleur de la
     // partie en cours, lisérée de blanc avec un léger halo.
     final na = needleAt;
     final lit = hoursNeedleColor(h);
-    final tip = at(r + stroke / 2 + w * .004, na);
+    final tip = at(w * kNeedleLength, na);
     final b1 = at(w * .024, na + math.pi / 2), b2 = at(w * .024, na - math.pi / 2);
     final blade = Path()
       ..moveTo(b1.dx, b1.dy)
