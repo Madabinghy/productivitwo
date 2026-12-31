@@ -3224,8 +3224,8 @@ plancher (une grille de trois par ligne a été essayée puis retirée, décisio
 
 **La barre des heures actives garde ses 25 rangs** (2026-12-31, retour user) : la version graduée sur le meilleur rang avec une case dorée a été
 essayée une journée puis RETIRÉE (« trompeur » : plus longue que la barre du sommeil avec moins d'heures). `ActiveSidesBar` = 100 h, `RestBar` = 68 h :
-une heure prend la même largeur sur les deux, ne jamais les mettre à des échelles différentes. « rang 11 / 25 » à droite ; le record est dans l'onglet
-« Les 25 rangs ».
+une heure prend la même largeur sur les deux, ne jamais les mettre à des échelles différentes. « rang 11 / 25 » à droite ; une petite coupe
+dorée (`active-sides-best`, demande user) marque la case du meilleur rang (`hoursRankTop`), le détail est dans l'onglet « Les 25 rangs ».
 
 **Cacher une activité jusqu'à une date** (2026-12-30, demande user : « pas d'intervention avant lundi ») : appui long dans le lanceur (et la
 feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le jour où elle REVIENT. `AppLogic.hideActivityUntil` = `snoozedUntil`
