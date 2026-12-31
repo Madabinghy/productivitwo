@@ -71,6 +71,16 @@ void main() {
     expect(none.until, isNull);
   });
 
+  test('temps tiré : au-delà du temps visé, seule une minute entière compte', () {
+    expect(firedMinutes(5 * 60, 5), 5);
+    expect(firedMinutes(5 * 60 + 30, 5), 5);
+    expect(firedMinutes(5 * 60 + 59, 5), 5);
+    expect(firedMinutes(6 * 60, 5), 6);
+    expect(firedMinutes(4 * 60 + 50, 5), 5);
+    expect(firedMinutes(3 * 60, 5), 3);
+    expect(firedMinutes(0, 5), 0);
+  });
+
   test('précision et badge', () {
     expect(sniperPrecision(94, 96), 98);
     expect(sniperPrecision(37, 37), 100);

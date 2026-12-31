@@ -580,6 +580,13 @@ SniperPlan planSniper({
   return (minutes: m < 0 ? 0 : m, untilMin: until, until: next != null && blockStartMin(next) <= endMin ? next : null);
 }
 
+/// Minutes d'un tir d'après ses secondes : au-delà du temps visé, seule une minute entière compte (5 min 30 pour
+/// 5 visées = 5 min pile, 6 min à partir de 6:00 — retour user 2026-12-30) ; avant, la minute la plus proche.
+int firedMinutes(int elapsedSec, int aimedMin) {
+  if (elapsedSec <= 0) return 0;
+  return elapsedSec >= aimedMin * 60 ? elapsedSec ~/ 60 : (elapsedSec / 60).round();
+}
+
 /// Précision d'un tir ou d'une session : 100 % quand le temps tiré égale le
 /// temps visé, moins l'écart relatif.
 int sniperPrecision(int aimedMin, int firedMin) {

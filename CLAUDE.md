@@ -2505,7 +2505,8 @@ mais la cible ne tombe plus d'elle-même — le chrono CONTINUE, l'anneau passe 
 (`_overSec` ; « +5 min » se cache) ; le bouton dit « Suivant › » (`_touch`, aussi « Fait plus tôt · suivant » avant la fin) et passe
 DIRECTEMENT au tir suivant (`_finishShot` → `_enter`, plus de compte à rebours de 2 min entre deux tirs ni d'écran TOUCHÉ ; SnackBar
 « Touché · Lecture · 30 min (+5 min tracées) »). Le temps tiré compte le dépassement (`_firedNowMin` sur l'heure de fin, pause
-comprise en négatif) ; la session de chrono s'arrête au « Suivant ». ⓘ `kRuleSniper` carte « Toi qui passes ».
+comprise en négatif ; au-delà du temps visé seule une minute ENTIÈRE compte, `firedMinutes` : 5 min 30 pour 5 visées = « pile », 2026-12-30 ;
+une pause ne compte pas) ; la session de chrono s'arrête au « Suivant ». ⓘ `kRuleSniper` carte « Toi qui passes ».
 
 ## Badges en cartes (2026-11-01, maquette validée « Badges en cartes »)
 

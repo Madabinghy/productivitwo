@@ -865,7 +865,10 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
       CoupAlarm.cancel();
       _stopOwnChrono();
     } else {
-      _endsAt = DateTime.now().add(Duration(seconds: _pausedLeft!));
+      // Le départ recule d'autant que la pause : elle ne compte pas dans le temps tiré.
+      final ends = DateTime.now().add(Duration(seconds: _pausedLeft!));
+      _shotStart = _shotStart?.add(ends.difference(_endsAt!));
+      _endsAt = ends;
       _pausedLeft = null;
       _arm(_aimed[_index]);
       _startChrono(_aimed[_index]);
@@ -877,6 +880,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     final now = DateTime.now();
     if (_pausedLeft != null) {
       _pausedLeft = _pausedLeft! + 300;
+      _endsAt = _endsAt!.add(const Duration(minutes: 5));
     } else {
       final base = _endsAt == null || _endsAt!.isBefore(now) ? now : _endsAt!;
       _endsAt = base.add(const Duration(minutes: 5));
@@ -893,7 +897,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     if (_endsAt == null) return t.minutes;
     final planned = _endsAt!.difference(_shotStart!).inSeconds;
     final left = _pausedLeft ?? _endsAt!.difference(DateTime.now()).inSeconds;
-    return ((planned - left) / 60).round().clamp(0, 1 << 20);
+    return firedMinutes(planned - left, t.cost);
   }
 
   /// La cible tombe : on écrit ce qu'il faut (coches, action faite), puis pause.
