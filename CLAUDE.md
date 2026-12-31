@@ -3191,6 +3191,10 @@ REMPLACE ce qui précède sur la place de l'aiguille et le grand chiffre. Chrono
 **Reflet** (maquette validée, animation A) sur `ActiveSidesBar` et `RestBar` : chrono en cours = une lumière glisse dans SA partie (boucle
 `kReflectLoop` 2,4 s) et le point de sa légende bat ; sans chrono rien ne bouge ; animations coupées = la partie est plus claire. Boucle sans
 fin : un test avec un chrono en cours utilise `pump`, jamais `pumpAndSettle`.
+**L'aiguille redescend et s'éteint** (2026-12-30, maquette validée) : REMPLACE sa place sans chrono. Rien ne tourne = GRISE (`kNeedleOff`), posée
+au début de la partie foncée (`idleAt` : où les heures actives retombent demain ; sans heure active, au bout du tracé). Un chrono = au bout
+de la partie qui tourne, à sa couleur, lisérée de blanc avec un halo (`hoursNeedleColor`). `kNeedleTravel` = 1,5 s (une minute avant).
+Le triangle reste blanc, le chiffre reste le total tracé.
 
 **Carte des 7 jours allégée, feuille à deux onglets** (2026-12-30, maquette validée « Allégée ») : la carte garde l'essentiel, le détail vit
 dans la feuille. REMPLACE ce que ce fichier dit du trophée (`rank-tile-pill`, retiré), des légendes et pourcentages sous les deux barres, de la ligne
