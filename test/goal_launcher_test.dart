@@ -102,7 +102,7 @@ void main() {
             padding: const EdgeInsets.only(top: 20),
             child: ActivityLauncher(
               logic: logicOf(),
-              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450)),
+              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450, leisureTodayMin: 0)),
               onStart: (a) => started.add(a.id),
               onStartTimed: (_, __) {},
               onDeepWork: (_) {},
@@ -115,7 +115,7 @@ void main() {
       ),
     ));
     await t.pump();
-    expect(find.text('Objectif : 8 h 13 sur tes projets'), findsOneWidget);
+    expect(find.text('Objectif : 8 h 12 sur tes projets'), findsOneWidget);
     expect(find.text('Kingdom'), findsOneWidget);
     expect(find.text('Lecture'), findsNothing);
     if (dir != null) {
@@ -149,7 +149,7 @@ void main() {
           home: Scaffold(
             body: ActivityLauncher(
               logic: logic,
-              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450)),
+              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450, leisureTodayMin: 0)),
               onStart: (_) {},
               onStartTimed: (_, __) {},
               onDeepWork: (_) {},

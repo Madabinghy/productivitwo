@@ -308,7 +308,7 @@ class _RestPainter extends CustomPainter {
 }
 
 /// L'objectif du moment en court, à la place de la date en haut d'Aujourd'hui (demande user 2026-12-30) :
-/// « 🎯 8 h 13 de projets ». Toucher = l'objectif en entier, avec sa raison.
+/// « −8 h 13 de projets », « 25 min de détente ». Toucher = l'objectif en entier, avec sa raison.
 class WeekPriorityTitle extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
@@ -338,11 +338,12 @@ class WeekPriorityTitle extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(priority.kind == HoursKind.leisure ? Icons.check_circle_rounded : Icons.flag_rounded, size: 24, color: ink),
+              // La coche se lisait comme une détente déjà prise (2026-12-31) : le canapé dit « à prendre ».
+              Icon(priority.held ? Icons.check_circle_rounded : priority.kind == HoursKind.leisure ? Icons.weekend_rounded : Icons.flag_rounded, size: 24, color: ink),
               const SizedBox(width: 6),
               Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: spanExact(priority.minutes), style: TextStyle(color: cs.onSurface)),
+                  TextSpan(text: priority.shortTime, style: TextStyle(color: cs.onSurface)),
                   TextSpan(text: ' ${priority.shortPart}', style: TextStyle(color: ink)),
                 ]),
                 maxLines: 1,

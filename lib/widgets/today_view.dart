@@ -1005,7 +1005,7 @@ class TodayViewState extends State<TodayView> {
     // L'objectif du moment prend la place de la date (2026-12-30) ; sans objectif, la date revient.
     if (!_showTomorrow) {
       final hours = _on(AppModule.analysis) ? _hoursNow(now) : null;
-      final goal = hours == null ? null : weekPriorityNow(widget.logic, hours);
+      final goal = hours == null ? null : weekPriorityNow(widget.logic, hours, now: now);
       return Row(children: [
         Expanded(
           child: goal != null
