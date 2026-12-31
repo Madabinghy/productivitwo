@@ -44,6 +44,8 @@ void main() {
       f.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Inter-$w.ttf').readAsBytesSync())));
     }
     await f.load();
+    final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+    if (icons.existsSync()) await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
   }
 
   tearDown(() => wellActivityIds = {});
@@ -167,10 +169,10 @@ void main() {
                         child: SizedBox(
                           width: 320,
                           child: Column(children: [
-                            ActiveSidesBar(h: hours(1980, 1020), level: 12, goalMin: 49 * 60),
+                            ActiveSidesBar(h: hours(1980, 1020), level: 12, best: 17, goalMin: 49 * 60),
                             RestBar(h: hours(1980, 1020)),
                             const SizedBox(height: 24),
-                            ActiveSidesBar(h: hours(2790, 1410), level: 17, goalMin: 49 * 60),
+                            ActiveSidesBar(h: hours(2790, 1410), level: 17, best: 16, goalMin: 49 * 60),
                             const SizedBox(height: 24),
                             ActiveSidesBar(h: hours(330, 240), level: 1, goalMin: 49 * 60),
                           ]),
@@ -183,6 +185,12 @@ void main() {
     // Une heure prend la même largeur partout : 100 h en haut, 68 h en dessous.
     final active = t.getSize(find.byKey(const ValueKey('active-sides-bar')).first).width, rest = t.getSize(find.byKey(const ValueKey('rest-bar'))).width;
     expect(rest / active, closeTo(.68, .001));
+    // La coupe, au-dessus de la case du meilleur rang ; un rang battu la déplace aussitôt ; sans record, pas de coupe.
+    final cups = find.byKey(const ValueKey('active-sides-best'));
+    expect(cups, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      expect(t.getCenter(cups.at(i)).dx - t.getTopLeft(find.byKey(const ValueKey('active-sides-bar')).at(i)).dx, closeTo(active * 16.5 / 25, .5));
+    }
     if (dir != null) {
       await t.runAsync(() async {
         final img = await (shot.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 2);

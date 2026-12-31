@@ -23,15 +23,20 @@ class ActiveSidesBar extends StatelessWidget {
   /// Le sommeil à dépasser, en minutes : un trait blanc sur la barre (null = pas de trait).
   final int? goalMin;
 
+  /// Le meilleur rang jamais atteint : une petite coupe au-dessus de sa case (null = pas de coupe).
+  final int? best;
+
   /// Sur la carte d'Aujourd'hui : la barre seule ; le détail est dans la feuille des 7 jours.
   final bool compact;
-  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin, this.compact = false});
+  const ActiveSidesBar({super.key, required this.h, required this.level, this.goalMin, this.best, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
     final mute = Theme.of(context).colorScheme.onSurface.withValues(alpha: .7);
+    // Un rang qui vient d'être battu compte tout de suite.
+    final cup = best == null ? 0 : math.max(best!, level).clamp(0, kRankMax);
     return _Running(on: isActiveKind(h.nowKind), builder: (context, t) => Semantics(
-      label: 'Heures actives ${spanExact(h.activeMin)}, rang $level sur $kRankMax · projets ${spanExact(h.projectMin)} · bien-être ${spanExact(h.wellMin)}',
+      label: 'Heures actives ${spanExact(h.activeMin)}, rang $level sur $kRankMax${cup > 0 ? ', meilleur rang $cup' : ''} · projets ${spanExact(h.projectMin)} · bien-être ${spanExact(h.wellMin)}',
       child: ExcludeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
@@ -55,7 +60,28 @@ class ActiveSidesBar extends StatelessWidget {
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: mute),
             ),
           ]),
-          const SizedBox(height: 7),
+          if (cup > 0)
+            // Sans hauteur en plus pour la carte : le vide au-dessus de l'icône mord sur l'interligne du titre.
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: SizedBox(
+                height: 9,
+                child: Row(children: [
+                  if (cup > 1) Spacer(flex: cup - 1),
+                  Expanded(
+                    child: OverflowBox(
+                      minHeight: 12,
+                      maxHeight: 12,
+                      alignment: Alignment.bottomCenter,
+                      child: Icon(Icons.emoji_events_rounded, key: const ValueKey('active-sides-best'), size: 12, color: kRankGold.withValues(alpha: .8)),
+                    ),
+                  ),
+                  if (cup < kRankMax) Spacer(flex: kRankMax - cup),
+                ]),
+              ),
+            )
+          else
+            const SizedBox(height: 7),
           SizedBox(key: const ValueKey('active-sides-bar'), height: 14, child: CustomPaint(painter: _SidesPainter(h.projectMin, h.wellMin, hoursKindColor(HoursKind.active, h), hoursKindColor(HoursKind.well, h), goal: goalMin, running: h.nowKind, t: t))),
           if (!compact) ...[
             const SizedBox(height: 7),
@@ -436,7 +462,7 @@ class _ActiveSidesSheetState extends State<ActiveSidesSheet> {
       const SizedBox(height: 4),
       Text('Touche pour ranger un domaine d’un côté ou de l’autre.', style: TextStyle(fontSize: 13.5, color: mute)),
       const SizedBox(height: 16),
-      ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level),
+      ActiveSidesBar(h: h, level: hoursRankNow(logic, h).rank.level, best: logic.hoursRankTop),
       const SizedBox(height: 14),
       for (final d in domains) row(d),
       const SizedBox(height: 12),

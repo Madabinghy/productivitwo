@@ -677,7 +677,7 @@ class WeekHoursHero extends StatelessWidget {
         InkWell(
           key: const ValueKey('hours-sides'),
           onTap: () => showWeekHoursSheet(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 5), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep, compact: true)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 7, 14, 3), child: ActiveSidesBar(h: h, level: r.level, goalMin: goal?.sleep, best: logic.hoursRankTop, compact: true)),
         ),
         // Le reste de la semaine : sommeil et détente. Les deux barres ouvrent la feuille, qui porte le détail.
         InkWell(
