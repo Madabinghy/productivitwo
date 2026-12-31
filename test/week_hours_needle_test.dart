@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart';
 
-/// L'aiguille met [kNeedleTravel] (une minute) à rejoindre un nouveau total, et fait un tour entier
+/// L'aiguille met [kNeedleTravel] à rejoindre un nouveau total, et fait un tour entier
 /// ([kNeedleSpin]) quand on change de mode (demande user 2026-11-21).
 void main() {
   WeekHours hours({HoursKind now = HoursKind.free, int active = 480, int leaving = 180}) => WeekHours(
@@ -26,6 +26,16 @@ void main() {
 
   Future<void> show(WidgetTester t, WeekHours h) =>
       t.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: WeekHoursGauge(h: h, size: 200)))));
+
+  testWidgets('sans chrono elle redescend et s\'éteint ; sinon elle va au bout, à la couleur de la partie qui tourne', (t) async {
+    final idle = hours(), working = hours(now: HoursKind.active);
+    expect(gaugeLayout(idle).needleAt, gaugeLayout(idle).idleAt);
+    expect(gaugeLayout(idle).needleAt, lessThan(gaugeLayout(working).needleAt));
+    expect(gaugeLayout(hours(leaving: 0)).needleAt, closeTo(gaugeLayout(working).needleAt, 1e-9));
+    expect(hoursNeedleColor(idle), kNeedleOff);
+    expect(hoursNeedleColor(working), hoursKindColor(HoursKind.active, working));
+    expect(hoursNeedleColor(hours(now: HoursKind.sleep)), hoursKindColor(HoursKind.sleep));
+  });
 
   testWidgets('le total tracé change d\'un coup : l\'aiguille glisse de l\'ancien au nouveau', (t) async {
     final idle = hours();
@@ -154,18 +164,19 @@ void main() {
     expect(needleSpins(HoursKind.sleep, HoursKind.sleep), isFalse);
   });
 
-  test('la place de l\'aiguille : au bout de la partie qui tourne, sinon au bout de tout ce qui est tracé', () {
+  test('la place de l\'aiguille : au bout de la partie qui tourne, sinon là où l\'actif retombe demain', () {
     final idle = gaugeLayout(hours());
-    expect(idle.needleAt, closeTo(idle.arcs.last.start + idle.arcs.last.len, 1e-9));
+    final last = idle.arcs.last.start + idle.arcs.last.len;
+    expect(idle.needleAt, idle.idleAt);
     final nap = gaugeLayout(hours(now: HoursKind.sleep));
     final arc = nap.arcs.firstWhere((a) => a.kind == HoursKind.sleep);
     expect(nap.needleAt, closeTo(arc.start + arc.len, 1e-9));
     final work = gaugeLayout(hours(now: HoursKind.active));
-    // Les projets ferment le tracé : l'aiguille y dit le total, comme sans chrono.
-    expect(work.needleAt, closeTo(idle.needleAt, 1e-9));
+    // Les projets ferment le tracé : l'aiguille y dit le total, elle remonte.
+    expect(work.needleAt, closeTo(last, 1e-9));
     // Rien de tracé encore dans cette partie : le bout de ce qui est tracé.
     final chill = gaugeLayout(hours(now: HoursKind.leisure));
-    expect(chill.needleAt, closeTo(idle.needleAt, 1e-9));
+    expect(chill.needleAt, closeTo(last, 1e-9));
   });
 
   testWidgets('un chrono de détente démarre : l\'aiguille fait un tour entier puis se pose dessus', (t) async {

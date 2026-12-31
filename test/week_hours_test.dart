@@ -169,15 +169,15 @@ void main() {
     expect(heavy.fullGainMin, 0);
   });
 
-  test('cadran : l\'aiguille au bout de tout ce qui est tracé, le triangle au-dessus de sa partie', () {
+  test('cadran : sans chrono l\'aiguille redescend où l\'actif en sera demain, le triangle au-dessus de sa partie', () {
     // 8 h actives (3 h sortent d'ici demain) et 6 h de sommeil.
     final h = weekHours(
         now: now, activities: acts, sessions: [s('w', DateTime(2026, 11, 5, 1), 180), s('w', DateTime(2026, 11, 9, 9), 300), s('s', DateTime(2026, 11, 8, 0), 360)]);
     final g = gaugeLayout(h);
     expect(g.arcs.map((a) => a.kind), [HoursKind.sleep, HoursKind.active]);
-    // 14 h sur 168, au joint près ; elle ne dépend pas de ce qui tourne.
     expect(h.trackedMin, 840);
-    expect(g.needleAt, closeTo(kGaugeStart + kGaugeSweep * 840 / kWeekHoursMin, .03));
+    expect(g.trackedEnd, closeTo(kGaugeStart + kGaugeSweep * 840 / kWeekHoursMin, .03));
+    expect(g.needleAt, g.idleAt);
     expect(g.needleAt, greaterThan(g.activeStart));
     // Le bout foncé : les heures actives qui sortent.
     expect(g.idleAt, closeTo(g.activeStart + g.activeLen * 300 / 480, 1e-9));

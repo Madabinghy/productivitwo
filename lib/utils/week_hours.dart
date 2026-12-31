@@ -143,7 +143,7 @@ class GaugeArc {
 }
 
 /// Où tout se pose sur le cadran. Depuis le 2026-12-30 (demande user), la jauge dit TOUT le temps tracé sur 168 h :
-/// sans chrono, l'aiguille est au bout de ce qui est tracé ; un chrono qui tourne l'amène au bout de SA partie ([needleAt]),
+/// sans chrono, l'aiguille retombe où les heures actives en seront demain ([idleAt]) ; un chrono qui tourne l'amène au bout de SA partie ([needleAt]),
 /// pour qu'elle tombe toujours sur une valeur qui se lit (retour user : au milieu, elle ne disait rien).
 /// Les deux barres dessous donnent le détail.
 /// [marks] : le bout de chaque partie, où se pose le triangle de ce qui tournait il y a 7 jours (rien de tracé : absent).
@@ -154,7 +154,7 @@ class GaugeLayout {
   final double activeStart, activeLen, trackedEnd;
   /// Là où les heures actives s'arrêteront demain si rien n'est fait : au-delà, elles sont foncées.
   final double idleAt;
-  /// L'aiguille : le bout de la partie qui tourne, sinon le bout de tout ce qui est tracé.
+  /// L'aiguille : le bout de la partie qui tourne ; sans chrono, là où les heures actives retombent demain ([idleAt]).
   final double needleAt;
   final Map<HoursKind, double> marks;
   const GaugeLayout({
@@ -194,7 +194,9 @@ GaugeLayout gaugeLayout(WeekHours h) {
   final trackedEnd = a;
   final activeStart = from ?? trackedEnd;
   final idleAt = activeStart + activeLen * h.tomorrowShare;
-  final needleAt = marks[h.nowKind] ?? (arcs.isEmpty ? kGaugeStart : arcs.last.start + arcs.last.len);
+  // Rien ne tourne : l'aiguille retombe là où les heures actives s'arrêteront demain si rien n'est fait.
+  final last = arcs.isEmpty ? kGaugeStart : arcs.last.start + arcs.last.len;
+  final needleAt = h.nowKind == HoursKind.free && activeLen > 0 ? idleAt : marks[h.nowKind] ?? last;
   return GaugeLayout(arcs: arcs, activeStart: activeStart, activeLen: activeLen, trackedEnd: trackedEnd, idleAt: idleAt, needleAt: needleAt, marks: marks);
 }
 

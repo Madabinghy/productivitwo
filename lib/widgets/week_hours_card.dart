@@ -19,7 +19,7 @@ import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
 /// Redessiné le 2026-11-18 (maquette « Couleurs de la jauge », choix user) : palette plus vive, temps libre en tirets,
 /// une graduation par jour, et « le socle d'abord » : sommeil → détente → bien-être → projets.
-/// Tout le temps tracé (2026-12-30, demande user) : le chiffre et l'aiguille disent ce qui est tracé en tout sur les
+/// Tout le temps tracé (2026-12-30, demande user) : le chiffre dit ce qui est tracé en tout sur les
 /// 168 h ; les heures actives, le sommeil et la détente se lisent sur les deux barres (`active_sides_view.dart`).
 /// Le foncé ne veut dire qu'une chose : les heures actives qui partent demain si rien.
 const kHoursActive = Color(0xFF3DDC84);
@@ -39,6 +39,12 @@ Color hoursKindColor(HoursKind k, [WeekHours? h]) {
   if (own != null) return Color(own);
   return _baseKindColor(k);
 }
+
+/// L'aiguille quand rien ne tourne : éteinte.
+const kNeedleOff = Color(0xFF75857C);
+
+/// La couleur de l'aiguille : éteinte sans chrono, sinon celle de la partie qui tourne.
+Color hoursNeedleColor(WeekHours h) => h.nowKind == HoursKind.free ? kNeedleOff : hoursKindColor(h.nowKind, h);
 
 /// La même, éclaircie juste ce qu'il faut pour se lire en texte sur le fond sombre.
 Color hoursKindInk(HoursKind k, WeekHours h) {
@@ -69,13 +75,13 @@ String _deltaLabel(int min) {
 /// temps libre, dans lequel il grandit.
 ///
 /// L'aiguille est au bout de la partie qui tourne en ce moment, qui s'éclaire (demande user 2026-12-30, « ma sieste tourne ») ;
-/// sans chrono, au bout de tout ce qui est tracé ([GaugeLayout.needleAt]). Le triangle
+/// sans chrono, grise et redescendue là où les heures actives en seront demain ([GaugeLayout.needleAt]). Le triangle
 /// blanc est au bout de la partie qui tournait il y a 7 jours à la même minute (absent si rien n'était tracé).
 ///
-/// Quand un chrono d'heures actives démarre ou s'arrête, l'aiguille y va en une minute ([kNeedleTravel]) ; quand on
+/// Quand un chrono d'heures actives démarre ou s'arrête, l'aiguille y va en une seconde et demie ([kNeedleTravel]) ; quand on
 /// change de MODE, vers ou depuis la détente ou le sommeil, elle fait un tour entier et se pose à sa nouvelle place
 /// ([kNeedleSpin]), pendant qu'un rond à la couleur du mode s'ouvre au centre.
-const kNeedleTravel = Duration(seconds: 60);
+const kNeedleTravel = Duration(milliseconds: 1500);
 const kNeedleSpin = Duration(milliseconds: 1800);
 
 /// Le mode change-t-il « de monde » ? Vrai dès que l'un des deux n'est ni « sans chrono » ni « actif ».
@@ -377,26 +383,41 @@ class _GaugePainter extends CustomPainter {
             ..strokeWidth = math.max(1.5, w * .02 * (1 - e)));
     }
 
-    // L'aiguille, effilée : elle traverse la bande.
+    // L'aiguille, effilée : elle traverse la bande. Éteinte (grise) quand rien ne tourne ; sinon à la couleur de la
+    // partie en cours, lisérée de blanc avec un léger halo.
     final na = needleAt;
+    final lit = hoursNeedleColor(h);
     final tip = at(r + stroke / 2 + w * .004, na);
-    final b1 = at(w * .022, na + math.pi / 2), b2 = at(w * .022, na - math.pi / 2);
-    canvas.drawPath(
-        Path()
-          ..moveTo(b1.dx, b1.dy)
-          ..lineTo(tip.dx, tip.dy)
-          ..lineTo(b2.dx, b2.dy)
-          ..close(),
-        Paint()..color = needle);
+    final b1 = at(w * .024, na + math.pi / 2), b2 = at(w * .024, na - math.pi / 2);
+    final blade = Path()
+      ..moveTo(b1.dx, b1.dy)
+      ..lineTo(tip.dx, tip.dy)
+      ..lineTo(b2.dx, b2.dy)
+      ..close();
+    if (!idle) {
+      canvas.drawPath(
+          blade,
+          Paint()
+            ..color = lit.withValues(alpha: .7)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * .025));
+      canvas.drawPath(
+          blade,
+          Paint()
+            ..color = needle
+            ..style = PaintingStyle.stroke
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = math.max(1.5, w * .012));
+    }
+    canvas.drawPath(blade, Paint()..color = lit);
     canvas.drawCircle(c, w * .042, Paint()..color = hole);
     canvas.drawCircle(
         c,
         w * .042,
         Paint()
-          ..color = needle
+          ..color = idle ? lit : needle
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1.8, w * .015));
-    canvas.drawCircle(c, w * .018, Paint()..color = hoursKindColor(h.nowKind, h));
+    canvas.drawCircle(c, w * .018, Paint()..color = lit);
   }
 
   @override
@@ -962,7 +983,7 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
       _link('week-hours-help', _help ? 'Fermer l’explication' : 'Comment lire la jauge ›', () => setState(() => _help = !_help)),
       if (_help)
         Text(
-            'L’aiguille montre tout ce que tu as tracé sur 7 jours, ou la partie qui tourne. Le triangle montre ce que tu faisais il y a 7 jours à la même minute. '
+            'L’aiguille est grise quand rien ne tourne : elle montre où tes heures actives retombent demain si tu ne fais rien. Avec un chrono, elle va au bout de la partie qui tourne et prend sa couleur. Le triangle montre ce que tu faisais il y a 7 jours à la même minute. '
             'Chaque partie a la couleur du domaine qui y pèse le plus ; le bout foncé est ce qui sort d’ici demain si tu ne fais rien.',
             key: const ValueKey('week-hours-reading'),
             style: TextStyle(fontSize: 13, height: 1.45, color: mute)),
