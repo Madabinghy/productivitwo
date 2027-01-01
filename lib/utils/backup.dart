@@ -354,10 +354,19 @@ Future<({AppState state, RestoreReport report})> applyRestore({
     if (e.value.isEmpty) continue;
     final existing =
         mode == RestoreMode.merge ? await sync.collectionIds(e.key) : <String>{};
+    final days = e.key == 'daily_schedules' && mode == RestoreMode.merge
+        ? {for (final d in await sync.dumpCollection(e.key)) '${d['date'] ?? d['id']}': d}
+        : const <String, Map<String, dynamic>>{};
     for (final doc in e.value) {
       final id = (doc['id'] ?? doc['date'])?.toString();
       if (id == null || id.isEmpty) continue;
       if (mode == RestoreMode.merge && existing.contains(id)) {
+        final day = days[id] == null ? null : completedDay(days[id]!, doc);
+        if (day != null) {
+          await sync.writeCollectionDoc(e.key, id, day);
+          report.added++;
+          continue;
+        }
         report.alreadyThere++;
         continue;
       }
@@ -384,6 +393,18 @@ Future<({AppState state, RestoreReport report})> applyRestore({
   if (fields.isNotEmpty) await sync.restoreMetaFields(fields);
 
   return (state: next, report: report);
+}
+
+/// Un jour que le compte ne connaît que par l'agenda (rien de posé à la main)
+/// reçoit les blocs de la sauvegarde ; null = rien à ajouter.
+Map<String, dynamic>? completedDay(Map<String, dynamic> current, Map<String, dynamic> saved) {
+  List<Map> blocksOf(Map d) => d['blocks'] is List ? (d['blocks'] as List).whereType<Map>().toList() : [];
+  final here = blocksOf(current);
+  if (here.any((b) => '${b['gcalEventId'] ?? ''}'.isEmpty)) return null;
+  final ids = {for (final b in here) b['id']};
+  final more = blocksOf(saved).where((b) => '${b['gcalEventId'] ?? ''}'.isEmpty && !ids.contains(b['id'])).toList();
+  if (more.isEmpty) return null;
+  return {...current, 'blocks': [...here, ...more]};
 }
 
 int _countAdded(AppState before, AppState after) {

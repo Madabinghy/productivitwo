@@ -6,6 +6,8 @@ import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/pro_manager.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/storage.dart';
+import 'package:productivitwo_v1/utils/account_switch.dart';
+import 'package:productivitwo_v1/widgets/account_guard.dart';
 
 /// Bouton "Connecter avec Apple" / état connecté.
 /// À placer dans les settings. Callback [onSignedIn] appelé avec le nouvel uid
@@ -33,7 +35,15 @@ class _AppleSignInTileState extends State<AppleSignInTile> {
   Future<void> _signIn() async {
     setState(() { _loading = true; _error = null; });
     try {
+      final previous = await widget.sync.previousAccount();
       final result = await widget.sync.signInWithApple();
+      if (result.isNew && previous != null && previous.uid != result.uid && mounted) {
+        if (!await confirmNewAccount(context, previous.label)) {
+          await widget.sync.dropNewAccount(previous);
+          if (mounted) widget.onDataChanged();
+          return;
+        }
+      }
 
       // ── À partir d'ici, la connexion Apple a RÉUSSI. ────────────────────────
       // La suite (entitlements + migration des données) ne doit jamais faire
@@ -45,7 +55,7 @@ class _AppleSignInTileState extends State<AppleSignInTile> {
         if (!result.isNew) {
           final remote = await widget.sync.pull();
           if (remote != null && mounted) {
-            await FileStore().save(remote);
+            await FileStore().save(stateAfterSignIn(widget.state, remote));
           }
         } else {
           await widget.sync.pushAll(widget.state);
@@ -88,36 +98,8 @@ class _AppleSignInTileState extends State<AppleSignInTile> {
   }
 
   Future<void> _signOut() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Se déconnecter ?'),
-        content: const Text(
-            'Vos données sont sauvegardées sur votre compte. '
-            'Cet appareil sera nettoyé ; reconnectez-vous pour les retrouver.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Annuler')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Se déconnecter')),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-    setState(() => _loading = true);
-    await widget.sync.signOut();
-    await ProManager.logoutUser();
-    // Étanchéité entre comptes : on vide les données locales du compte qu'on
-    // quitte (elles restent dans le cloud, restaurées à la reconnexion) pour
-    // qu'elles ne fuitent pas vers le compte suivant sur le même appareil.
-    await FileStore().wipe();
-    if (mounted) {
-      widget.onDataChanged();
-    } else {
-      setState(() => _loading = false);
-    }
+    if (!await confirmSignOut(context, widget.sync, widget.state)) return;
+    if (mounted) widget.onDataChanged();
   }
 
   @override

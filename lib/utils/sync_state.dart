@@ -42,8 +42,11 @@ String syncMoment(DateTime d, DateTime now) {
 }
 
 /// Ligne courte du menu ⋯.
-String syncMenuLabel(SyncState s, DateTime now, {required bool signedIn}) {
+/// [linked] : connecté avec Apple ou un email. Sans ça, les données partent sur
+/// un compte provisoire que personne d'autre (Claude, le site) ne lit.
+String syncMenuLabel(SyncState s, DateTime now, {required bool signedIn, bool linked = true}) {
   if (!signedIn) return 'Non connecté';
+  if (!linked) return 'Téléphone relié à aucun compte';
   if (syncNeedsAttention(s, now)) return 'Données non envoyées';
   if (s.pendingSince != null) return 'Envoi en attente';
   if (s.lastOkAt != null) return 'Données envoyées · ${syncMoment(s.lastOkAt!, now)}';

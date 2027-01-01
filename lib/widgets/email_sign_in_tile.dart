@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
-import 'package:productivitwo_v1/pro_manager.dart';
+import 'package:productivitwo_v1/widgets/account_guard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class EmailSignInTile extends StatefulWidget {
@@ -80,8 +80,7 @@ class _EmailSignInTileState extends State<EmailSignInTile> {
         subtitle: Text(email, style: const TextStyle(fontSize: 12)),
         trailing: TextButton(
           onPressed: () async {
-            await widget.sync.signOut();
-            await ProManager.logoutUser();
+            if (!await confirmSignOut(context, widget.sync, widget.state)) return;
             if (mounted) widget.onDataChanged();
           },
           child: Text('Déconnecter', style: TextStyle(color: cs.onSurface.withOpacity(.45), fontSize: 13)),
