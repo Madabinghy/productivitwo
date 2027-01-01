@@ -3369,6 +3369,11 @@ en plusieurs fois sans chrono propose « +10 » (`cardStep`). « Repousser » é
 `_zoom` (`card_page.dart`, `card-zoom`) montre la même `LiveWeldCard` en pleine largeur, la soudure du chrono continue ; deux doigts pour
 s'approcher (×5), toucher pour revenir. Images des pièces en grand : 1280 px de large.
 
+**Ce qui a déjà été dessiné reste, ÉTEINT** (2027-01-01, retour d'Emeric : les pointillés partout font brouillon, repartir d'une carte vide serait
+dommage ; REMPLACE « repasse en pointillés » ci-dessus) : après une série cassée, les pièces jusqu'au record restent en gris sombre
+(`_kCold`, `paintWeldPieces(known:)` ; le dessin simple garde son trait éteint) et chaque jour tenu en rallume une. Seule la prochaine pièce est en
+pointillés.
+
 **L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
 fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan
 ni d'annonce de la suite ; il s'appelle « Qui est-ce ? » tant que le rang 25 n'a pas été atteint (`udarnikTitle`). Trois endroits seulement (`widgets/udarnik_view.dart`) : en

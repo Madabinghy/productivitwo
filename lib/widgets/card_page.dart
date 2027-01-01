@@ -202,7 +202,7 @@ class _CardPageState extends State<CardPage> {
               row('later', Icons.schedule_rounded, 'Plus tard ${day.current.thisOne}', 'Elle revient après les autres'),
               for (final m in day.laterMoments) row(m.key, Icons.east_rounded, _cap(m.thisOne), m.window),
               row('no', Icons.block_rounded, 'Pas aujourd’hui',
-                  _cap([if (series > 0) series == 1 ? 'Le jour d’affilée s’arrête' : 'Les $series jours d’affilée s’arrêtent', if (redraw) 'le dessin repasse en pointillés'].join(', '))),
+                  _cap([if (series > 0) series == 1 ? 'Le jour d’affilée s’arrête' : 'Les $series jours d’affilée s’arrêtent', if (redraw) 'le dessin s’éteint, à rallumer'].join(', '))),
               TextButton(
                   onPressed: () => Navigator.pop(ctx), child: Text('Annuler', style: TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w700, color: kBText2))),
             ]),

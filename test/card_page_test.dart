@@ -207,7 +207,7 @@ void main() {
     expect(laterCards(logic), isEmpty);
     await t.tap(find.byKey(const Key('card-postpone')));
     await settle(t);
-    expect(find.textContaining('Les 6 jours d’affilée s’arrêtent, le dessin repasse en pointillés'), findsOneWidget);
+    expect(find.textContaining('Les 6 jours d’affilée s’arrêtent, le dessin s’éteint, à rallumer'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('card-postpone-no')));
     await settle(t);
     expect(logic.nowDoneSet(ymd), {'lecture'});
