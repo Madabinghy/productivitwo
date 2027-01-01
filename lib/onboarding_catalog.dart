@@ -4,7 +4,7 @@ import 'package:productivitwo_v1/models.dart';
 /// Catalogue de suggestions d'onboarding (domaines / activités / routines) et
 /// packs prédéfinis — **source unique** partagée par l'onboarding historique
 /// (`widgets/onboarding_screen.dart`) et l'onboarding refondu Soft Pop
-/// (`softpop/softpop_onboarding_screen.dart`). Une seule vérité, pas de drift.
+/// (ex-refonte Soft Pop, retirée). Une seule vérité, pas de drift.
 
 // ── Modèles de suggestions ────────────────────────────────────────────────────
 
