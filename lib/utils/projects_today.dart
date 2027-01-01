@@ -25,6 +25,7 @@ List<TodayAction> todayActions({
   required DateTime today,
   Set<String> paroleIds = const {},
   Set<String> programActionIds = const {},
+  Set<String> noLateFrom = const {}, // projets qui attendent : leur retard ne se réclame pas
 }) {
   final out = <TodayAction>[];
   final seen = <String>{};
@@ -53,7 +54,7 @@ List<TodayAction> todayActions({
   add(TodayReason.focus, (x) => isFocusedOn(x.$1, today));
   // Un retard par projet : sa prochaine action, si elle est en retard.
   for (final p in projects.where(_liveProject)) {
-    if (isFolderProject(p, projects)) continue;
+    if (noLateFrom.contains(p.id) || isFolderProject(p, projects)) continue;
     final n = nextAction(p);
     if (n == null || seen.contains(n.action.id) || isUpcomingTask(n.task, today)) continue;
     if (!isOverdueAction(n.action, n.task, today)) continue;

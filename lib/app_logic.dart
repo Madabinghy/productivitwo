@@ -2,6 +2,7 @@
 
 // ignore_for_file: deprecated_member_use
 
+import 'package:productivitwo_v1/utils/projects_in_progress.dart' show ProjectFocus;
 import 'package:productivitwo_v1/utils/freedom.dart';
 import 'package:productivitwo_v1/utils/linked_routines.dart';
 import 'dart:async';
@@ -2781,6 +2782,15 @@ class AppLogic implements HuntStore {
     onChange();
     // Le champ est remplacé en entier : une fusion garderait un choix retiré.
     await sync?.replaceMetaField('projectSides', next);
+  }
+
+  /// Les projets en cours, 3 au plus (`data/meta.projectFocus`, `utils/projects_in_progress.dart`).
+  ProjectFocus projectFocus = const ProjectFocus();
+
+  Future<void> setProjectFocus(ProjectFocus next) async {
+    projectFocus = next;
+    onChange();
+    await sync?.replaceMetaField('projectFocus', next.toJson());
   }
 
   /// Note le rang du moment : vrai quand il vient d'être DÉCOUVERT (plus haut que tout ce qui a été atteint).

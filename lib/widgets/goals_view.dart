@@ -40,6 +40,10 @@ import 'package:productivitwo_v1/utils/project_health.dart' show ganttOrder;
 import 'package:productivitwo_v1/utils/project_progress.dart';
 import 'package:productivitwo_v1/widgets/next_actions_section.dart' show showCreateActionOrProjectSheet;
 import 'package:productivitwo_v1/widgets/project_progress_view.dart';
+import 'package:productivitwo_v1/utils/interventions.dart' show Intervention;
+import 'package:productivitwo_v1/utils/projects_in_progress.dart';
+import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
+import 'package:productivitwo_v1/widgets/projects_in_progress_view.dart';
 
 /// Onglet Projets « une carte, une fiche » (2026-10, handoff
 /// `docs/specs/une-carte-une-fiche-2026-10/README.md`, lot 1) : en haut la
@@ -62,8 +66,12 @@ class GoalsView extends StatefulWidget {
   final bool visible;
   /// État des chronos pour la fiche de tâche (chip « chrono en cours », temps passé, Arrêter).
   final AppLogic? logic;
+  /// Projets fournis, sans Firestore (tests seulement).
+  @visibleForTesting
+  final List<Project>? preview;
 
   const GoalsView({
+    this.preview,
     this.visible = true,
     super.key,
     required this.domains,
@@ -135,6 +143,10 @@ class _GoalsViewState extends State<GoalsView> {
   @override
   void initState() {
     super.initState();
+    if (widget.preview != null) {
+      _projects = widget.preview!;
+      return;
+    }
     _subscribeProjects();
     _captureSub = _sync.streamCaptures().listen((items) {
       if (mounted) setState(() => _pendingCaptures = items.where((i) => i.status == 'pending').toList());
@@ -296,6 +308,24 @@ class _GoalsViewState extends State<GoalsView> {
     final liveRows = {for (final m in live) m.project.id: rowOf(m.project)};
     final wall = _weekWall(now);
     _doneWeek = doneByProject(wall);
+    final own = splitOwn(allRanked, _focusPick, _sides, all: _projects, doneWeek: _doneWeek);
+    _current = own.current;
+    _waiting = {for (final m in own.waiting) m.project.id};
+    final shownCurrent = work ? const <ProjectMoment>[] : own.current.where((m) => _passes(m.project)).toList();
+    final currentIds = {for (final m in own.current) m.project.id};
+    final waiting = work ? live : live.where((m) => !currentIds.contains(m.project.id)).toList();
+    final later = upcoming.where((m) => work || !currentIds.contains(m.project.id)).toList();
+    final main = shownCurrent.firstOrNull;
+    final starters = main == null ? const <OpenAction>[] : starterActions(main.project, focusToday(now), running: running.actionIds);
+    final starter = starters.isEmpty ? null : starters[(_turn[main!.project.id] ?? 0) % starters.length];
+    final wallCard = WeekWallCard(
+      key: ValueKey('wall-${_side.name}'),
+      wall: wall,
+      domains: domains,
+      domainOf: _domainOf,
+      spent: _spent(wall.first.day, now, work: work),
+      onTap: () => showWeekDone(context, wall, domains, domainOf: _domainOf),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -326,14 +356,10 @@ class _GoalsViewState extends State<GoalsView> {
                     sessionCount: sessions.length,
                     onChanged: _setSide,
                   ),
-                WeekWallCard(
-                  key: ValueKey('wall-${_side.name}'),
-                  wall: wall,
-                  domains: domains,
-                  domainOf: _domainOf,
-                  onTap: () => showWeekDone(context, wall, domains, domainOf: _domainOf),
-                ),
-                ..._actionsTop(cs, now, running.actionIds, lead: !work || sessions.isEmpty),
+                if (work) wallCard else ..._resumeBanner(now),
+                ..._captures(),
+                if (main != null) ..._currentTop(cs, main, shownCurrent.skip(1).toList(), starters, starter, rowOf(main.project), now, running.actionIds),
+                ..._actionsTop(cs, now, running.actionIds, lead: work ? sessions.isEmpty : main == null, hide: starter?.action.id),
                 if (work) ..._workTop(cs, now, sessions),
                 if (empty)
                   Padding(
@@ -341,12 +367,22 @@ class _GoalsViewState extends State<GoalsView> {
                     child: Text('Aucun projet ne passe les filtres.',
                         textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: .5))),
                   ),
-                if (live.isNotEmpty) ...[
-                  _deepHeader('${work ? 'PROJETS DU TRAVAIL' : 'MES PROJETS'} · ${live.length}', 'Du plus pressant', kPressingFront, 'projects-deep-pressing'),
+                if (work && live.isNotEmpty) ...[
+                  _deepHeader('PROJETS DU TRAVAIL · ${live.length}', 'Du plus pressant', kPressingFront, 'projects-deep-pressing'),
                   for (final m in live) _item(m, liveRows[m.project.id]!, now, defaultId: null, moment: m == live.first),
                 ],
-                if (upcoming.isNotEmpty) ..._section('upcoming', 'À VENIR · ${upcoming.length}', [
-                  for (final m in upcoming) _item(m, rowOf(m.project), now, defaultId: null),
+                if (!work && waiting.isNotEmpty) ...[
+                  ListSectionTitle('PROCHAINS PROJETS · ${waiting.length}'),
+                  if (own.current.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 8),
+                      child: Text('Lequel démarres-tu ?', style: TextStyle(fontSize: 13.5, color: cs.onSurface.withValues(alpha: .7))),
+                    ),
+                  for (final m in waiting) _waitingRow(m),
+                ],
+                if (!work) ...[const ListSectionTitle('CETTE SEMAINE'), wallCard],
+                if (later.isNotEmpty) ..._section('upcoming', 'À VENIR · ${later.length}', [
+                  for (final m in later) _item(m, rowOf(m.project), now, defaultId: null),
                 ]),
                 if (paused.isNotEmpty) ..._section('paused', 'EN PAUSE · ${paused.length}', [
                   for (final p in paused) _plainRow(p, 'en pause'),
@@ -879,7 +915,7 @@ class _GoalsViewState extends State<GoalsView> {
 
   /// Projets décide, le Deep work exécute (maquette validée 2026-11-22) : un titre de section avec, à droite,
   /// le Deep work qui enchaîne exactement cette liste.
-  Widget _deepHeader(String title, String label, String front, String key) {
+  Widget _deepHeader(String title, String label, String front, String key, {String? projectId}) {
     final logic = widget.logic;
     if (logic == null || !logic.moduleOn(AppModule.modes)) return ListSectionTitle(title);
     return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -888,7 +924,7 @@ class _GoalsViewState extends State<GoalsView> {
         padding: const EdgeInsets.only(bottom: 2),
         child: TextButton.icon(
           key: ValueKey(key),
-          onPressed: () => _deepWork(front),
+          onPressed: () => _deepWork(front, projectId: projectId),
           icon: const ModeGlyph(kind: kOffensiveKind, size: 16, color: kOffensiveAccent),
           label: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kOffensiveAccent)),
         ),
@@ -897,7 +933,7 @@ class _GoalsViewState extends State<GoalsView> {
   }
 
   /// Lance le Deep work sur une liste de Projets, sans écran de réglage ; une offensive en route reprend.
-  Future<void> _deepWork(String front) async {
+  Future<void> _deepWork(String front, {String? projectId}) async {
     final logic = widget.logic;
     if (logic == null) return;
     final p = RunSessionStore.current;
@@ -906,7 +942,8 @@ class _GoalsViewState extends State<GoalsView> {
       await showOffensiveScreen(context, logic, resume: pending);
     } else {
       await showOffensiveScreen(context, logic,
-          front: front,
+          front: projectId == null ? front : null,
+          projectId: projectId,
           deepWork: true,
           autoStart: true,
           onlyProjectIds: _split ? {for (final p in _projects) if (_sideOf(p) == _side) p.id} : null,
@@ -915,18 +952,10 @@ class _GoalsViewState extends State<GoalsView> {
     if (mounted) setState(() {});
   }
 
-  /// Bandeau des captures, puis POUR AUJOURD'HUI (5 au plus).
-  List<Widget> _actionsTop(ColorScheme cs, DateTime now, Set<String> runningActions, {required bool lead}) {
+  /// Bandeau des captures à trier.
+  List<Widget> _captures() {
     final logic = widget.logic;
     if (logic == null) return const [];
-    final today = focusToday(now);
-    final parole = logic.paroles[logic.livedTodayYmd]?.ids.toSet() ?? const <String>{};
-    final program = {for (final b in logic.todayBlocks) if (b.status == 'pending') ...b.targetActionIds};
-    final all = todayActions(projects: _projects, activities: widget.activities, today: today, paroleIds: parole, programActionIds: program);
-    // Les actions sans projet restent du côté de « Mes projets ».
-    final list = !_split ? all : [for (final x in all) if (x.project == null ? _side == ProjectSide.own : _sideOf(x.project!) == _side) x];
-    _inToday = {for (final x in list) x.action.id};
-    final shown = _todayAll ? list : list.take(_kTodayMax).toList();
     final n = _pendingCaptures.length;
     return [
       if (n > 0)
@@ -952,6 +981,25 @@ class _GoalsViewState extends State<GoalsView> {
             ),
           ),
         ),
+    ];
+  }
+
+  /// POUR AUJOURD'HUI (5 au plus), sans l'action déjà en grand ([hide]).
+  List<Widget> _actionsTop(ColorScheme cs, DateTime now, Set<String> runningActions, {required bool lead, String? hide}) {
+    final logic = widget.logic;
+    if (logic == null) return const [];
+    final today = focusToday(now);
+    final parole = logic.paroles[logic.livedTodayYmd]?.ids.toSet() ?? const <String>{};
+    final program = {for (final b in logic.todayBlocks) if (b.status == 'pending') ...b.targetActionIds};
+    final all = todayActions(projects: _projects, activities: widget.activities, today: today, paroleIds: parole, programActionIds: program, noLateFrom: _waiting);
+    // Les actions sans projet restent du côté de « Mes projets ».
+    final list = [
+      for (final x in all)
+        if (x.action.id != hide && (!_split || (x.project == null ? _side == ProjectSide.own : _sideOf(x.project!) == _side))) x,
+    ];
+    _inToday = {for (final x in list) x.action.id, if (hide != null) hide};
+    final shown = _todayAll ? list : list.take(_kTodayMax).toList();
+    return [
       if (list.isNotEmpty) ...[
         _deepHeader('POUR AUJOURD\'HUI · ${list.length}', 'Deep work', kTodayFront, 'projects-deep-today'),
         for (final x in shown)
@@ -989,6 +1037,7 @@ class _GoalsViewState extends State<GoalsView> {
         sessions: sessions,
         past: pastWorkSessions(_projects, now, overrides: _sides),
         until: workWindow(now).to,
+        onClose: () => _resume(const [], sessionsToClose(_workProjects, now)),
         onOpen: (s) => _openPlan(s.project, taskId: s.taskToOpen.id),
       ),
       if (flow.isNotEmpty) ...[
@@ -1033,6 +1082,229 @@ class _GoalsViewState extends State<GoalsView> {
       ]),
     );
   }
+
+  // ── Un projet en cours à la fois (2027-01-01) ─────────────────────────────
+
+  ProjectFocus get _focusPick => widget.logic?.projectFocus ?? const ProjectFocus();
+  List<ProjectMoment> _current = const [];
+  Set<String> _waiting = const {};
+  /// « Une autre » : la petite action affichée, par projet.
+  final Map<String, int> _turn = {};
+
+  List<String> get _currentIds => [for (final m in _current) m.project.id];
+  Iterable<Project> get _workProjects => _projects.where((p) => _sideOf(p) == ProjectSide.work);
+
+  void _setFocus(ProjectFocus f) => unawaited(widget.logic?.setProjectFocus(f) ?? Future<void>.value());
+
+  /// « 9 h 30 de Rénovation » : le chrono de la semaine, du côté affiché.
+  String? _spent(DateTime firstDay, DateTime now, {required bool work}) {
+    final ids = {
+      for (final p in _workProjects) ...[
+        p.linkedActivityId,
+        for (final t in p.tasks) for (final a in t.actions) a.linkedActivityId,
+      ],
+    };
+    final from = DateTime(firstDay.year, firstDay.month, firstDay.day, 0, widget.logic?.dayStartMin ?? kDefaultDayStartMin);
+    final list = projectTime([
+      for (final a in widget.activities)
+        if ((!_split || ids.contains(a.id) == work) && (_domainFilter.isEmpty || _domainFilter.contains(a.domainId))) a,
+    ], widget.sessions, from, now);
+    if (list.isEmpty || _clientFilter != null) return null;
+    final total = list.fold(0, (s, x) => s + x.min);
+    final top = list.first;
+    return list.length == 1 ? '${spanExact(total)} de ${top.activity.name}' : '${spanExact(total)} au chrono, dont ${spanExact(top.min)} de ${top.activity.name}';
+  }
+
+  List<Widget> _currentTop(ColorScheme cs, ProjectMoment m, List<ProjectMoment> also, List<OpenAction> starters, OpenAction? starter, BrickRow row,
+      DateTime now, Set<String> running) {
+    final p = m.project;
+    final next = starters.where((x) => x.action.id != starter?.action.id).firstOrNull;
+    final end = p.endDate;
+    final ticked = fullyTickedTasks(p);
+    final week = _doneWeek[p.id] ?? 0;
+    final modes = widget.logic?.moduleOn(AppModule.modes) ?? false;
+    return [
+      if (modes && starter != null) _deepHeader('EN COURS', 'Deep work', kPressingFront, 'projects-deep-current', projectId: p.id) else const ListSectionTitle('EN COURS'),
+      CurrentProjectCard(
+        title: p.title,
+        sub: [
+          if (end != null && !end.isBefore(DateTime(now.year, now.month, now.day))) 'Objectif : le ${dayMonth(end)}',
+          '${row.done} / ${row.total} tâche${row.total > 1 ? 's' : ''}',
+          if (week > 0) '+$week en 7 jours',
+        ].join(' · '),
+        bricks: LiveBricks(row: row),
+        starter: starter?.action.title,
+        minutes: starter == null ? 0 : actionMinutes(starter.action),
+        running: starter != null && running.contains(starter.action.id),
+        next: next == null ? null : 'Ensuite : ${next.action.title} · ${spanExact(actionMinutes(next.action))}',
+        onStart: starter == null ? null : () => _focus(starter.action, project: p, task: starter.task),
+        onDone: starter == null ? null : () => _done(starter.action, project: p),
+        onOther: starters.length < 2 ? null : () => setState(() => _turn[p.id] = (_turn[p.id] ?? 0) + 1),
+        onOpen: () => _openPlan(p),
+        onLongPress: () => _openFiche(p),
+        onLater: () => _later(p),
+        footer: ticked.isNotEmpty
+            ? _rowButton(Icons.done_all_rounded, ticked.length == 1 ? 'Clôturer « ${shortTaskTitle(ticked.first)} »' : 'Clôturer ${ticked.length} tâches toutes cochées',
+                () => _closeTicked(p, ticked))
+            : starter != null
+                ? null
+                : row.total > 0 && row.done == row.total
+                    ? _rowButton(Icons.check_rounded, 'Terminer le projet', () => _finishProject(p), filled: true)
+                    : _rowButton(Icons.add_rounded, 'Définir la prochaine action', () => _defineNext(p), filled: true),
+      ),
+      if (also.isNotEmpty) ...[
+        const ListSectionTitle('AUSSI EN COURS · 3 AU PLUS'),
+        for (final x in also) _alsoRow(x, now),
+      ],
+    ];
+  }
+
+  Widget _alsoRow(ProjectMoment m, DateTime now) {
+    final p = m.project;
+    final s = starterActions(p, focusToday(now), running: runningTargets(widget.sessions).actionIds).firstOrNull;
+    return ProjectLineCard(
+      key: ValueKey('also-${p.id}'),
+      title: p.title,
+      sub: s?.action.title ?? 'Pas encore d\'action',
+      icon: s == null ? null : Icons.play_arrow_rounded,
+      label: s == null ? 'Définir' : spanExact(actionMinutes(s.action)),
+      onLabel: s == null
+          ? () => _defineNext(p)
+          : () {
+              // Celui qu'on lance passe en grand.
+              _setFocus(_focusPick.started(p.id, _currentIds));
+              unawaited(_focus(s.action, project: p, task: s.task));
+            },
+      onTap: () => _openPlan(p),
+      onLongPress: () => _openFiche(p),
+    );
+  }
+
+  Widget _waitingRow(ProjectMoment m) {
+    final p = m.project;
+    final n = openActionCount(p);
+    return ProjectLineCard(
+      key: ValueKey('waiting-${p.id}'),
+      title: m.rootTitle == null ? p.title : '${m.rootTitle} › ${p.title}',
+      sub: n == 0 ? 'Pas encore d\'action' : '$n action${n > 1 ? 's' : ''}',
+      label: 'Démarrer',
+      onLabel: () => _start(p),
+      onTap: () => _openPlan(p),
+      onLongPress: () => _openFiche(p),
+    );
+  }
+
+  /// Le projet passe en grand et ses dates dépassées repartent d'aujourd'hui.
+  void _start(Project p) {
+    final before = _focusPick, shown = _currentIds;
+    final next = before.started(p.id, shown);
+    final out = shown.where((id) => !next.current!.contains(id)).firstOrNull;
+    final outTitle = _projects.where((x) => x.id == out).firstOrNull?.title;
+    final undo = _restart(p);
+    _setFocus(next);
+    setState(() {});
+    if (_scroll.hasClients) unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOut));
+    _say(outTitle == null ? '« ${p.title} » est en cours' : '« ${p.title} » est en cours, « $outTitle » attend', () {
+      undo();
+      _setFocus(before);
+    });
+  }
+
+  void _save(Project p) {
+    if (widget.preview == null) unawaited(_sync.saveProject(p));
+  }
+
+  /// Décale les dates dépassées et l'écrit ; rend l'annulation.
+  VoidCallback _restart(Project p) {
+    if (oldestLate(p, DateTime.now()) == null) return () {};
+    final undo = restartDates(p, DateTime.now());
+    _save(p);
+    return () {
+      undo();
+      _save(p);
+    };
+  }
+
+  void _later(Project p) {
+    final before = _focusPick;
+    _setFocus(before.postponed(p.id, _currentIds));
+    setState(() {});
+    _say('« ${p.title} » attend dans Prochains projets', () => _setFocus(before));
+  }
+
+  List<Project> _toResume(DateTime now) => projectsToResume(_projects.where((p) => _sideOf(p) == ProjectSide.own), _projects, _focusPick, now);
+
+  List<Widget> _resumeBanner(DateTime now) {
+    final n = widget.logic == null ? 0 : _toResume(now).length;
+    if (n == 0) return const [];
+    return [
+      ResumeBanner(
+        count: n,
+        onTap: () => _resume(_toResume(now), sessionsToClose(_workProjects, now)),
+      ),
+    ];
+  }
+
+  Future<void> _resume(List<Project> projects, List<Intervention> sessions) async {
+    if (projects.isEmpty && sessions.isEmpty) return;
+    final now = DateTime.now();
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => ResumeProjectsScreen(
+        projects: projects,
+        sessions: sessions,
+        today: now,
+        onResume: (p) {
+          final before = _focusPick;
+          final undo = _restart(p);
+          _setFocus(before.resumed(p.id, _currentIdsNow()));
+          return () {
+            undo();
+            _setFocus(before);
+          };
+        },
+        onLater: (p) {
+          final before = _focusPick;
+          _setFocus(before.postponed(p.id, _currentIdsNow()));
+          return () => _setFocus(before);
+        },
+        onDone: (p) {
+          UiSounds.play(UiSound.check);
+          p.status = 'done';
+          _save(p);
+          return () {
+            p.status = 'active';
+            _save(p);
+          };
+        },
+        onClose: (list) {
+          final touched = {for (final i in list) i.project};
+          final undos = [for (final i in list) closeSession(i)];
+          void save() {
+            for (final p in touched) {
+              _save(p);
+            }
+          }
+
+          UiSounds.play(UiSound.check);
+          save();
+          return () {
+            for (final u in undos) {
+              u();
+            }
+            save();
+          };
+        },
+      ),
+    ));
+    if (mounted) setState(() {});
+  }
+
+  /// Les projets en cours relus tout de suite : l'écran « Reprendre » en change plusieurs à la suite.
+  List<String> _currentIdsNow() => [
+        for (final m in splitOwn(rankProjectMoments(_projects, widget.sessions, DateTime.now()), _focusPick, _sides, all: _projects, doneWeek: _doneWeek).current)
+          m.project.id,
+      ];
 
   List<Widget> _looseSection(ColorScheme cs, DateTime now) {
     final loose = looseActions(widget.activities).where((x) => !_inToday.contains(x.$2.id)).toList();

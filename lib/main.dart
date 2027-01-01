@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'firebase_options.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:productivitwo_v1/widgets/guerilla_screen.dart';
+import 'package:productivitwo_v1/utils/projects_in_progress.dart' show ProjectFocus;
 import 'package:productivitwo_v1/widgets/offensive_screen.dart';
 import 'package:productivitwo_v1/run_session_store.dart';
 import 'package:productivitwo_v1/life_nature_store.dart';
@@ -1876,6 +1877,7 @@ class _AppRootState extends State<AppRoot>
       final freezes = parseRestPeriods(m['freezes']);
       final hardDays = parseHardDays(m['hardDays']);
       final sides = parseProjectSides(m['projectSides']);
+      final focus = ProjectFocus.from(m['projectFocus']);
       final activeSides = parseActiveSides(m['activeSides']);
       final rankGoal = RankGoal.from(m['rankGoal']);
       unawaited(_shareDeviceChoices(m));
@@ -1933,6 +1935,7 @@ class _AppRootState extends State<AppRoot>
           freezes.map((x) => x.toJson().toString()).join('|') == logic.freezes.map((x) => x.toJson().toString()).join('|') &&
           hardDays.join('|') == logic.hardDays.join('|') &&
           sides.toString() == logic.projectSides.toString() &&
+          focus.toJson().toString() == logic.projectFocus.toJson().toString() &&
           mapEquals(activeSides, logic.activeSides) &&
           rankTop == logic.hoursRankTop &&
           rankKept == logic.rankKept &&
@@ -1992,6 +1995,7 @@ class _AppRootState extends State<AppRoot>
       logic.freezes = freezes;
       logic.hardDays = hardDays;
       logic.projectSides = sides;
+      logic.projectFocus = focus;
       logic.activeSides = activeSides;
       logic.refreshLeisure();
       logic.hoursRankTop = rankTop;
