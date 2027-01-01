@@ -733,7 +733,7 @@ class WeekHoursHero extends StatelessWidget {
         InkWell(
           key: const ValueKey('hours-rest'),
           onTap: () => showWeekHoursSheet(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 5, 14, 11), child: RestBar(h: h)),
+          child: Padding(padding: const EdgeInsets.fromLTRB(14, 5, 14, 11), child: RestBar(h: h, reserve: goal?.priority.reserve ?? 0)),
         ),
         if (rule != null) ...[
           const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),

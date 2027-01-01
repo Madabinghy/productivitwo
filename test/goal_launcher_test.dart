@@ -117,7 +117,7 @@ void main() {
       ),
     ));
     await t.pump();
-    expect(find.text('Objectif : 8 h 12 actives'), findsOneWidget);
+    expect(find.text('À faire maintenant'), findsOneWidget);
     expect(find.text('Kingdom'), findsOneWidget);
     expect(find.text('Lecture'), findsOneWidget);
     expect(find.text('Jeux vidéo'), findsNothing);

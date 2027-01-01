@@ -11,10 +11,11 @@ import 'package:productivitwo_v1/utils/focus_gauge.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/now_choice_now.dart' show watchPaceNow;
 import 'package:productivitwo_v1/utils/budget_window.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/duration_fmt.dart';
-import 'package:productivitwo_v1/utils/half_days.dart' show ActivityPace, minutesByActivityDay, paceOn;
+import 'package:productivitwo_v1/utils/half_days.dart' show ActivityPace;
 import 'package:productivitwo_v1/utils/lived_day.dart';
 import 'package:productivitwo_v1/utils/week_stats.dart' show minutesByActivity;
 import 'package:productivitwo_v1/widgets/activity_picker.dart' show ActivityDomainHeader;
@@ -279,16 +280,6 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     );
   }
 
-  Map<String, ActivityPace> _watchPace(DateTime now) {
-    final st = logic.state;
-    final resting = {for (final d in st.activeDomains) if (logic.isDomainResting(d.id)) d.id};
-    final pace = paceOn(now,
-        activities: st.activities.where((a) => !resting.contains(a.domainId)).toList(),
-        minutes: minutesByActivityDay(st.sessions, now),
-        frozenOf: (a) => logic.frozenOf(a.id));
-    return {for (final p in pace) p.activity.id: p};
-  }
-
   AppLogic get logic => widget.logic;
 
   @override
@@ -325,7 +316,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     // Focus = les activités pas encore COUVERTES pour la Montre suisse (7 × le
     // minimum sur les 7 derniers jours glissants, retour user 2026-10-31) : ce
     // qui se joue vraiment ce soir, pas l'anneau du jour.
-    _watch = _watchPace(now);
+    _watch = watchPaceNow(logic, now);
     final toReach = all.where((r) => _watch[r.a.id] != null && !_watch[r.a.id]!.onPace).toList();
     if (_goal != null) return _goalView(cs, all, running, now);
     _startOf = const {};
