@@ -30,6 +30,9 @@ class WeldCard {
   int get done => today && heldDays % kWeldStrokes == 0 ? kWeldStrokes : heldDays % kWeldStrokes;
   bool get finished => done == kWeldStrokes;
 
+  /// Le chrono de l'activité liée soude la carte, ou celui de la routine elle-même (un minuteur sans activité liée).
+  bool weldedBy(String activityId) => linkedId == activityId || id == activityId;
+
   /// Combien de fois la carte a été finie : elle reste alors entière dans l'atelier.
   int get rounds => heldDays ~/ kWeldStrokes;
 }
@@ -67,8 +70,9 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
 
 /// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient de gagner une pièce
 /// ([heldId]), sinon la plus avancée parmi celles à tenir aujourd'hui. À égalité, un vrai dessin d'abord. null = tout est tenu :
-/// une carte dont le jour est fait ne reste pas sur la page (retour user 2027-01-01).
-WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId}) {
+/// une carte dont le jour est fait ne reste pas sur la page (retour user 2027-01-01). [skip] = écartées pour aujourd'hui,
+/// [later] = repoussées : elles attendent que les autres soient faites.
+WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId, Set<String> skip = const {}, Set<String> later = const {}}) {
   WeldCard? best(Iterable<WeldCard> l) {
     WeldCard? b;
     for (final c in l) {
@@ -77,10 +81,12 @@ WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId}
     return b;
   }
 
-  return (runningId == null ? null : best(cards.where((c) => c.linkedId == runningId && !c.today))) ??
+  WeldCard? next(Iterable<WeldCard> l) => best(l.where((c) => c.art != null)) ?? best(l);
+  final due = cards.where((c) => c.daily && !c.today && !skip.contains(c.id));
+  return (runningId == null ? null : best(cards.where((c) => c.weldedBy(runningId) && !c.today))) ??
       cards.where((c) => c.id == heldId && c.today).firstOrNull ??
-      best(cards.where((c) => c.daily && !c.today && c.art != null)) ??
-      best(cards.where((c) => c.daily && !c.today));
+      next(due.where((c) => !later.contains(c.id))) ??
+      next(due);
 }
 
 /// L'atelier : les cartes déjà finies une fois (la plus soudée d'abord), celles en cours, et les dessins du catalogue qu'aucune

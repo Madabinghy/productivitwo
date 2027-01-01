@@ -102,6 +102,7 @@ import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart' show hoursRankNow, sleepAheadNow, weekHoursNow, weekPriorityNow;
 import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
+import 'package:productivitwo_v1/widgets/card_page.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, hoursKindColor, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/coach_messages.dart';
@@ -130,6 +131,9 @@ class TodayView extends StatefulWidget {
   final int? countdownTotalSec;
   final void Function(ScheduleBlock block)? onNowLaunch;
   final VoidCallback? onStopTimer;
+
+  /// Arrête le chrono et son minuteur sans demander « c'était pour quoi ? » : la page d'une carte le sait déjà.
+  final VoidCallback? onStopQuiet;
   final VoidCallback? onStopCountdown;
   final VoidCallback? onOpenRoutines;
   final VoidCallback? onOpenActivities;
@@ -163,6 +167,7 @@ class TodayView extends StatefulWidget {
       this.countdownTotalSec,
       this.onNowLaunch,
       this.onStopTimer,
+      this.onStopQuiet,
       this.onStopCountdown,
       this.onOpenRoutines,
       this.onOpenCoach,
@@ -1294,7 +1299,7 @@ class TodayViewState extends State<TodayView> {
   WeekHours? _hours;
 
   /// Les 7 derniers jours, pour la tuile de la jauge et celle du rang.
-  WeekHours _hoursNow(DateTime now) {
+  WeekHours _hoursNow(DateTime now, {bool note = true}) {
     final st = widget.logic.state;
     final open = [for (final s in st.sessions) if (s.endAt == null && !s.deleted) s.activityId].join(',');
     final night = sleepAheadNow(widget.logic);
@@ -1303,7 +1308,7 @@ class TodayViewState extends State<TodayView> {
       _hoursKey = key;
       _hours = weekHoursNow(widget.logic, now);
     }
-    _noteRank(_hours!);
+    if (note) _noteRank(_hours!);
     return _hours!;
   }
 
@@ -1545,11 +1550,27 @@ class TodayViewState extends State<TodayView> {
       runningSince: open?.since,
       note: note,
       warn: badges.warn,
+      skip: widget.logic.nowDoneSet(widget.logic.livedYmdNow),
+      later: laterCards(widget.logic),
       onAll: () => _openWorkshop(note),
-      onTap: (c) => showLiveCard(context,
-          listenable: widget.logic.listenable, card: c, cards: () => _weldNow(DateTime.now()), running: _weldRunning, onAll: () => _openWorkshop(note)),
+      onTap: (c) => _openCard(c, onAll: () => _openWorkshop(note)),
     );
   }
+
+  /// La page d'une carte (2027-01-01) : ma semaine, la carte, commencer ou repousser sans quitter la page.
+  void _openCard(WeldCard c, {VoidCallback? onAll}) => showCardPage(
+        context,
+        logic: widget.logic,
+        cardId: c.id,
+        cards: () => _weldNow(DateTime.now()),
+        running: _weldRunning,
+        onTimed: (a, min) => widget.onStartTimed?.call(a, min),
+        onStop: () => (widget.onStopQuiet ?? widget.logic.stopActive)(),
+        endsAt: () => widget.countdownEndsAt,
+        hours: _on(AppModule.analysis) ? () => _hoursNow(DateTime.now(), note: false) : null,
+        onPlan: openPlan,
+        onAll: onAll,
+      );
 
   ({String id, DateTime since})? _weldRunning() {
     final s = widget.logic.state.sessions.where((s) => s.endAt == null && !s.deleted).firstOrNull;
@@ -1577,6 +1598,7 @@ class TodayViewState extends State<TodayView> {
       cards: () => _weldNow(DateTime.now()),
       badgesNote: note,
       running: _weldRunning,
+      onCard: _openCard,
       udarnik: !_on(AppModule.analysis)
           ? null
           : () {

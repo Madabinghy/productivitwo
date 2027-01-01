@@ -379,8 +379,12 @@ class WeldCardPainter extends CustomPainter {
   bool shouldRepaint(covariant WeldCardPainter o) => true;
 }
 
+/// Plus aucune carte à proposer : tout est tenu, ou le reste est écarté pour aujourd'hui.
+String allWeldedLine(List<WeldCard> cards) =>
+    cards.any((c) => c.daily && !c.today) ? 'Plus rien à souder aujourd’hui' : 'Tout est soudé aujourd’hui';
+
 /// Le chrono en cours soude-t-il cette carte ?
-bool weldIsLive(WeldCard c, String? runningId) => runningId != null && c.linkedId == runningId && !c.today;
+bool weldIsLive(WeldCard c, String? runningId) => runningId != null && c.weldedBy(runningId) && !c.today;
 
 /// Où en est le point pendant le chrono. Les couleurs de la pièce n'arrivent qu'une fois le jour tenu : le chrono ne soude que
 /// son contour.
@@ -481,7 +485,10 @@ class WeldCardTile extends StatefulWidget {
 
   /// L'atelier, quand il n'y a plus de carte à montrer.
   final VoidCallback? onAll;
-  const WeldCardTile({super.key, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.onAll});
+
+  /// Écartées pour aujourd'hui, et repoussées à plus tard.
+  final Set<String> skip, later;
+  const WeldCardTile({super.key, this.skip = const {}, this.later = const {}, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.onAll});
 
   @override
   State<WeldCardTile> createState() => _WeldCardTileState();
@@ -541,7 +548,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     super.dispose();
   }
 
-  /// Toutes les routines du jour sont tenues : plus de carte, la tuile mène à l'atelier.
+  /// Plus rien à tenir aujourd'hui : plus de carte, la tuile mène à l'atelier.
   Widget _allDone() => Material(
         color: kBSurface,
         borderRadius: BorderRadius.circular(14),
@@ -553,7 +560,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kBLine)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Tout est soudé aujourd’hui', style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: kBText)),
+              Text(allWeldedLine(widget.cards), style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: kBText)),
               const SizedBox(height: 4),
               const Text('Voir mes cartes', style: TextStyle(fontSize: 11.5, height: 1.2, color: kBText3)),
               const SizedBox(height: 4),
@@ -566,7 +573,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final c = pickWeldCard(widget.cards, runningId: widget.runningId, heldId: _held);
+    final c = pickWeldCard(widget.cards, runningId: widget.runningId, heldId: _held, skip: widget.skip, later: widget.later);
     if (c == null) return _allDone();
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final live = weldIsLive(c, widget.runningId);
