@@ -2152,6 +2152,16 @@ rond = fait (`confirmDone`, `setActionDone` + `patchActionOf` / `updateOwnAction
 (`showActionFocusScreen`, chrono = activité liée de l'action, sinon du projet, sinon la porteuse), glisser à droite = fait sans question,
 à gauche = viser demain (annulable). Plus de pastille « en retard » sur l'onglet Projets (retour user 2026-11-03) ; l'onglet Aujourd'hui porte un viseur (`Icons.gps_fixed`) au lieu du soleil ; la tuile Actions d'Aujourd'hui y mène.
 
+**Progresser et agir** (2027-01-01, demande user : « orienter vers la progression, l'action ») : en tête de Projets, le mur de la semaine
+(`WeekWallCard`, `widgets/project_progress_view.dart` ; logique pure `utils/project_progress.dart`) = 7 journées vécues, une brique par action faite
+(`doneAt`, rien de stocké), couleur du domaine ; une brique gagnée tombe sous les yeux une fois la page revenue au premier plan ; tap = « Ce que tu as
+fait ». Il ne montre JAMAIS de retard (les trois chiffres de synthèse, retirés en 2026-10, ne reviennent pas). Les briques d'un projet se
+remplissent en direct (`LiveBricks`) ; son état dit d'abord ce qui avance (« +3 en 7 jours », `projectStateChip`). La première action de POUR
+AUJOURD'HUI, et la prochaine action en tête du projet déplié, sont des `LeadActionCard` (« Commencer » = page focus). **Dernière action cochée = tâche
+finie** (`isFullyTicked`, jamais « Au fil de l'eau » ni une 🎯), toujours annulable ; les tâches déjà toutes cochées ont « Clôturer ». « Définir la
+prochaine action » et « Terminer le projet » sont des boutons sur la ligne. Bouton flottant = « Ajouter » (action ou projet) ; gestes rares du
+projet déplié derrière ⋯. Tests : `test/project_progress_test.dart`.
+
 ## Ma vie (2026-11-01, maquette validée « Onglet Ma vie »)
 
 Retour user : « une page avec des widgets de ce que je gère dans ma vie », comme Aujourd'hui pour ce que je fais maintenant.

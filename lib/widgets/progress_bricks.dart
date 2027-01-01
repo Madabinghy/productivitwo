@@ -29,8 +29,11 @@ class ProgressBricks extends StatelessWidget {
   final String pickerTitle;
   /// Couleur du « fait » (vert par défaut ; violet pour un objectif).
   final Color accent;
+  /// Lumière (0..1) sur la brique qui vient d'avancer, par indice (`LiveBricks`).
+  final Map<int, double> glow;
   const ProgressBricks(
       {super.key,
+      this.glow = const {},
       required this.row,
       this.height = 12,
       this.gap = 3,
@@ -50,6 +53,7 @@ class ProgressBricks extends StatelessWidget {
       highlight: highlight,
       highlightColor: cs.onSurface,
       accent: accent,
+      glow: glow,
     );
     final child = SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: painter));
     if (onBrick == null || row.total == 0) return child;
@@ -185,8 +189,9 @@ class _BricksPainter extends CustomPainter {
   final int? highlight;
   final Color highlightColor;
   final Color accent;
+  final Map<int, double> glow;
   _BricksPainter(
-      {required this.row, required this.gap, required this.dim, required this.tick, this.highlight, required this.highlightColor, this.accent = kPalierGreen});
+      {this.glow = const {}, required this.row, required this.gap, required this.dim, required this.tick, this.highlight, required this.highlightColor, this.accent = kPalierGreen});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -229,6 +234,17 @@ class _BricksPainter extends CustomPainter {
               ..color = c);
           }
       }
+      final light = glow[i] ?? 0;
+      if (light > 0) {
+        canvas.drawRRect(rr.inflate(2.5 * light), Paint()
+          ..color = c.withValues(alpha: .55 * light)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 4));
+        canvas.save();
+        canvas.clipRRect(rr);
+        final x = rect.left + w * b.fill.clamp(0, 1);
+        canvas.drawRect(Rect.fromLTRB(x - 5, 0, x, size.height), Paint()..color = Colors.white.withValues(alpha: .9 * light));
+        canvas.restore();
+      }
       if (highlight == i) {
         canvas.drawRRect(rr.deflate(.75), Paint()
           ..style = PaintingStyle.stroke
@@ -246,7 +262,7 @@ class _BricksPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BricksPainter o) =>
-      o.row != row || o.gap != gap || o.dim != dim || o.tick != tick || o.highlight != highlight || o.accent != accent;
+      o.row != row || o.gap != gap || o.dim != dim || o.tick != tick || o.highlight != highlight || o.accent != accent || o.glow != glow;
 }
 
 /// Dernier niveau : une action = ses étapes, un point par étape ; le cerclé =
