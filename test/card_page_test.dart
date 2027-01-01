@@ -24,6 +24,7 @@ void main() {
   late AppLogic logic;
   DateTime? endsAt;
   var all = 0;
+  String? broken;
   List<WeldCard> cards() => [
         for (final a in logic.state.activities.where((a) => a.type == 'habit'))
           () {
@@ -34,7 +35,8 @@ void main() {
                 id: a.id,
                 name: a.name,
                 art: kRoutineCatalogSeed.where((r) => r.id == a.id).firstOrNull,
-                heldDays: (a.id == 'lecture' ? 20 : 7) + (today ? 1 : 0),
+                run: broken == a.id ? 1 : (a.id == 'lecture' ? 20 : 7) + (today ? 1 : 0),
+                record: broken == a.id ? 4 : null,
                 today: today,
                 linkedId: a.linkedActivityId,
                 onceMin: a.onceMin);
@@ -189,7 +191,7 @@ void main() {
     expect(laterCards(logic), isEmpty);
     await t.tap(find.byKey(const Key('card-postpone')));
     await settle(t);
-    expect(find.textContaining('Les 6 jours d’affilée s’arrêtent, la carte garde ses 20 jours'), findsOneWidget);
+    expect(find.textContaining('Les 6 jours d’affilée s’arrêtent, le dessin repasse en pointillés'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('card-postpone-no')));
     await settle(t);
     expect(logic.nowDoneSet(ymd), {'lecture'});
@@ -216,5 +218,25 @@ void main() {
 
   test('un geste ajoute un pas qui a du sens', () {
     expect([cardStep(30, 30), cardStep(30, 8), cardStep(10, 10), cardStep(8, 8), cardStep(1, 1), cardStep(20, 3)], [10, 5, 5, 1, 1, 1]);
+  });
+
+  testWidgets('une routine rattrapable : en faire plus aujourd’hui rattrape hier', (t) async {
+    await open(t, 'pompes');
+    final a = logic.state.activities.firstWhere((a) => a.id == 'pompes')..catchUp = true;
+    broken = a.id;
+    addTearDown(() => broken = null);
+    final now = DateTime.now();
+    logic.state.habitHits.removeWhere((h) => h.habitId == 'pompes');
+    for (var i = 0; i < a.habitTarget!; i++) {
+      logic.state.habitHits.add(HabitHit(id: 'av$i', habitId: 'pompes', ts: now.subtract(const Duration(days: 2))));
+      logic.state.habitHits.add(HabitHit(id: 'auj$i', habitId: 'pompes', ts: now));
+    }
+    expect(logic.currentSeriesOf(a), 1);
+    logic.onChange();
+    await settle(t);
+    await shot(t, 'page-rattraper');
+    await t.tap(find.byKey(const Key('card-catch-up')));
+    await settle(t);
+    expect(logic.currentSeriesOf(a), 3);
   });
 }

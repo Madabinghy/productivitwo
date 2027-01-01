@@ -14,6 +14,7 @@ import 'package:productivitwo_v1/utils/lived_day.dart';
 import 'package:productivitwo_v1/utils/recharge.dart';
 import 'package:productivitwo_v1/utils/routine_moments.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
+import 'package:productivitwo_v1/utils/routine_cover.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
@@ -178,7 +179,7 @@ class _CardPageState extends State<CardPage> {
   Future<void> _postpone(Activity a) async {
     final day = routineDayNow(logic), ymd = logic.livedYmdNow, slot = day.slots.where((s) => s.id == a.id).firstOrNull;
     final card = widget.cards().where((c) => c.id == a.id).firstOrNull;
-    final series = a.habitFreq == HabitFreq.daily ? logic.currentSeriesOf(a) : 0, held = card?.heldDays ?? 0;
+    final series = a.habitFreq == HabitFreq.daily ? logic.currentSeriesOf(a) : 0, redraw = card != null && card.daily && !card.complete && card.run > 0;
     final pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF14231C),
@@ -201,7 +202,7 @@ class _CardPageState extends State<CardPage> {
               row('later', Icons.schedule_rounded, 'Plus tard ${day.current.thisOne}', 'Elle revient après les autres'),
               for (final m in day.laterMoments) row(m.key, Icons.east_rounded, _cap(m.thisOne), m.window),
               row('no', Icons.block_rounded, 'Pas aujourd’hui',
-                  _cap([if (series > 0) series == 1 ? 'Le jour d’affilée s’arrête' : 'Les $series jours d’affilée s’arrêtent', if (held > 0) 'la carte garde ${held == 1 ? 'son jour' : 'ses $held jours'}'].join(', '))),
+                  _cap([if (series > 0) series == 1 ? 'Le jour d’affilée s’arrête' : 'Les $series jours d’affilée s’arrêtent', if (redraw) 'le dessin repasse en pointillés'].join(', '))),
               TextButton(
                   onPressed: () => Navigator.pop(ctx), child: Text('Annuler', style: TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w700, color: kBText2))),
             ]),
@@ -347,10 +348,11 @@ class _CardPageState extends State<CardPage> {
   }
 
   Widget _middle(WeldCard card, Activity a) {
-    final r = widget.running();
+    // Seulement quand la série est retombée : un trou plus vieux que le record ne rendrait rien.
+    final r = widget.running(), fix = card.record > 0 && card.run <= card.record ? _catchUp(a) : null;
     return LayoutBuilder(builder: (context, box) {
       // La carte prend la place qui reste sous ses chiffres ; sur un petit écran, tout défile.
-      final texts = MediaQuery.textScalerOf(context).scale(150);
+      final texts = MediaQuery.textScalerOf(context).scale(fix == null ? 150 : 192);
       final w = ((box.maxHeight - texts - 24) / 1.4).clamp(112.0, 204.0);
       return SingleChildScrollView(
         child: ConstrainedBox(
@@ -363,11 +365,29 @@ class _CardPageState extends State<CardPage> {
               _numbers(a),
               const SizedBox(height: 8),
               Text(_lastLine(a), key: const Key('card-last'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.3, color: kBText3)),
+              if (fix != null) fix,
             ]),
           ),
         ),
       );
     });
+  }
+
+  /// Routine rattrapable : un jour raté des sept derniers se rattrape en en faisant plus aujourd'hui, et rend son dessin à la carte.
+  Widget? _catchUp(Activity a) {
+    final c = a.habitFreq == HabitFreq.daily ? logic.routineCoverOf(a) : null, hole = c?.nextHole;
+    if (c == null || hole == null) return null;
+    final n = c.toNextHole, per = chronoHitMin(a, logic.state.activities), day = holeDayLabel(c.today, hole.day);
+    final more = per != null ? '${n * per} min' : '+$n';
+    const style = TextStyle(fontSize: 13, height: 1.3, fontWeight: FontWeight.w700, color: _cWeld);
+    return c.held
+        ? TextButton(
+            key: const Key('card-catch-up'),
+            onPressed: () => _add(a, n),
+            child: Text('Rattraper $day · $more', textAlign: TextAlign.center, style: style.copyWith(fontFamily: kAppFont)))
+        : Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('$more aujourd’hui en tout = $day rattrapé', key: const Key('card-catch-up-line'), textAlign: TextAlign.center, style: style));
   }
 
   Widget _numbers(Activity a) {

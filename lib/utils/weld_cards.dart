@@ -2,28 +2,28 @@ import 'dart:math' as math;
 
 import 'package:productivitwo_v1/catalog/routine_catalog.dart';
 import 'package:productivitwo_v1/models.dart';
-import 'package:productivitwo_v1/utils/badges_logic.dart' show routineReachedDays;
+import 'package:productivitwo_v1/utils/badges_logic.dart' show RoutineSeries, routineReachedDays, routineSeries;
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/lived_day.dart';
 
-/// Les cartes de routine qui se soudent (2027-01-01) : UNE carte par routine, en trois étapes. Le dessin simple, le dessin élaboré
-/// et ses objets, puis la scène entière. Chaque jour tenu compte, un jour manqué n'enlève rien, et rien n'est stocké : tout vient
-/// des coches. Changer une durée ici suffit.
-const kWeldStages = [3, 21, 66];
+/// Les cartes de routine qui se soudent (2027-01-01) : UNE carte par routine, en quatre paliers de jours D'AFFILÉE. Le dessin simple,
+/// le dessin élaboré, ses objets, puis la scène entière. Un palier atteint est acquis ; un jour manqué remet la série à zéro et le
+/// dessin en cours repasse en pointillés jusqu'à son record : on le redessine. Rien n'est stocké, tout vient des coches.
+const kWeldStages = [3, 7, 21, 66];
 
-/// Pièces de chaque étape : les traits du dessin simple, puis les pièces de la scène.
-const kStagePieces = [3, 14, 9];
+/// Pièces ajoutées à chaque palier : les traits du dessin simple, puis les pièces de la scène, qui compte depuis le premier jour.
+const kStagePieces = [3, 7, 7, 9];
 
-/// Le jour où chaque pièce est posée, du premier au dernier.
+/// Le jour où chaque pièce de la scène est posée, du premier au dernier.
 final List<int> weldEnds = [
-  for (var s = 0; s < kWeldStages.length; s++)
-    for (var i = 1, from = s == 0 ? 0 : kWeldStages[s - 1]; i <= kStagePieces[s]; i++) from + ((kWeldStages[s] - from) * i / kStagePieces[s]).round(),
+  for (var s = 1; s < kWeldStages.length; s++)
+    for (var i = 1, from = s == 1 ? 0 : kWeldStages[s - 1]; i <= kStagePieces[s]; i++) from + ((kWeldStages[s] - from) * i / kStagePieces[s]).round(),
 ];
 
 /// Part d'une pièce passée à souder son contour ; le reste du temps, ses couleurs arrivent pendant que le métal refroidit.
 const kPieceTrace = .74;
 
-/// Pièces posées après [days] jours tenus (le dernier peut être en cours). Une pièce de plusieurs jours soude son contour un peu
+/// Pièces de la scène posées après [days] jours d'affilée (le dernier peut être en cours). Une pièce de plusieurs jours soude son contour un peu
 /// chaque jour ; ses couleurs n'arrivent qu'à son dernier.
 double weldPiecesAt(double days) {
   var from = 0;
@@ -44,9 +44,12 @@ class WeldCard {
   /// Le dessin du catalogue, null = la flamme.
   final CatalogRoutine? art;
 
-  /// Jours tenus depuis le début, et si aujourd'hui en fait partie.
-  final int heldDays;
+  /// Jours d'affilée en cours, aujourd'hui compris s'il est tenu ([today]).
+  final int run;
   final bool today;
+
+  /// Plus longue série avant aujourd'hui : ce qui est acquis, et jusqu'où le dessin en cours a déjà été fait.
+  final int record;
 
   /// Activité chronométrée liée, et minutes d'une fois (le point de soudure avance à ce rythme).
   final String? linkedId;
@@ -54,30 +57,39 @@ class WeldCard {
 
   /// Une routine de la semaine ou du mois n'attend personne aujourd'hui : la tuile ne la propose pas d'elle-même.
   final bool daily;
-  const WeldCard({required this.id, required this.name, this.art, required this.heldDays, required this.today, this.linkedId, this.onceMin, this.daily = true});
+  const WeldCard({required this.id, required this.name, this.art, required this.run, int? record, required this.today, this.linkedId, this.onceMin, this.daily = true})
+      : record = record ?? run - (today ? 1 : 0);
 
-  /// L'étape en cours, 0 à 2 : celle qu'on finit aujourd'hui reste affichée jusqu'à demain.
-  int get stage => math.min(kWeldStages.length - 1, kWeldStages.where((d) => heldDays - (today ? 1 : 0) >= d).length);
+  int get best => math.max(run, record);
 
-  /// Jours à tenir pour finir l'étape en cours.
+  /// Le palier visé, 0 à 3 : celui qu'on atteint aujourd'hui reste affiché jusqu'à demain.
+  int get stage => math.min(kWeldStages.length - 1, kWeldStages.where((d) => record >= d).length);
+
+  /// Jours d'affilée à tenir pour atteindre le palier visé.
   int get goal => kWeldStages[stage];
 
-  /// Cadres gagnés : cuivre, argent, or.
-  int get frames => kWeldStages.where((d) => heldDays >= d).length;
+  /// Cadres gagnés : fer, cuivre, argent, or.
+  int get frames => kWeldStages.where((d) => best >= d).length;
   bool get complete => frames == kWeldStages.length;
-  int get left => math.max(0, goal - heldDays);
+  int get left => math.max(0, goal - run);
+
+  /// Jours dessinés : une carte complète le reste, même si la série s'arrête.
+  int get drawn => record >= kWeldStages.last ? record : run;
 
   /// Jours à tenir avant que la pièce en cours soit posée (aujourd'hui non tenu compris).
-  int get pieceLeft => complete || (today && weldEnds.contains(heldDays)) ? 0 : weldEnds.firstWhere((e) => e > heldDays) - heldDays;
+  int get pieceLeft {
+    if (complete || (today && (stage == 0 || weldEnds.contains(run)))) return 0;
+    return stage == 0 ? 1 : weldEnds.firstWhere((e) => e > run) - run;
+  }
 
   /// Le chrono de l'activité liée soude la carte, ou celui de la routine elle-même (un minuteur sans activité liée).
   bool weldedBy(String activityId) => linkedId == activityId || id == activityId;
 }
 
-/// Les cartes des routines vivantes, jugées sur la journée vécue. Une routine quotidienne avance à chaque jour tenu, les
-/// autres à chaque jour où elles sont faites.
+/// Les cartes des routines vivantes, jugées sur la journée vécue. Une routine quotidienne compte ses jours d'affilée,
+/// jours rattrapés ([bridgedOf]) et gelés ([frozenOf]) compris comme dans sa série ; les autres, chaque jour où elles sont faites.
 List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTime now,
-    {int dayStartMin = kDefaultDayStartMin, CatalogRoutine? Function(Activity a)? artOf}) {
+    {int dayStartMin = kDefaultDayStartMin, CatalogRoutine? Function(Activity a)? artOf, Set<String> Function(Activity a)? bridgedOf, Set<String> Function(Activity a)? frozenOf}) {
   final byId = <String, List<HabitHit>>{};
   for (final h in hits) {
     (byId[h.habitId] ??= []).add(h);
@@ -88,15 +100,27 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
       if (!a.deleted && a.isHabit)
         () {
           final mine = byId[a.id] ?? const <HabitHit>[], daily = a.habitFreq == HabitFreq.daily;
-          final held = daily
-              ? routineReachedDays(a, mine, dayStartMin: dayStartMin, now: now)
-              : {for (final h in mine) if (!h.ts.isAfter(now)) ymdOf(livedDate(h.ts, dayStartMin))};
+          int run, record;
+          bool done;
+          if (daily) {
+            RoutineSeries series(List<HabitHit> hits, DateTime at) =>
+                routineSeries(a, hits, at, dayStartMin: dayStartMin, bridged: bridgedOf?.call(a) ?? const {}, frozen: frozenOf?.call(a) ?? const {});
+            done = routineReachedDays(a, mine, dayStartMin: dayStartMin, now: now).contains(today);
+            run = series(mine, now).current;
+            record = series([for (final h in mine) if (ymdOf(livedDate(h.ts, dayStartMin)).compareTo(today) < 0) h], now.subtract(const Duration(days: 1))).longest;
+          } else {
+            final days = {for (final h in mine) if (!h.ts.isAfter(now)) ymdOf(livedDate(h.ts, dayStartMin))};
+            done = days.contains(today);
+            run = days.length;
+            record = run - (done ? 1 : 0);
+          }
           return WeldCard(
             id: a.id,
             name: a.name,
             art: artOf?.call(a),
-            heldDays: held.length,
-            today: held.contains(today),
+            run: run,
+            record: record,
+            today: done,
             linkedId: a.linkedActivityId,
             onceMin: a.onceMin,
             daily: daily,
@@ -106,7 +130,7 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
 }
 
 /// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient de gagner une pièce
-/// ([heldId]), sinon la plus près de finir son étape parmi celles à tenir aujourd'hui. À égalité, un vrai dessin d'abord. null = tout est tenu :
+/// ([heldId]), sinon la plus près de son palier parmi celles à tenir aujourd'hui. À égalité, un vrai dessin d'abord. null = tout est tenu :
 /// une carte dont le jour est fait ne reste pas sur la page (retour user 2027-01-01). [skip] = écartées pour aujourd'hui,
 /// [later] = repoussées : elles attendent que les autres soient faites.
 WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId, Set<String> skip = const {}, Set<String> later = const {}}) {
@@ -132,7 +156,7 @@ WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId,
 /// routine ne soude encore. À égalité, les vrais dessins passent devant.
 ({List<WeldCard> finished, List<WeldCard> building, List<CatalogRoutine> toFind}) weldWorkshop(List<WeldCard> cards, List<CatalogRoutine> catalog) {
   int order(WeldCard a, WeldCard b) {
-    final n = b.heldDays - a.heldDays, d = (a.art == null ? 1 : 0) - (b.art == null ? 1 : 0);
+    final n = b.best - a.best, d = (a.art == null ? 1 : 0) - (b.art == null ? 1 : 0);
     return n != 0
         ? n
         : d != 0

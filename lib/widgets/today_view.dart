@@ -1580,11 +1580,11 @@ class TodayViewState extends State<TodayView> {
   List<WeldCard> _weldNow(DateTime now) {
     final logic = widget.logic, st = logic.state;
     final routines = st.activeActivities.where((a) => a.isHabit).toList();
-    final key = '${logic.livedTodayYmd}|${st.habitHits.length}|'
-        '${[for (final a in routines) '${a.id}${a.name}${a.habitFreq}${a.habitTarget}${a.rolling}${a.linkedActivityId}${a.onceMin}${a.catalogId}'].join(',')}';
+    final key = '${logic.livedTodayYmd}|${st.habitHits.length}|${[logic.hardDays, logic.freezes, logic.restPeriods, logic.restDomains, logic.minimumPeriods, logic.embers].map(identityHashCode).join(',')}|'
+        '${[for (final a in routines) '${a.id}${a.name}${a.habitFreq}${a.habitTarget}${a.rolling}${a.catchUp}${a.linkedActivityId}${a.onceMin}${a.catalogId}'].join(',')}';
     if (key != _weldKey) {
       _weldKey = key;
-      _weldCards = weldCards(routines, st.habitHits, now, dayStartMin: logic.dayStartMin, artOf: CatalogArt.drawingFor);
+      _weldCards = weldCards(routines, st.habitHits, now, dayStartMin: logic.dayStartMin, artOf: CatalogArt.drawingFor, bridgedOf: (a) => logic.bridgedOf(a.id), frozenOf: (a) => logic.frozenOf(a.id));
     }
     return _weldCards;
   }

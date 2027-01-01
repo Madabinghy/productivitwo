@@ -3297,15 +3297,18 @@ flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin =
 **Seule la prochaine pièce est en pointillés** (2027-01-01, demande user : voir tout le plan « spoile » la carte) : les pièces suivantes
 restent cachées, sur la tuile, la page de la carte et dans l'atelier (`paintWeldPieces`, et la flamme `_strokes`).
 
-**Une carte, trois étapes : 3, 21 et 66 jours** (2027-01-01, idée d'Emeric, maquette validée ; REMPLACE « 7 traits », « 7 pièces » et
-« finie n fois » partout ci-dessus et ci-dessous) : UNE carte par routine, qui compte TOUS les jours tenus (jamais remis à zéro, rien
-de stocké). 3 jours = l'ancien dessin simple, soudé trait par trait (cadre cuivre) ; 21 = le dessin élaboré et les objets autour (argent) ; 66 =
-la scène entière (or, « Carte complète »). Durées et nombre de pièces : `kWeldStages`, `kStagePieces` (`utils/weld_cards.dart`, seul endroit à
-changer) ; `weldPiecesAt(jours)` : une pièce de plusieurs jours soude son contour un peu chaque jour, ses couleurs au dernier. Le peintre
-(`WeldCardPainter`, `at` en JOURS) éloigne la vue à chaque étape et garde le dessin simple en filigrane tant que le nouveau sujet n'est pas
-entier. Dessins : `lib/catalog/routine_scenes.dart` (`kRoutineSketches`, `kRoutineScenes` : 23 pièces, cadre 100 × 140, `data-base` = place du
-sujet ; « feu » = routines sans dessin), fabriqués par script, ne pas retoucher à la main. `kRoutineDrawings` (100 × 100) ne sert plus qu'au
-catalogue et aux badges. La tuile propose la carte la plus près de finir son étape ; l'atelier sépare COMPLÈTES et EN COURS.
+**Une carte, quatre paliers : 3, 7, 21 et 66 jours D'AFFILÉE** (2027-01-01, idée et règle d'Emeric ; REMPLACE « 7 traits », « 7 pièces »,
+« finie n fois » et « un jour manqué n'enlève rien » partout ci-dessus et ci-dessous) : UNE carte par routine. 3 jours = l'ancien dessin simple,
+soudé trait par trait (cadre fer) ; 7 = le dessin élaboré, une pièce par jour (cuivre) ; 21 = ses objets autour (argent) ; 66 = la scène entière
+(or, « Carte complète », qui le reste). La série compte depuis le premier jour (3 jours tenus = 3 pièces sur 7). Un palier atteint est
+ACQUIS ; un jour manqué remet la série à zéro (`WeldCard.run`) et tout ce qui était dessiné, jusqu'au record (`record`), repasse en
+POINTILLÉS à redessiner ; au record, seule la prochaine pièce est en pointillés. Série = celle de l'app : un jour RATTRAPÉ (rythmes « Rattrapable » et
+« Sur 7 jours », dans les 7 jours) la recolle et rend tout le dessin, la page de la carte le propose (`card-catch-up`) ; un jour gelé ne casse rien ;
+une routine de la semaine ou du mois compte ses jours faits, sans retour à zéro. Rien de stocké. Durées et nombre de pièces : `kWeldStages`,
+`kStagePieces` (`utils/weld_cards.dart`, seul endroit à changer) ; `weldPiecesAt(jours)` : une pièce de plusieurs jours soude son contour un peu
+chaque jour, ses couleurs au dernier. Dessins : `lib/catalog/routine_scenes.dart` (`kRoutineSketches`, `kRoutineScenes` : 23 pièces, cadre
+100 × 140, `data-base` = place du sujet ; « feu » = routines sans dessin), fabriqués par script, ne pas retoucher à la main.
+`kRoutineDrawings` (100 × 100) ne sert plus qu'au catalogue et aux badges. La tuile propose la carte la plus près de son palier.
 
 **L'atelier** (2027-01-01, retour user : « je retrouve pas les autres images ») : toucher la carte de routine ouvre `showWorkshop`
 (`widgets/workshop_sheet.dart`), plus l'album directement : « Mes badges et mes séries » en tête (= l'album), puis CARTES FINIES (une carte finie une fois y
