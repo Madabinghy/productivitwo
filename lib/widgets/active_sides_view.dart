@@ -313,7 +313,7 @@ class _RestPainter extends CustomPainter {
 }
 
 /// L'objectif du moment en court, à la place de la date en haut d'Aujourd'hui (demande user 2026-12-30) :
-/// « −8 h 13 de projets », et la détente gagnée en petit dessous. Toucher = l'objectif en entier, avec sa raison.
+/// « −8 h 13 actives », puis en petit ce que le chrono en cours y fait et la détente gagnée. Toucher = l'objectif en entier, avec sa raison.
 class WeekPriorityTitle extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
@@ -325,10 +325,14 @@ class WeekPriorityTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final ink = cs.brightness == Brightness.dark ? hoursKindInk(priority.kind, h) : hoursKindColor(priority.kind, h);
+    // Les heures actives mêlent deux parties : pas la couleur d'une seule.
+    final ink = priority.kind == HoursKind.active
+        ? cs.onSurface
+        : cs.brightness == Brightness.dark ? hoursKindInk(priority.kind, h) : hoursKindColor(priority.kind, h);
+    final running = priority.running(h);
     return Semantics(
       button: true,
-      label: '${priority.title}. ${priority.why}${priority.reserve > 0 ? ' ${priority.reserveLabel}.' : ''}',
+      label: '${priority.title}. ${priority.why}${running == null ? '' : ' ${running.$1} ${running.$2}.'}${priority.reserve > 0 ? ' ${priority.reserveLabel}.' : ''}',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -356,9 +360,40 @@ class WeekPriorityTitle extends StatelessWidget {
                 ),
               ]),
             ),
+            if (running != null) _RunningLine(h: h, name: running.$1, says: running.$2, indent: 4),
             if (priority.reserve > 0) _ReserveLine(h: h, priority: priority, indent: 4),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Pendant un chrono qui fait baisser l'objectif : « Louange compte · bien-être » (demande user 2027-01-01).
+class _RunningLine extends StatelessWidget {
+  final WeekHours h;
+  final String name, says;
+  final double indent;
+  const _RunningLine({required this.h, required this.name, required this.says, this.indent = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7));
+    return Padding(
+      padding: EdgeInsets.only(left: indent, top: 2),
+      child: FittedBox(
+        key: const ValueKey('week-priority-running'),
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            width: 16,
+            child: Center(child: Container(width: 9, height: 9, decoration: BoxDecoration(color: hoursKindColor(h.nowKind, h), shape: BoxShape.circle))),
+          ),
+          const SizedBox(width: 10),
+          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 150), child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+          Text(' $says', maxLines: 1, style: style),
+        ]),
       ),
     );
   }
@@ -401,7 +436,7 @@ class WeekPriorityLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(children: [
-        Container(width: 14, height: 14, decoration: BoxDecoration(color: hoursKindColor(priority.kind, h), shape: BoxShape.circle)),
+        Container(width: 14, height: 14, decoration: BoxDecoration(color: priority.kind == HoursKind.active ? Theme.of(context).colorScheme.onSurface : hoursKindColor(priority.kind, h), shape: BoxShape.circle)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
