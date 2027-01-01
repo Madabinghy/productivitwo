@@ -3278,6 +3278,9 @@ pièces `<g data-j="1">` … `7` au premier niveau, `data-weld` sur les contours
 chrono, jamais de couleurs avant que le jour soit tenu. Les pièces posées sont une image préparée (80 petites et 2 grandes en mémoire). La
 flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin = ces 7 pièces, chacune avec au moins un contour (testé).
 
+**Seule la prochaine pièce est en pointillés** (2027-01-01, demande user : voir tout le plan « spoile » la carte) : les pièces suivantes
+restent cachées, sur la tuile, la page de la carte et dans l'atelier (`paintWeldPieces`, et la flamme `_strokes`).
+
 **L'atelier** (2027-01-01, retour user : « je retrouve pas les autres images ») : toucher la carte de routine ouvre `showWorkshop`
 (`widgets/workshop_sheet.dart`), plus l'album directement : « Mes badges et mes séries » en tête (= l'album), puis CARTES FINIES (une carte finie une fois y
 reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR DANS LE CATALOGUE ; tap = la carte en grand, ou le catalogue. Logique pure
