@@ -62,7 +62,7 @@ WeekHours weekHoursNow(AppLogic logic, DateTime now) => weekHours(
     now: at,
     leisureIds: leisureActivityIds,
   );
-  return (priority: weekPriority(h, nightTargetMin: night, leisureTodayMin: math.min(today, h.leisureMin)), sleep: sleepToBeat(h.sleepMin, night));
+  return (priority: weekPriority(h, day: dayRuleNow(logic, h, now: at), nightTargetMin: night, leisureTodayMin: math.min(today, h.leisureMin)), sleep: sleepToBeat(h.sleepMin, night));
 }
 
 DateTime? _startOfLivedDay(String ymd, int dayStartMin) {

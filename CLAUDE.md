@@ -3226,6 +3226,8 @@ s'écrivent avec un moins (temps qui reste), la détente sans moins avec un cana
 **La détente en réserve** (2027-01-01, retour user : « 4 h de détente » affiché tout le temps se lisait comme une incitation à s'arrêter) : REMPLACE la
 détente comme objectif. En grand, toujours quelque chose à construire (bien-être, sinon projets ; « Cible tenue » à 100 h) ; en petit dessous, « 4 h de
 détente en réserve » (`WeekPriority.reserve`, `week-priority-reserve`, même calcul qu'avant) : un droit, jamais une consigne. Aussi dans la feuille.
+**Un seul chiffre pour le rang** (même jour) : l'objectif de projets vise le rang de CE SOIR (`rankTonight`, même `DayRule` que la carte des 7 jours), plus
+l'écart de l'instant : garder le sien, puis le suivant s'il est jouable aujourd'hui, sinon « Rang 15 gardé ce soir ». Le retard sur le sommeil prime s'il est plus grand.
 
 **L'aiguille qui soude** (2027-01-01, maquette validée « Le cordon ») : pendant un chrono d'heures ACTIVES (projets, bien-être ; jamais sommeil ni
 détente), la pointe soude le bout de la partie en cours : point lumineux, étincelles, l'anneau rougit puis reprend sa couleur
