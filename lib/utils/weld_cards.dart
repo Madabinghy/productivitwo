@@ -9,7 +9,7 @@ import 'package:productivitwo_v1/utils/lived_day.dart';
 
 /// Les cartes de routine qui se soudent (2027-01-01) : UNE carte par routine, en quatre paliers de jours D'AFFILÉE. Le dessin simple,
 /// le dessin élaboré, ses objets, puis la scène entière. Un palier atteint est acquis ; un jour manqué remet la série à zéro et le
-/// dessin en cours repasse en pointillés jusqu'à son record : on le redessine. Rien n'est stocké, tout vient des coches.
+/// dessin en cours s'éteint jusqu'à son record : on le rallume jour après jour. Rien n'est stocké, tout vient des coches.
 const kWeldStages = [3, 7, 21, 66];
 
 /// Pièces ajoutées à chaque palier : les traits du dessin simple, puis les pièces de la scène, qui compte depuis le premier jour.

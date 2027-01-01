@@ -174,23 +174,23 @@ class WeldPieces {
     return out;
   }
 
-  /// Le dessin quand [n] pièces sont posées.
-  String svgUpTo(int n) => '$_head${[for (final (j, xml) in _groups) if (j <= n) xml].join()}</svg>';
+  /// Le dessin quand [n] pièces sont posées ; à partir de [from], celles-là seules.
+  String svgUpTo(int n, [int from = 1]) => '$_head${[for (final (j, xml) in _groups) if (j >= from && j <= n) xml].join()}</svg>';
 
   // En petit, tout l'atelier tient en mémoire (360 Ko l'image) ; en grand, une seule carte à la fois.
-  static const _small = 256, _big = 1280;
-  static final _images = {_small: <(WeldPieces, int), ui.Image?>{}, _big: <(WeldPieces, int), ui.Image?>{}};
+  static const _small = 256, _big = 1024;
+  static final _images = {_small: <(WeldPieces, int, int), ui.Image?>{}, _big: <(WeldPieces, int, int), ui.Image?>{}};
 
   /// Prévient les cartes à l'écran qu'une image est prête.
   static final ready = ValueNotifier(0);
 
   /// Les [n] premières pièces en couleurs, prêtes à poser sur la carte ; null tant que l'image se prépare.
-  ui.Image? image(int n, {bool big = false}) {
-    final key = (this, n), px = big ? _big : _small, cache = _images[px]!;
+  ui.Image? image(int n, {bool big = false, int from = 1}) {
+    final key = (this, n, from), px = big ? _big : _small, cache = _images[px]!;
     if (cache.containsKey(key)) return cache[key];
-    if (cache.length >= (big ? 2 : 60)) cache.remove(cache.keys.first);
+    if (cache.length >= (big ? 6 : 90)) cache.remove(cache.keys.first);
     cache[key] = null;
-    _bake(n, px).then((img) {
+    _bake(n, px, from).then((img) {
       if (!cache.containsKey(key)) return;
       cache[key] = img;
       ready.value++;
@@ -198,8 +198,8 @@ class WeldPieces {
     return null;
   }
 
-  Future<ui.Image> _bake(int n, int px) async {
-    final info = await vg.loadPicture(SvgStringLoader(svgUpTo(n)), null);
+  Future<ui.Image> _bake(int n, int px, int from) async {
+    final info = await vg.loadPicture(SvgStringLoader(svgUpTo(n, from)), null);
     final rec = ui.PictureRecorder();
     Canvas(rec)
       ..scale(px / 100)
@@ -222,8 +222,11 @@ Paint _line(Color c, double w) => Paint()
 /// La queue de soudure derrière le point, du blanc au rouge.
 Color _hot(double q) => Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q);
 
+/// Ce qui a déjà été dessiné une fois : éteint, comme du métal froid. Chaque jour tenu en rallume une pièce.
+const _kCold = ColorFilter.matrix([.17, .28, .05, 0, 14, .14, .33, .05, 0, 20, .14, .28, .10, 0, 20, 0, 0, 0, .62, 0]);
+
 /// Pièce par pièce : le contour de la prochaine en pointillé fin (jamais les suivantes : la carte ne se devine pas), celui de la pièce du jour qui se soude, puis ses couleurs.
-/// [v] = pièces posées ; sans [plan], même la prochaine reste cachée. [known] = pièces déjà dessinées une fois : leur pointillé reste.
+/// [v] = pièces posées ; sans [plan], même la prochaine reste cachée. [known] = pièces déjà dessinées une fois : elles restent visibles, éteintes.
 void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0, bool big = false, bool plan = true, int known = 0}) {
   final n = math.min(art.count, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
   final cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
@@ -234,14 +237,24 @@ void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0,
         Paint()..color = Color.fromRGBO(0, 0, 0, alpha)..filterQuality = FilterQuality.medium);
   }
 
+  final old = math.min(known, art.count);
+  void cold(int from, double alpha) {
+    final img = from > old ? null : art.image(old, big: big, from: from);
+    if (img == null || alpha <= 0) return;
+    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromLTWH(0, 0, 100, art.height),
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, alpha)
+          ..colorFilter = _kCold
+          ..filterQuality = FilterQuality.medium);
+  }
+
   image(n, 1);
   // La suite se prépare pendant que le contour se soude.
   if (force > 0 && n < art.count) art.image(n + 1, big: big);
   if (n >= art.count) return;
   image(n + 1, cool);
-  for (var k = n + 2; k <= math.min(known, art.count); k++) {
-    canvas.drawPath(art.plan(k), _line(_kPlan, 1.1));
-  }
+  cold(n + 1, 1 - cool);
+  if (force > 0 || cool > 0) cold(n + 2, cool);
 
   if (frac <= 0) {
     if (plan) canvas.drawPath(art.plan(n + 1), _line(_kPlan, 1.1));
@@ -368,7 +381,7 @@ class WeldCardPainter extends CustomPainter {
     final total = shapes.fold(0.0, (s, x) => s + x.length);
     final reach = total * full, force = arc();
     // Le pointillé s'arrête à la fin de la prochaine pièce.
-    final next = total * math.min(parts, math.max(known, (full * parts + 1e-6).floor() + 1)) / parts;
+    final next = total * math.min(parts, (full * parts + 1e-6).floor() + 1) / parts, old = total * math.min(parts, known) / parts;
     final hot = total * .05;
     Offset? tip;
     var s = 0.0;
@@ -376,7 +389,9 @@ class WeldCardPainter extends CustomPainter {
       if (done && shape.fill != null) canvas.drawPath(shape.path, Paint()..color = shape.fill!);
       for (final m in shape.path.computeMetrics()) {
         final to = reach - s;
-        final end = math.min(m.length, next - s);
+        final end = math.min(m.length, next - s), was = math.min(m.length, old - s);
+        // Déjà dessiné une fois : le trait reste, éteint.
+        if (math.max(0.0, to) < was) canvas.drawPath(m.extractPath(math.max(0, to), was), _line(const Color(0xFF34453D), 4.6));
         if (to < end) {
           for (var d = math.max(0.0, to); d < end; d += 6) {
             canvas.drawPath(m.extractPath(d, math.min(end, d + 2.4)), _line(const Color(0x66D6E8DE), 1.6));
