@@ -9,6 +9,8 @@ import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/active_sides.dart';
 import 'package:productivitwo_v1/utils/leisure.dart';
+import 'package:productivitwo_v1/utils/hours_rank.dart' show rankLevelOf;
+import 'package:productivitwo_v1/utils/rank_plan.dart' show DayRule;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/utils/week_priority.dart';
 import 'package:productivitwo_v1/widgets/activity_launcher_sheet.dart';
@@ -102,7 +104,7 @@ void main() {
             padding: const EdgeInsets.only(top: 20),
             child: ActivityLauncher(
               logic: logicOf(),
-              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450, leisureTodayMin: 0)),
+              goal: (hours: hours, priority: weekPriority(hours, day: DayRule(today: DateTime(2026, 12, 31), past: [hours.activeMin, hours.activeMin], done: 0, leftMin: 900, level: rankLevelOf(hours.activeMin)), nightTargetMin: 450, leisureTodayMin: 0)),
               onStart: (a) => started.add(a.id),
               onStartTimed: (_, __) {},
               onDeepWork: (_) {},
@@ -149,7 +151,7 @@ void main() {
           home: Scaffold(
             body: ActivityLauncher(
               logic: logic,
-              goal: (hours: hours, priority: weekPriority(hours, nightTargetMin: 450, leisureTodayMin: 0)),
+              goal: (hours: hours, priority: weekPriority(hours, day: DayRule(today: DateTime(2026, 12, 31), past: [hours.activeMin, hours.activeMin], done: 0, leftMin: 900, level: rankLevelOf(hours.activeMin)), nightTargetMin: 450, leisureTodayMin: 0)),
               onStart: (_) {},
               onStartTimed: (_, __) {},
               onDeepWork: (_) {},
