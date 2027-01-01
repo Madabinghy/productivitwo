@@ -22,6 +22,10 @@ class CatalogArt {
     };
   }
 
+  /// Le dessin d'une routine, même jamais reliée au catalogue : à défaut, celui qui porte le même nom.
+  static CatalogRoutine? drawingFor(Activity a) =>
+      forActivity(a.id) ?? _catalog.where((c) => catalogMatch(c, [a]).sameName != null).firstOrNull;
+
   /// La fiche du catalogue d'une routine (id d'activité), null sans dessin.
   static CatalogRoutine? forActivity(String? activityId) => activityId == null ? null : _byActivity[activityId];
 }

@@ -75,6 +75,9 @@ import 'package:productivitwo_v1/widgets/minimum_view.dart' show ClimbCard, Mini
 import 'package:productivitwo_v1/widgets/embers_view.dart' show LostYesterdaySection;
 import 'package:productivitwo_v1/utils/palier_colors.dart' show kPalierGreen, kPalierAmber;
 import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
+import 'package:productivitwo_v1/catalog/catalog_art.dart';
+import 'package:productivitwo_v1/utils/weld_cards.dart';
+import 'package:productivitwo_v1/widgets/weld_card.dart';
 import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
 import 'package:productivitwo_v1/widgets/action_focus_screen.dart' show showActionFocusScreen;
@@ -1420,13 +1423,15 @@ class TodayViewState extends State<TodayView> {
     final today = focusToday(now);
     final projectTile = projectsTile(widget.logic.currentProjects, today, sessions: st.sessions, skipped: _projectSkipped);
     final hours = _showTomorrow || !_on(AppModule.analysis) ? null : _hoursNow(now);
+    final badges = _on(AppModule.game) ? badgesTile(bc?.deck, board) : null;
     return [
       DashboardTiles(
         program: programTile(_liveBlocks, widget.logic.livedNowMinNow, activities: {for (final a in st.activities) a.id: a}) ??
             const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme et ajouter un bloc', strip: []),
         objectives: widget.sync == null ? null : objectivesTile([for (final r in ranked) (r.objective.title, r.weekPercent)],
             readingsDue: _objectives.where((o) => o.status == 'active' && isReadingDue(o, now)).length),
-        badges: _on(AppModule.game) ? badgesTile(bc?.deck, board) : null,
+        badges: badges,
+        weld: badges == null ? null : _weldTile(badges, now),
         perfect: minimumTile(widget.logic) ?? perfectDayTile(bc?.todayFacts()),
         actions: actionsTile(projects: widget.logic.currentProjects, activities: st.activeActivities, today: today, parole: _paroleToday()),
         projects: kTodayNowEnabled ? projectTile : null,
@@ -1440,12 +1445,43 @@ class TodayViewState extends State<TodayView> {
         hero: hours == null ? null : WeekHoursHero(logic: widget.logic, hours: hours, schedules: widget.sync?.fetchDailySchedulesRange),
         onObjectives: widget.sync == null ? null : _openObjectivesFiche,
         // La tuile Badges ouvre l'album (ce qui se joue ce soir y est en tête, 2026-11-01).
-        onBadges: bc == null ? null : () => showBadgeGallerySheet(context, logic: widget.logic, sync: bc.sync, center: bc),
+        onBadges: bc == null ? null : _openBadges,
         onPerfect: bc == null ? null : _openPerfectDaySheet,
         onActions: _openFocusedActionsSheet,
         onProjects: () => _openProjectTile(projectTile?.targetId),
       ),
     ];
+  }
+
+  void _openBadges() {
+    final bc = widget.badges;
+    if (bc != null) showBadgeGallerySheet(context, logic: widget.logic, sync: bc.sync, center: bc);
+  }
+
+  // Les cartes de routine ne sont recomptées que si une coche, un réglage ou le jour vécu change.
+  String? _weldKey;
+  List<WeldCard> _weldCards = const [];
+
+  /// La tuile Badges = la carte de routine qui se soude (2027-01-01) ; null sans routine quotidienne.
+  Widget? _weldTile(DashTile badges, DateTime now) {
+    final logic = widget.logic, st = logic.state;
+    final routines = st.activeActivities.where((a) => a.isHabit).toList();
+    final key = '${logic.livedTodayYmd}|${st.habitHits.length}|'
+        '${[for (final a in routines) '${a.id}${a.name}${a.habitFreq}${a.habitTarget}${a.rolling}${a.linkedActivityId}${a.onceMin}${a.catalogId}'].join(',')}';
+    if (key != _weldKey) {
+      _weldKey = key;
+      _weldCards = weldCards(routines, st.habitHits, now, dayStartMin: logic.dayStartMin, artOf: CatalogArt.drawingFor);
+    }
+    if (_weldCards.isEmpty) return null;
+    final open = st.sessions.where((s) => s.endAt == null && !s.deleted).firstOrNull;
+    return WeldCardTile(
+      cards: _weldCards,
+      runningId: open?.activityId,
+      runningSince: open?.startAt,
+      note: badges.warn ? '${badges.value} à sauver' : (badges.sub.startsWith('ce soir') ? '${badges.value} ce soir' : badges.value),
+      warn: badges.warn,
+      onTap: widget.badges == null ? null : _openBadges,
+    );
   }
 
   // Revue du dimanche : carte d'entrée (samedi 18 h → lundi midi) et rappel
