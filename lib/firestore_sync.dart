@@ -24,6 +24,7 @@ import 'package:productivitwo_v1/utils/elan_logic.dart' show dedupeMoodMarks;
 import 'package:productivitwo_v1/battle_sim.dart';
 import 'package:productivitwo_v1/territory.dart';
 import 'package:productivitwo_v1/dev_logger.dart';
+import 'package:productivitwo_v1/sync_health.dart';
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/today_logic.dart'
     show blockStartMin, kSkipLetGo, kSkipUnavailable, mirrorKey, settleBlocksByWork;
@@ -236,6 +237,7 @@ class FirestoreSync {
   final Set<String> _reconciledCollections = {};
   String? _pushedMetaJson;
   String? _pushCacheUid;
+  int _pushSeq = 0;
 
   /// Encodage canonique (clés triées récursivement) pour comparer deux
   /// versions d'un doc — l'ordre des clés du remote peut différer du toJson.
@@ -275,6 +277,8 @@ class FirestoreSync {
   Future<void> pushDeltas(AppState st) async {
     if (uid == null) return;
     _resetPushCacheIfUserChanged();
+    final push = ++_pushSeq;
+    SyncHealth.started();
     try {
       await Future.wait([
         _pushCollection(st.domains.map((e) => e.toJson()).toList(), 'domains'),
@@ -289,7 +293,35 @@ class FirestoreSync {
         _pushCollection(st.earnedBadges.map((e) => e.toJson()).toList(), 'badges'),
         _pushMeta(st),
       ]);
-    } catch (_) {}
+      // Hors connexion, une lecture peut venir de la copie de l'appareil et
+      // faire croire que tout est déjà en ligne : on attend l'accord du serveur.
+      await _db.waitForPendingWrites();
+      // Un envoi plus récent a pu partir entre-temps : c'est lui qui conclut.
+      if (push == _pushSeq) SyncHealth.succeeded();
+    } catch (e) {
+      SyncHealth.failed(e);
+      devLog.error('Envoi des données échoué', tag: 'FIREBASE', error: e);
+    }
+  }
+
+  /// « Réessayer » : rouvre la connexion, vérifie que le serveur répond, puis
+  /// renvoie tout. Retourne null si tout est parti, sinon l'erreur en clair.
+  Future<String?> retryPush(AppState st) async {
+    if (uid == null) return 'Aucun compte connecté sur ce téléphone.';
+    try {
+      await _db.disableNetwork().timeout(const Duration(seconds: 5), onTimeout: () {});
+      await _db.enableNetwork().timeout(const Duration(seconds: 5), onTimeout: () {});
+      await _meta().get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 15));
+      await pushAll(st).timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      const msg = 'Le serveur ne répond pas.';
+      SyncHealth.failed(msg);
+      return msg;
+    } catch (e) {
+      SyncHealth.failed(e);
+      return '$e';
+    }
+    return SyncHealth.state.value.pendingSince == null ? null : SyncHealth.state.value.error;
   }
 
   /// Le doc meta n'est réécrit que si son contenu a changé. `lastSync`
