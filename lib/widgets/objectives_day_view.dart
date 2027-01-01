@@ -7,12 +7,14 @@ import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/game_rules.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart' show livedNowMin;
 import 'package:productivitwo_v1/utils/objective_day.dart';
+import 'package:productivitwo_v1/utils/objective_end.dart';
 import 'package:productivitwo_v1/utils/objective_progress.dart';
 import 'package:productivitwo_v1/utils/objective_trajectory.dart' show isReadingDue;
 import 'package:productivitwo_v1/utils/objectives_today.dart';
 import 'package:productivitwo_v1/utils/palier_colors.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart';
+import 'package:productivitwo_v1/widgets/objective_end_card.dart' show ObjectiveEndRow;
 import 'package:productivitwo_v1/widgets/objective_readings_card.dart' show noteReadingQuick;
 import 'package:productivitwo_v1/widgets/objective_trajectory_sheet.dart' show showObjectiveTrajectorySheet;
 import 'package:productivitwo_v1/widgets/routines_day_view.dart' show routinePlusWithUndo;
@@ -110,8 +112,21 @@ class _ObjectivesDayViewState extends State<ObjectivesDayView> {
     if (!_loaded) {
       return const Padding(padding: EdgeInsets.symmetric(vertical: 32), child: Center(child: CircularProgressIndicator()));
     }
+    // Arrivé à son terme : il se conclut, il ne se rattrape plus.
+    final ended = endedObjectives(_objectives, now);
+    final endedRows = [
+      for (final o in ended)
+        ObjectiveEndRow(
+          objective: o,
+          path: objectivePath(o, st.sessions, now),
+          onTap: () async {
+            final changed = await showObjectiveTrajectorySheet(context, logic: logic, sync: widget.sync, objective: o, projects: logic.currentProjects);
+            if (changed) _load();
+          },
+        ),
+    ];
     final days = buildObjectiveDays(
-      objectives: _objectives,
+      objectives: [for (final o in _objectives) if (!isObjectiveEnded(o, now)) o],
       activities: st.activeActivities,
       sessions: st.sessions,
       blocks: widget.blocks,
@@ -136,6 +151,8 @@ class _ObjectivesDayViewState extends State<ObjectivesDayView> {
     if (days.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         header,
+        if (endedRows.isNotEmpty) _section(text3, 'À CONCLURE'),
+        ...endedRows,
         const SizedBox(height: 28),
         Icon(Icons.flag_outlined, size: 36, color: text3),
         const SizedBox(height: 10),
@@ -154,6 +171,8 @@ class _ObjectivesDayViewState extends State<ObjectivesDayView> {
     final rest = [for (final t in todo) if (!identical(t, first)) t];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       header,
+      if (endedRows.isNotEmpty) _section(text3, 'À CONCLURE'),
+      ...endedRows,
       const SizedBox(height: 8),
       // ── 1. Le chiffre du jour ─────────────────────────────────────────────
       Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
