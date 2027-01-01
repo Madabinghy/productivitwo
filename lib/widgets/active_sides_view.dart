@@ -410,7 +410,13 @@ class WeekPriorityLine extends StatelessWidget {
             Text(priority.why,
                 key: const ValueKey('week-priority-why'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7))),
-            if (priority.reserve > 0) _ReserveLine(h: h, priority: priority),
+            if (priority.reserve > 0) ...[
+              const SizedBox(height: 4),
+              _ReserveLine(h: h, priority: priority),
+              Text(priority.reserveWhy,
+                  key: const ValueKey('week-priority-reserve-why'),
+                  style: TextStyle(fontSize: 12.5, height: 1.35, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .6))),
+            ],
           ]),
         ),
       ]);

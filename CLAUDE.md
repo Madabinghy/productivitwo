@@ -3225,9 +3225,13 @@ jusqu'au rang suivant, ou le retard sur le sommeil s'il est plus grand ; à 100 
 s'écrivent avec un moins (temps qui reste), la détente sans moins avec un canapé (une coche se lisait comme déjà prise).
 **La détente en réserve** (2027-01-01, retour user : « 4 h de détente » affiché tout le temps se lisait comme une incitation à s'arrêter) : REMPLACE la
 détente comme objectif. En grand, toujours quelque chose à construire (bien-être, sinon projets ; « Cible tenue » à 100 h) ; en petit dessous, « 4 h de
-détente en réserve » (`WeekPriority.reserve`, `week-priority-reserve`, même calcul qu'avant) : un droit, jamais une consigne. Aussi dans la feuille.
+détente en réserve » (`WeekPriority.reserve`, `week-priority-reserve`) : un droit, jamais une consigne. Aussi dans la feuille.
 **Un seul chiffre pour le rang** (même jour) : l'objectif de projets vise le rang de CE SOIR (`rankTonight`, même `DayRule` que la carte des 7 jours), plus
 l'écart de l'instant : garder le sien, puis le suivant s'il est jouable aujourd'hui, sinon « Rang 15 gardé ce soir ». Le retard sur le sommeil prime s'il est plus grand.
+**La détente suit le pourcentage de la cible** (même jour, idée d'Emeric : avec 68 h à droite et 100 h à gauche, la réserve restait bloquée à 4 h) :
+REMPLACE le calcul par part du jour (`leisureDayShare`, `leisureMinSince`, plafond de 4 h, retirés). Dès que l'actif dépasse le sommeil : réserve =
+actif / 100 h × (68 h − 7 nuits à la cible de sommeil) (`leisureEarned`) − détente des 7 jours, sans dépasser le bien-être. Nuits de 7 h, 65 h actives :
+65 % de 19 h = 12 h 21, moins 8 h prises = 4 h 21. La feuille de l'objectif dit d'où vient le chiffre (`reserveWhy`).
 
 **L'aiguille qui soude** (2027-01-01, maquette validée « Le cordon ») : pendant un chrono d'heures ACTIVES (projets, bien-être ; jamais sommeil ni
 détente), la pointe soude le bout de la partie en cours : point lumineux, étincelles, l'anneau rougit puis reprend sa couleur
