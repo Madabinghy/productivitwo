@@ -39,7 +39,9 @@ void main() {
                 record: broken == a.id ? 4 : null,
                 today: today,
                 linkedId: a.linkedActivityId,
-                onceMin: a.onceMin);
+                onceMin: a.onceMin,
+                need: a.habitTarget!,
+                hits: [if (!today) for (final h in hits) if (!h.ts.isBefore(from)) h.ts]);
           }()
       ];
   ({String id, DateTime since})? running() {
@@ -162,6 +164,8 @@ void main() {
     await t.tap(find.text('+10'));
     await settle(t);
     expect(find.text('10 / 30'), findsOneWidget);
+    // Sans chrono ni cible atteinte, ce qui vient d'être coché se soude sous les yeux.
+    expect((t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<WeldCardPainter>().single).arc(), 1);
     await shot(t, 'page-pompes');
     await t.tap(find.byKey(const Key('card-done')));
     await settle(t);

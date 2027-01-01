@@ -4,6 +4,7 @@ import 'package:productivitwo_v1/catalog/routine_catalog.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/badges_logic.dart' show RoutineSeries, routineReachedDays, routineSeries;
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
+import 'package:productivitwo_v1/utils/routine_cover.dart' show routineCover;
 import 'package:productivitwo_v1/utils/lived_day.dart';
 
 /// Les cartes de routine qui se soudent (2027-01-01) : UNE carte par routine, en quatre paliers de jours D'AFFILÉE. Le dessin simple,
@@ -57,7 +58,12 @@ class WeldCard {
 
   /// Une routine de la semaine ou du mois n'attend personne aujourd'hui : la tuile ne la propose pas d'elle-même.
   final bool daily;
-  const WeldCard({required this.id, required this.name, this.art, required this.run, int? record, required this.today, this.linkedId, this.onceMin, this.daily = true})
+
+  /// Fois demandées aujourd'hui, et l'heure de celles déjà faites : chacune soude sa part de la pièce du jour (4 verres sur 5).
+  final int need;
+  final List<DateTime> hits;
+  const WeldCard(
+      {required this.id, required this.name, this.art, required this.run, int? record, required this.today, this.linkedId, this.onceMin, this.daily = true, this.need = 1, this.hits = const []})
       : record = record ?? run - (today ? 1 : 0);
 
   int get best => math.max(run, record);
@@ -75,6 +81,15 @@ class WeldCard {
 
   /// Jours dessinés : une carte complète le reste, même si la série s'arrête.
   int get drawn => record >= kWeldStages.last ? record : run;
+
+  /// Part du jour déjà faite, de 0 à 1 ; 0 une fois le jour tenu (il est dans [run]) ou la carte complète.
+  double get part => today || record >= kWeldStages.last || need < 1 ? 0 : math.min(1, hits.length / need);
+
+  /// Jours soudés, la part d'aujourd'hui comprise. Les couleurs de la pièce attendent que le jour soit tenu.
+  double get weldedDays => drawn + weldShare(part);
+
+  /// Ce qu'une part du jour soude : tout le trait du dessin simple, ou seulement le contour de la pièce.
+  double weldShare(double part) => (stage == 0 ? 1 : kPieceTrace) * part;
 
   /// Jours à tenir avant que la pièce en cours soit posée (aujourd'hui non tenu compris).
   int get pieceLeft {
@@ -114,6 +129,7 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
             run = days.length;
             record = run - (done ? 1 : 0);
           }
+          final todays = [if (daily && !done) for (final h in mine) if (ymdOf(livedDate(h.ts, dayStartMin)) == today) h.ts];
           return WeldCard(
             id: a.id,
             name: a.name,
@@ -124,12 +140,14 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
             linkedId: a.linkedActivityId,
             onceMin: a.onceMin,
             daily: daily,
+            need: todays.isEmpty ? 1 : routineCover(a, mine, now, dayStartMin: dayStartMin, frozen: frozenOf?.call(a) ?? const {}).dayTarget,
+            hits: todays,
           );
         }(),
   ];
 }
 
-/// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient de gagner une pièce
+/// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient d'être cochée
 /// ([heldId]), sinon la plus près de son palier parmi celles à tenir aujourd'hui. À égalité, un vrai dessin d'abord. null = tout est tenu :
 /// une carte dont le jour est fait ne reste pas sur la page (retour user 2027-01-01). [skip] = écartées pour aujourd'hui,
 /// [later] = repoussées : elles attendent que les autres soient faites.
@@ -147,7 +165,7 @@ WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId,
   WeldCard? next(Iterable<WeldCard> l) => best(l.where((c) => c.art != null)) ?? best(l);
   final due = cards.where((c) => c.daily && !c.today && !skip.contains(c.id));
   return (runningId == null ? null : best(cards.where((c) => c.weldedBy(runningId) && !c.today))) ??
-      cards.where((c) => c.id == heldId && c.today).firstOrNull ??
+      cards.where((c) => c.id == heldId).firstOrNull ??
       next(due.where((c) => !later.contains(c.id))) ??
       next(due);
 }

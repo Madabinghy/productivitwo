@@ -3352,6 +3352,11 @@ reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR 
 que pendant leur chrono ou après leur coche (`WeldCard.daily`). **Toucher la tuile = SA carte en grand** (même jour, retour user) : `showLiveCard`
 (`LiveWeldCard`) continue la soudure du chrono en direct et pose la pièce si le jour est tenu entre-temps ; « Toutes mes cartes » ouvre l'atelier.
 
+**Chaque coche soude** (2027-01-01, demande d'Emeric : « le fait d'avoir coché dessine ») : une routine en plusieurs fois (4 verres sur 5) soude sa part
+du contour de la pièce du jour à chaque coche, sans chrono, sur la page de la carte comme sur la tuile (qui la montre quelques secondes, même après une
+coche faite ailleurs) ; les couleurs n'arrivent qu'une fois la cible du jour atteinte. `WeldCard.need` / `hits` → `part`, `weldedDays` = position
+dessinée partout (jamais `drawn` seul). Un chrono part de ce qui est déjà coché. « Annuler » recule sans étincelles.
+
 **La page d'une carte** (2027-01-01, maquette validée ; retour user : « une page d'accueil mais centrée sur la routine ») : toucher la carte
 d'Aujourd'hui, ou une carte en cours de l'atelier, ouvre `showCardPage` (`widgets/card_page.dart` ; REMPLACE `showLiveCard`). En haut la jauge, le
 rang et les deux barres ; au milieu la carte et ses chiffres ; en bas UN grand geste. « Commencer · 25 min » ne ferme RIEN : chrono et soudure sous
