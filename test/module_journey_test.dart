@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:productivitwo_v1/models.dart' show Session;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/utils/modules.dart';
 
@@ -62,5 +63,27 @@ void main() {
     final back = parseModules(restoredModules(j));
     expect(back.count, kModules.length);
     expect(ModuleJourney.from(restoredModules(j)).before, isNull);
+  });
+
+  group('changement de compte', () {
+    Session at(DateTime d) => Session(id: 's', activityId: 'a', startAt: d, endAt: d.add(const Duration(minutes: 30)));
+
+    test('nouveau compte = seulement ce que l’app écrit elle-même', () {
+      expect(isBlankMeta({}), isTrue);
+      expect(isBlankMeta({'tzOffsetMin': -240, 'tzName': 'AST'}), isTrue);
+      expect(isBlankMeta({'tzName': 'AST', 'dayStartMin': 300}), isFalse);
+      expect(isBlankMeta({'modules': {'on': []}}), isFalse);
+    });
+
+    test('modules éteints à tort : des chronos plus anciens que le « premier jour »', () {
+      final reset = ModuleJourney.from({'v': 1, 'on': [], 'since': '2027-01-01'});
+      expect(wronglyReset(reset, [at(DateTime(2026, 11, 3, 9))]), isTrue);
+      expect(parseModules(restoredModules(reset)).count, kModules.length);
+      expect(ModuleJourney.from(restoredModules(reset)).since, isNull);
+      // Vrai débutant, redémarrage voulu, compte d'avant les modules : on ne touche à rien.
+      expect(wronglyReset(reset, [at(DateTime(2027, 1, 1, 9)), at(DateTime(2026, 12, 31, 9))]), isFalse);
+      expect(wronglyReset(ModuleJourney.from(beginnerModules(ModuleSettings.everything, '2027-01-01')), [at(DateTime(2026, 11, 3))]), isFalse);
+      expect(wronglyReset(const ModuleJourney(), [at(DateTime(2026, 11, 3))]), isFalse);
+    });
   });
 }

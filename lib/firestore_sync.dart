@@ -1038,6 +1038,17 @@ class FirestoreSync {
     return _meta().snapshots().map((s) => s.exists ? s.data() as Map<String, dynamic> : {});
   }
 
+  /// `data/meta` lu sur le serveur ; null hors connexion (on ne conclut rien).
+  Future<Map<String, dynamic>?> fetchServerMeta() async {
+    if (uid == null) return null;
+    try {
+      final s = await _meta().get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 20));
+      return Map<String, dynamic>.from(s.data() as Map? ?? const {});
+    } catch (_) {
+      return null;
+    }
+  }
+
   Stream<List<Project>> streamProjects() {
     if (uid == null) return const Stream.empty();
     return _col('projects').snapshots().map(

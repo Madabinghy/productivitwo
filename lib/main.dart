@@ -1821,11 +1821,20 @@ class _AppRootState extends State<AppRoot>
   Future<void> _shareDeviceChoices(Map<String, dynamic> m) async {
     // Doc vide = pas encore lu (hors ligne) : on n'écrit rien par-dessus le compte.
     if (m.isEmpty) return;
-    final raw = m['lifeNatures'];
-    final seen = '$raw';
+    final seen = '${m['lifeNatures']}';
     if (seen == _naturesSeen) return;
     final first = _naturesSeen == null;
     _naturesSeen = seen;
+    if (first) {
+      // Première lecture = ce qui est vraiment sur le compte, pas la copie locale encore incomplète.
+      final server = await _sync.fetchServerMeta();
+      if (server == null) {
+        _naturesSeen = null;
+        return;
+      }
+      m = server;
+    }
+    final raw = m['lifeNatures'];
     final missing = await LifeNatureStore.adopt(parseNatures(raw is Map ? Map<String, dynamic>.from(raw) : null));
     if (first && missing.isNotEmpty) await _sync.setMetaFields({'lifeNatures': missing});
     logic.refreshLeisure();
@@ -1835,7 +1844,15 @@ class _AppRootState extends State<AppRoot>
     if (old != null && m['rankGoal'] == null && logic.rankGoal == null) logic.saveRankGoal(old);
   }
 
+  Future<void> _startNewAccount() async {
+    final owner = _sync.uid;
+    final m = await _sync.fetchServerMeta();
+    if (m == null || owner != _sync.uid || !isBlankMeta(m) || hasHistoryBefore(logic.state.sessions, logic.livedTodayYmd)) return;
+    await _sync.setMetaFields({'modules': {...const ModuleSettings.only({}).toJson(), 'since': logic.livedTodayYmd}});
+  }
+
   void _bindDayStart() {
+    _badges.attach(logic);
     // Catalogue de routines : les dessins des cartes de série (serveur, sinon le lot embarqué).
     _sync.fetchRoutineCatalog().then((r) {
       CatalogArt.setCatalog(r);
@@ -1868,9 +1885,8 @@ class _AppRootState extends State<AppRoot>
       final rankKept = keptRemote == null ? logic.rankKept : max(keptRemote, logic.rankKept ?? 0);
       // Nouveau compte (2026-11-16) : meta presque vide et pas encore de réglage des modules → le cœur seul.
       // Un compte qui existe a déjà ses réglages dans meta : il garde tout allumé.
-      if (!logic.metaLoaded && m['modules'] == null && m.length <= 2) {
-        _sync.setMetaFields({'modules': {...const ModuleSettings.only({}).toJson(), 'since': logic.livedTodayYmd}});
-      }
+      // Jugé sur le SERVEUR : juste après une connexion, le doc local ne contient que nos propres écritures.
+      if (!logic.metaLoaded && isBlankMeta(m)) unawaited(_startNewAccount());
       final modules = parseModules(m['modules']);
       final journey = ModuleJourney.from(m['modules']);
       final minimum = parseMinimumPeriods(m['minimumPeriods']);
@@ -1983,6 +1999,8 @@ class _AppRootState extends State<AppRoot>
       logic.rankGoal = rankGoal;
       logic.modules = modules;
       logic.journey = journey;
+      // Réglage posé à tort à un changement de compte (2027-01-01) : des mois de chronos ne font pas un débutant.
+      if (wronglyReset(journey, logic.state.sessions)) unawaited(logic.restoreFullApp());
       logic.miracleMorning = miracle;
       logic.miracleMigrated = m['miracleMigrated'] == true;
       logic.minimumPeriods = minimum;
