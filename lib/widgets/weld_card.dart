@@ -379,6 +379,89 @@ class WeldCardPainter extends CustomPainter {
   bool shouldRepaint(covariant WeldCardPainter o) => true;
 }
 
+/// Le chrono en cours soude-t-il cette carte ?
+bool weldIsLive(WeldCard c, String? runningId) => runningId != null && c.linkedId == runningId && !c.today;
+
+/// Où en est le point pendant le chrono. Les couleurs de la pièce n'arrivent qu'une fois le jour tenu : le chrono ne soude que
+/// son contour.
+double _liveAt(WeldCard c, DateTime? since) {
+  final min = DateTime.now().difference(since ?? DateTime.now()).inSeconds / 60;
+  final trace = WeldPieces.of(c.art?.svg) == null ? 1 : kPieceTrace;
+  return (c.done + trace * (min / (c.onceMin ?? 20)).clamp(.06, .92)) / kWeldStrokes;
+}
+
+String _stateOf(WeldCard c, bool live) {
+  String nth(int n) => n == 1 ? '1re' : '${n}e';
+  return live
+      ? 'la ${nth(c.done + 1)} se soude'
+      : c.finished
+          ? 'carte finie'
+          : c.today
+              ? 'pièce posée'
+              : 'la ${nth(c.done + 1)} t’attend';
+}
+
+/// Une carte en grand qui vit : la soudure du chrono continue sous les yeux, et la pièce se pose si le jour est tenu entre-temps.
+class LiveWeldCard extends StatefulWidget {
+  final WeldCard card;
+  final String? runningId;
+  final DateTime? runningSince;
+  final double width;
+  const LiveWeldCard({super.key, required this.card, this.runningId, this.runningSince, required this.width});
+
+  @override
+  State<LiveWeldCard> createState() => _LiveWeldCardState();
+}
+
+class _LiveWeldCardState extends State<LiveWeldCard> with TickerProviderStateMixin {
+  late final _gain = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200), value: 1);
+  final _beat = ValueNotifier(0);
+  late final Ticker _loop = createTicker((_) => _beat.value++);
+
+  @override
+  void didUpdateWidget(LiveWeldCard old) {
+    super.didUpdateWidget(old);
+    final gained = !old.card.today && widget.card.today && widget.card.heldDays == old.card.heldDays + 1;
+    if (gained && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) _gain.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _gain.dispose();
+    _loop.dispose();
+    _beat.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.card, still = MediaQuery.maybeDisableAnimationsOf(context) ?? false, live = weldIsLive(c, widget.runningId);
+    if (live && !still) {
+      if (!_loop.isActive) _loop.start();
+    } else if (_loop.isActive) {
+      _loop.stop();
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      RepaintBoundary(
+        child: CustomPaint(
+          size: Size(widget.width, widget.width * 1.4),
+          painter: WeldCardPainter(
+            card: c,
+            at: () => live ? _liveAt(c, widget.runningSince) : (c.done - (1 - Curves.easeInOut.transform(_gain.value))) / kWeldStrokes,
+            arc: () => live ? (still ? 0 : weldArc(reflectBeats())) : (_gain.isAnimating ? 1 : 0),
+            repaint: Listenable.merge([_gain, _beat]),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(width: 310, child: Text(c.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white))),
+      const SizedBox(height: 4),
+      Text('${c.done} sur $kWeldStrokes · ${_stateOf(c, live)}',
+          key: const Key('weld-big-line'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFFFFB45C))),
+    ]);
+  }
+}
+
 /// La tuile BADGES d'Aujourd'hui (maquette validée 2027-01-01) : la carte de routine en cours de soudure. Une seule carte se
 /// soude à la fois. Un jour qui vient d'être tenu se soude sous les yeux, au retour d'une feuille s'il le faut ; pendant le
 /// chrono de l'activité liée, le point avance sur la pièce du jour, au rythme du reflet des barres.
@@ -392,7 +475,9 @@ class WeldCardTile extends StatefulWidget {
   /// Ce que disait la tuile : « 3 séries à sauver » (en ambre) ou le nombre de cartes.
   final String note;
   final bool warn;
-  final VoidCallback? onTap;
+
+  /// Reçoit la carte montrée.
+  final void Function(WeldCard card)? onTap;
   const WeldCardTile({super.key, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap});
 
   @override
@@ -448,7 +533,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     final c = pickWeldCard(widget.cards, runningId: widget.runningId, heldId: _held);
     if (c == null) return const SizedBox.shrink();
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final live = widget.runningId != null && c.linkedId == widget.runningId && !c.today;
+    final live = weldIsLive(c, widget.runningId);
     if (live && !still) {
       if (!_loop.isActive) _loop.start();
     } else if (_loop.isActive) {
@@ -456,10 +541,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     }
     double at() {
       if (live) {
-        final min = DateTime.now().difference(widget.runningSince ?? DateTime.now()).inSeconds / 60;
-        // Les couleurs de la pièce n'arrivent qu'une fois le jour tenu : le chrono ne soude que son contour.
-        final trace = WeldPieces.of(c.art?.svg) == null ? 1 : kPieceTrace;
-        return (c.done + trace * (min / (c.onceMin ?? 20)).clamp(.06, .92)) / kWeldStrokes;
+        return _liveAt(c, widget.runningSince);
       }
       final gained = c.id == _held && c.today;
       if (!gained) return c.done / kWeldStrokes;
@@ -467,14 +549,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     }
 
     double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating ? 1 : 0);
-    String nth(int n) => n == 1 ? '1re' : '${n}e';
-    final state = live
-        ? 'la ${nth(c.done + 1)} se soude'
-        : c.finished
-            ? 'carte finie'
-            : c.today
-                ? 'pièce posée'
-                : 'la ${nth(c.done + 1)} t’attend';
+    final state = _stateOf(c, live);
     return Semantics(
       button: true,
       label: 'Atelier · ${c.name}, ${c.done} pièces sur $kWeldStrokes, $state · ${widget.note}',
@@ -485,7 +560,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
         child: InkWell(
           key: const Key('weld-tile'),
           borderRadius: BorderRadius.circular(14),
-          onTap: widget.onTap,
+          onTap: widget.onTap == null ? null : () => widget.onTap!(c),
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kBLine)),

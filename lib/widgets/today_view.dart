@@ -1480,18 +1480,24 @@ class TodayViewState extends State<TodayView> {
 
   /// La tuile Badges = la carte de routine qui se soude (2027-01-01) ; null sans routine quotidienne.
   Widget? _weldTile(DashTile badges, DateTime now) {
-    final st = widget.logic.state, cards = _weldNow(now);
+    final cards = _weldNow(now);
     if (!cards.any((c) => c.daily)) return null;
-    final open = st.sessions.where((s) => s.endAt == null && !s.deleted).firstOrNull;
+    final open = _weldRunning();
     final note = badges.warn ? '${badges.value} à sauver' : (badges.sub.startsWith('ce soir') ? '${badges.value} ce soir' : badges.value);
     return WeldCardTile(
       cards: cards,
-      runningId: open?.activityId,
-      runningSince: open?.startAt,
+      runningId: open?.id,
+      runningSince: open?.since,
       note: note,
       warn: badges.warn,
-      onTap: () => _openWorkshop(note),
+      onTap: (c) => showLiveCard(context,
+          listenable: widget.logic.listenable, card: c, cards: () => _weldNow(DateTime.now()), running: _weldRunning, onAll: () => _openWorkshop(note)),
     );
+  }
+
+  ({String id, DateTime since})? _weldRunning() {
+    final s = widget.logic.state.sessions.where((s) => s.endAt == null && !s.deleted).firstOrNull;
+    return s == null ? null : (id: s.activityId, since: s.startAt);
   }
 
   List<WeldCard> _weldNow(DateTime now) {
@@ -1514,6 +1520,7 @@ class TodayViewState extends State<TodayView> {
       listenable: widget.logic.listenable,
       cards: () => _weldNow(DateTime.now()),
       badgesNote: note,
+      running: _weldRunning,
       udarnik: !_on(AppModule.analysis)
           ? null
           : () {
