@@ -256,5 +256,23 @@ Map<String, dynamic> beginnerModules(ModuleSettings current, String today) => {
 /// Le réglage qui rend l'app d'avant le redémarrage ; le parcours repart de rien.
 Map<String, dynamic> restoredModules(ModuleJourney j) => {
       'v': 1,
-      'on': [for (final m in j.before ?? const <AppModule>[]) moduleInfo(m).key],
+      'on': [for (final m in j.before ?? AppModule.values) moduleInfo(m).key],
     };
+
+/// Ce que l'app écrit d'elle-même sur un compte tout neuf : ne dit rien de la personne.
+const _kAutoMeta = {'tzOffsetMin', 'tzName', 'lifeNatures', 'rankGoal'};
+
+/// Compte sans aucun réglage : un nouveau compte.
+bool isBlankMeta(Map<String, dynamic> meta) => meta.keys.every(_kAutoMeta.contains);
+
+/// Des chronos au moins deux jours avant [ymd] : la personne utilisait déjà l'app.
+bool hasHistoryBefore(List<Session> sessions, String ymd) {
+  final day = DateTime.tryParse(ymd);
+  if (day == null) return false;
+  final limit = DateTime(day.year, day.month, day.day - 2);
+  return sessions.any((s) => !s.deleted && s.startAt.isBefore(limit));
+}
+
+/// Modules éteints par erreur à un changement de compte : un « premier jour » posé après des chronos plus
+/// anciens, sans « Repartir comme un débutant » (qui garde [ModuleJourney.before]).
+bool wronglyReset(ModuleJourney j, List<Session> sessions) => j.since != null && j.before == null && hasHistoryBefore(sessions, j.since!);

@@ -941,6 +941,11 @@ jamais un écrasement ; deux personnes ne se mélangent pas. Une connexion qui c
 Téléphone sans compte Apple ni email = « relié à aucun compte », jamais « envoyé ». Restaurer en Fusionner rend les blocs d'un jour que le
 compte ne connaît que par l'agenda (`completedDay`). Tests : `test/account_switch_test.dart`.
 
+**Modules éteints par erreur** (même jour ; cartes de routine disparues après une reconnexion) : juste après une connexion, `data/meta` lu en local ne
+contient que nos propres écritures (fuseau), l'app le prenait pour un nouveau compte et éteignait tous les modules. « Nouveau compte » se juge sur le
+serveur (`fetchServerMeta`, `isBlankMeta`) et jamais avec des chronos anciens ; un réglage déjà posé à tort est remis (`wronglyReset`). Ne jamais
+conclure « vide » d'un premier instantané Firestore. `BadgeCenter.attach` suit le nouvel `AppLogic` au changement de compte.
+
 ## Organisation : agir et voir sa progression (2027-01-01)
 
 En tête d'Organisation, MA PROGRESSION (`ProgressCard`, `widgets/progress_card.dart`) REMPLACE la carte de la jauge des 7 jours (`WeekHoursCard`,

@@ -21,9 +21,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// SharedPreferences) : un déblocage se montre une fois, jamais deux ; au tout
 /// premier calcul, tout l'acquis est réputé vu (pas de rafale au premier lancement).
 class BadgeCenter extends ChangeNotifier {
-  final AppLogic logic;
+  AppLogic logic;
   final FirestoreSync sync;
   BadgeCenter({required this.logic, required this.sync});
+
+  /// Changement de compte : l'écran racine refait son [AppLogic], le deck doit suivre les nouvelles données.
+  void attach(AppLogic next) {
+    if (identical(next, logic)) return;
+    logic = next;
+    _fetchedAt = null;
+    _snapshotHash = null;
+    liveToday = null;
+    if (deck != null) load(refresh: true);
+  }
 
   static const _seenKey = 'badge_signals_seen';
   static const _ttl = Duration(minutes: 5);
