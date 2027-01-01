@@ -9,6 +9,8 @@ class CatalogArt {
   static List<CatalogRoutine> _catalog = kRoutineCatalogSeed;
   static Map<String, CatalogRoutine> _byActivity = const {};
 
+  static List<CatalogRoutine> get all => _catalog;
+
   static void setCatalog(List<CatalogRoutine> remote) {
     if (remote.isEmpty) return;
     _catalog = remote;

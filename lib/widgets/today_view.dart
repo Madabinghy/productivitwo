@@ -78,6 +78,8 @@ import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
 import 'package:productivitwo_v1/catalog/catalog_art.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/widgets/weld_card.dart';
+import 'package:productivitwo_v1/widgets/workshop_sheet.dart';
+import 'package:productivitwo_v1/widgets/routine_catalog_screen.dart' show showRoutineCatalog;
 import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
 import 'package:productivitwo_v1/widgets/action_focus_screen.dart' show showActionFocusScreen;
@@ -1464,6 +1466,21 @@ class TodayViewState extends State<TodayView> {
 
   /// La tuile Badges = la carte de routine qui se soude (2027-01-01) ; null sans routine quotidienne.
   Widget? _weldTile(DashTile badges, DateTime now) {
+    final st = widget.logic.state, cards = _weldNow(now);
+    if (!cards.any((c) => c.daily)) return null;
+    final open = st.sessions.where((s) => s.endAt == null && !s.deleted).firstOrNull;
+    final note = badges.warn ? '${badges.value} à sauver' : (badges.sub.startsWith('ce soir') ? '${badges.value} ce soir' : badges.value);
+    return WeldCardTile(
+      cards: cards,
+      runningId: open?.activityId,
+      runningSince: open?.startAt,
+      note: note,
+      warn: badges.warn,
+      onTap: () => _openWorkshop(note),
+    );
+  }
+
+  List<WeldCard> _weldNow(DateTime now) {
     final logic = widget.logic, st = logic.state;
     final routines = st.activeActivities.where((a) => a.isHabit).toList();
     final key = '${logic.livedTodayYmd}|${st.habitHits.length}|'
@@ -1472,15 +1489,19 @@ class TodayViewState extends State<TodayView> {
       _weldKey = key;
       _weldCards = weldCards(routines, st.habitHits, now, dayStartMin: logic.dayStartMin, artOf: CatalogArt.drawingFor);
     }
-    if (_weldCards.isEmpty) return null;
-    final open = st.sessions.where((s) => s.endAt == null && !s.deleted).firstOrNull;
-    return WeldCardTile(
-      cards: _weldCards,
-      runningId: open?.activityId,
-      runningSince: open?.startAt,
-      note: badges.warn ? '${badges.value} à sauver' : (badges.sub.startsWith('ce soir') ? '${badges.value} ce soir' : badges.value),
-      warn: badges.warn,
-      onTap: widget.badges == null ? null : _openBadges,
+    return _weldCards;
+  }
+
+  /// L'atelier (2027-01-01, retour user : « je retrouve pas les autres images ») : toutes ses cartes, puis les badges.
+  void _openWorkshop(String note) {
+    final sync = widget.sync ?? widget.badges?.sync;
+    showWorkshop(
+      context,
+      listenable: widget.logic.listenable,
+      cards: () => _weldNow(DateTime.now()),
+      badgesNote: note,
+      onBadges: widget.badges == null ? null : _openBadges,
+      onCatalog: sync == null ? null : () => showRoutineCatalog(context, logic: widget.logic, sync: sync),
     );
   }
 

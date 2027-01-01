@@ -3244,8 +3244,14 @@ routine quotidienne = l'ancienne tuile. À venir : dessin surprise (heures activ
 redessinées (`lib/catalog/routine_drawings.dart`, fabriqué par script, skill « dessins-de-cartes » ; ne pas retoucher à la main). Chaque dessin a 7
 pièces `<g data-j="1">` … `7` au premier niveau, `data-weld` sur les contours : un jour tenu = une pièce (REMPLACE « un trait »). `WeldPieces`
 (`widgets/weld_card.dart`) : le contour de la pièce du jour se soude (`kPieceTrace`, 74 % du temps), puis ses couleurs arrivent ; pendant un
-chrono, jamais de couleurs avant que le jour soit tenu. Les pièces posées sont une image préparée (8 en mémoire, une seule carte à la fois). La
+chrono, jamais de couleurs avant que le jour soit tenu. Les pièces posées sont une image préparée (80 petites et 2 grandes en mémoire). La
 flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin = ces 7 pièces, chacune avec au moins un contour (testé).
+
+**L'atelier** (2027-01-01, retour user : « je retrouve pas les autres images ») : toucher la carte de routine ouvre `showWorkshop`
+(`widgets/workshop_sheet.dart`), plus l'album directement : « Mes badges et mes séries » en tête (= l'album), puis CARTES FINIES (une carte finie une fois y
+reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR DANS LE CATALOGUE ; tap = la carte en grand, ou le catalogue. Logique pure
+`weldWorkshop`. Les routines de la semaine ou du mois ont aussi leur carte (une pièce par jour où elles sont faites) mais la tuile ne les propose
+que pendant leur chrono ou après leur coche (`WeldCard.daily`).
 
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au
