@@ -24,9 +24,14 @@ void main() {
     expect(activityDrawingOf('Interventions'), 'interventions');
     expect(activityDrawingOf('Louanges'), 'louanges');
     expect(activityDrawingOf('Courses'), isNull);
+    expect(activityDrawingOf('Préparation'), 'preparation');
+    expect(activityDrawingOf('Obligations'), 'obligations');
+    expect(activityDrawingOf('Études'), 'etudes');
+    expect(activityDrawingOf('Soins'), 'soins');
+    expect(activityDrawingOf('Cuisiner'), 'cuisiner');
     expect(activityDrawingOf('Rénovation maison'), 'renovation');
     expect(activityDrawingOf('Productivitwo'), 'productivitwo');
-    expect(kActivityScenes.keys.toSet(), {'courir', 'renovation', 'productivitwo', 'interventions', 'kingdom', 'motivation', 'louanges', 'contenu'});
+    expect(kActivityScenes.keys.toSet(), {'courir', 'renovation', 'productivitwo', 'interventions', 'kingdom', 'motivation', 'louanges', 'contenu', 'preparation', 'obligations', 'etudes', 'soins', 'cuisiner'});
   });
 
   test('paliers : 7 pièces à 10 h, 14 à 25, 23 à 50, puis plus rien', () {
