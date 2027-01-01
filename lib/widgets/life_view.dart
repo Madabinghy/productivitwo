@@ -26,7 +26,7 @@ import 'package:productivitwo_v1/utils/budget_window.dart' show dailyMinutesByDo
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche;
 import 'package:productivitwo_v1/widgets/meal_sheet.dart' show showMealSheet;
 import 'package:productivitwo_v1/widgets/dishes_sheet.dart' show kMealAccent;
-import 'package:productivitwo_v1/widgets/finance_sheet.dart' show kMoneyAccent, showFinanceSheet;
+import 'package:productivitwo_v1/widgets/finance_sheet.dart' show kMoneyAccent, showExpenseSheet, showFinanceSheet;
 import 'package:productivitwo_v1/utils/finances.dart' show accountNow, euros, monthSummary, trackedDays;
 import 'package:productivitwo_v1/widgets/objective_trajectory_sheet.dart' show showObjectiveTrajectorySheet;
 import 'package:productivitwo_v1/widgets/objectives_card.dart';
@@ -44,9 +44,12 @@ import 'package:productivitwo_v1/utils/tile_charts.dart';
 import 'package:productivitwo_v1/utils/domain_widget.dart';
 import 'package:productivitwo_v1/widget_service.dart';
 import 'package:productivitwo_v1/utils/progress_bricks.dart' show projectBricks;
-import 'package:productivitwo_v1/hours_rank_now.dart' show weekHoursNow;
 import 'package:productivitwo_v1/life_nature_store.dart';
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursCard;
+import 'package:productivitwo_v1/now_choice_now.dart' show watchPaceNow;
+import 'package:productivitwo_v1/utils/domain_move.dart';
+import 'package:productivitwo_v1/utils/routines_today.dart' show routinesForToday;
+import 'package:productivitwo_v1/widgets/progress_card.dart';
+import 'package:productivitwo_v1/widgets/routines_day_view.dart' show routinePlusWithUndo;
 import 'package:productivitwo_v1/utils/project_moment.dart' show rankProjectMoments;
 import 'package:productivitwo_v1/utils/actions_logic.dart' show isFolderProject;
 import 'package:productivitwo_v1/widgets/progress_bricks.dart' show ProgressBricks;
@@ -70,7 +73,7 @@ const _kSheetNames = {
 /// Domaines de travail dont la tuile montre les briques du projet du moment (au lieu du cumul).
 const _kBricksPref = 'life_tile_bricks';
 /// Hauteur commune des tuiles de Ma vie (à l'échelle du texte 1).
-const kLifeTileHeight = 192.0;
+const kLifeTileHeight = 228.0;
 /// Hauteur des mini-graphiques des tuiles.
 const kLifeVizHeight = 48.0;
 
@@ -86,6 +89,10 @@ class LifeView extends StatefulWidget {
   final Future<bool?> Function(Domain domain) onOpenDomain;
   final VoidCallback onOpenSleep;
   final VoidCallback onManageDomains;
+
+  /// Le geste direct d'une tuile : lancer une activité pour n minutes, arrêter le chrono.
+  final void Function(Activity a, int minutes)? onStartTimed;
+  final VoidCallback? onStop;
   const LifeView({
     super.key,
     required this.logic,
@@ -95,6 +102,8 @@ class LifeView extends StatefulWidget {
     required this.onOpenDomain,
     required this.onOpenSleep,
     required this.onManageDomains,
+    this.onStartTimed,
+    this.onStop,
   });
 
   @override
@@ -109,6 +118,7 @@ class LifeViewState extends State<LifeView> {
   Set<String> _bricks = const {};
   /// Ce que touche chaque tuile (feuille ou page du domaine) : le widget iOS y mène.
   final _taps = <String, VoidCallback>{};
+  ({Map<String, int> missing, List<Activity> routines}) _moves = (missing: const {}, routines: const []);
   Timer? _refresh;
   DateTime? _exportedAt;
   String? _exportedIds;
@@ -300,6 +310,7 @@ class LifeViewState extends State<LifeView> {
         r.domain.id: r,
     };
     final ended = endedObjectives(_objectives, now);
+    _moves = _readMoves(now);
     // Un objectif arrivé à son terme attend sa suite en tête de page, plus dans la tuile de son domaine.
     final active = _objectives.where((o) => o.status == 'active' && !isObjectiveEnded(o, now)).toList();
     final progress = {for (final o in active) o.id: computeObjectiveProgress(o, st.activities, st.sessions, st.habitHits, now)};
@@ -375,9 +386,9 @@ class LifeViewState extends State<LifeView> {
           TextButton(onPressed: widget.onManageDomains, child: const Text('Gérer')),
         ]),
         const SizedBox(height: 6),
-        // Les 168 dernières heures en compteur (maquette validée 2026-11-11) ; tap = la feuille en grand.
+        // Ma progression (2027-01-01) : la jauge des 7 jours vit dans Aujourd'hui, ici on voit le chemin parcouru.
         if (logic.moduleOn(AppModule.analysis)) ...[
-          WeekHoursCard(logic: logic, hours: weekHoursNow(logic, now)),
+          ProgressCard(logic: logic, now: now),
           const SizedBox(height: 10),
         ],
         // Saison (refonte 2026-11-04) : la période des objectifs, sa cible sur chaque tuile.
@@ -697,6 +708,7 @@ class LifeViewState extends State<LifeView> {
     final behind = w != null && w.hasGoal && !w.resting && w.doneMin < w.expectedMin * .95;
     if (forWidget) return _widgetCell(cs, eyebrow, value, sub, viz ?? _bars(const [0, 0, 0, 0, 0, 0, 0], c, cs), c, behind);
     _taps[d.id] = onTap;
+    final move = w?.resting == true ? null : _move(cs, d, n, c, sg?.$3 ?? objs.firstOrNull);
     return Material(
       color: cs.surfaceContainerHighest.withValues(alpha: .35),
       borderRadius: BorderRadius.circular(16),
@@ -722,6 +734,7 @@ class LifeViewState extends State<LifeView> {
             const Spacer(),
             viz ?? _bars(const [0, 0, 0, 0, 0, 0, 0], c, cs),
             const SizedBox(height: 7),
+            if (move != null) ...[SizedBox(height: 30, child: move), const SizedBox(height: 6)],
             Divider(height: 1, color: cs.onSurface.withValues(alpha: .07)),
             SizedBox(
               height: 30,
@@ -743,6 +756,83 @@ class LifeViewState extends State<LifeView> {
       ),
     );
   }
+
+  /// Ce qu'il manque sur 7 jours et les routines encore à faire, relus une fois par dessin (toutes les tuiles s'en servent).
+  ({Map<String, int> missing, List<Activity> routines}) _readMoves(DateTime now) {
+    final st = logic.state;
+    final out = logic.nowDoneSet(logic.livedYmdNow);
+    final today = logic.livedTodayYmd;
+    return (
+      missing: {
+        for (final e in watchPaceNow(logic, now).entries)
+          if (e.value.missingMin > 0 && !logic.isActivitySnoozed(e.key, now)) e.key: e.value.missingMin,
+      },
+      routines: [
+        for (final r in routinesForToday(st.activities, st.habitHits, now, dayStartMin: logic.dayStartMin))
+          if (!r.reached && !out.contains(r.activity.id) && !logic.isActivitySnoozed(r.activity.id, now) && !logic.frozenOf(r.activity.id).contains(today)) r.activity,
+      ],
+    );
+  }
+
+  /// Agir sans ouvrir le domaine (2027-01-01) : lancer l'activité en retard, cocher une routine, arrêter le chrono, noter.
+  Widget? _move(ColorScheme cs, Domain d, DomainNature n, Color c, StrategicObjective? o) {
+    switch (n) {
+      case DomainNature.night:
+        return null;
+      case DomainNature.meals:
+        return _moveBtn(cs, d, c, Icons.restaurant_rounded, 'Noter le repas', () => showMealSheet(context, logic: logic, sync: widget.sync));
+      case DomainNature.money:
+        return _moveBtn(cs, d, c, Icons.add_rounded, 'Dépense', () => showExpenseSheet(context, logic: logic));
+      default:
+    }
+    final start = widget.onStartTimed;
+    if (start == null) return null;
+    final running = logic.state.sessions.any((s) => s.endAt == null && !s.deleted) ? logic.runningActivity() : null;
+    if (running != null && running.domainId == d.id && widget.onStop != null) {
+      return _moveBtn(cs, d, c, Icons.stop_rounded, 'Arrêter ${running.name}', widget.onStop!);
+    }
+    final m = domainMove(
+      activities: logic.state.activities.where((a) => a.domainId == d.id),
+      missing: _moves.missing,
+      routines: [for (final a in _moves.routines) if (a.domainId == d.id) a],
+      committed: {...?o?.timeCommitments.map((x) => x.activityId), ...?o?.routineCommitments.map((x) => x.activityId)},
+    );
+    if (m == null) {
+      // La détente se prend quand on veut : rien à réclamer, rien à féliciter.
+      if (n == DomainNature.leisure) return null;
+      return Row(key: ValueKey('life-move-${d.id}'), children: [
+        Icon(Icons.check_rounded, size: 16, color: c),
+        const SizedBox(width: 6),
+        Flexible(child: Text('À jour', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c))),
+      ]);
+    }
+    return _moveBtn(cs, d, c, m.isRoutine ? Icons.add_rounded : Icons.play_arrow_rounded, m.label, () {
+      if (m.isRoutine) {
+        routinePlusWithUndo(context, logic, m.activity);
+      } else {
+        start(m.activity, m.minutes);
+      }
+      setState(() {});
+    });
+  }
+
+  Widget _moveBtn(ColorScheme cs, Domain d, Color c, IconData icon, String label, VoidCallback onTap) => Material(
+        color: c.withValues(alpha: .18),
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          key: ValueKey('life-move-${d.id}'),
+          borderRadius: BorderRadius.circular(15),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              Icon(icon, size: 18, color: cs.onSurface),
+              const SizedBox(width: 4),
+              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onSurface))),
+            ]),
+          ),
+        ),
+      );
 
   /// Le cadre hors écran d'une image du widget : thème, localisations et textes de l'app, sans agrandissement.
   Widget _widgetFrame(Widget child) => InheritedTheme.captureAll(

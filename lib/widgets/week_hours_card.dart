@@ -66,11 +66,6 @@ Color _baseKindColor(HoursKind k) => switch (k) {
 
 String hoursLabel(int min) => '${(min / 60).round()} h';
 
-String _deltaLabel(int min) {
-  final h = (min / 60).round();
-  return h == 0 ? 'comme les 7 jours d\'avant' : '${h > 0 ? '+' : '−'}${h.abs()} h sur les 7 jours d\'avant';
-}
-
 /// Le compteur : arc de 240° (les 168 h). Le socle d'abord (choix user 2026-11-18) : sommeil (il remplit le bout
 /// arrondi du départ) → détente, puis les heures actives (bien-être, projets), puis le temps libre en tirets. L'actif touche le
 /// temps libre, dans lequel il grandit.
@@ -482,85 +477,6 @@ class _GaugePainter extends CustomPainter {
       !mapEquals(o.h.kindColors, h.kindColors) ||
       o.track != track ||
       o.needle != needle;
-}
-
-/// Carte compacte en tête d'Organisation.
-class WeekHoursCard extends StatelessWidget {
-  final AppLogic logic;
-  final WeekHours hours;
-  const WeekHoursCard({super.key, required this.logic, required this.hours});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final mute = cs.onSurface.withValues(alpha: .6);
-    final h = hours;
-    final rank = hoursRankNow(logic, h);
-    return Material(
-      color: cs.surfaceContainerHighest.withValues(alpha: .35),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        key: const ValueKey('week-hours-card'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => showWeekHoursSheet(context, logic),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: kHoursActive.withValues(alpha: .45), width: 1.5)),
-          child: Column(children: [
-            Row(children: [
-              WeekHoursGauge(h: h, size: 112),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('TES 7 DERNIERS JOURS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.4, color: mute)),
-                  const SizedBox(height: 2),
-                  Text.rich(TextSpan(children: [
-                    TextSpan(text: spanLabel(h.trackedMin), style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: cs.onSurface)),
-                    TextSpan(text: ' tracées sur 168 h', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: mute)),
-                  ])),
-                  // Le rang (2026-12-09) : un toutes les 4 h actives, figé pendant Le minimum.
-                  Text('${rank.frozen ? '❄ ' : ''}Rang ${rank.rank.level} · ${rank.rank.name}',
-                      key: const ValueKey('week-hours-rank'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: kRankGold)),
-                  // Le reste du cadran, dans son ordre et à ses couleurs.
-                  Wrap(spacing: 10, runSpacing: 1, children: [
-                    if (h.wellMin > 0) ...[
-                      _part('week-hours-project', '${spanLabel(h.projectMin)} de projets', hoursKindInk(HoursKind.active, h)),
-                      _part('week-hours-well', '${spanLabel(h.wellMin)} de bien-être', hoursKindInk(HoursKind.well, h)),
-                    ],
-                    if (h.sleepMin > 0) _part('week-hours-sleep', '${spanLabel(h.sleepMin)} de sommeil', hoursKindInk(HoursKind.sleep, h)),
-                    if (h.leisureMin > 0) _part('week-hours-leisure', '${spanLabel(h.leisureMin)} de détente', hoursKindInk(HoursKind.leisure, h)),
-                    if (h.untrackedMin > 0) _part('week-hours-free', '${spanLabel(h.untrackedMin)} libres', kHoursFree),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text('Dont ${spanLabel(h.activeMin)} actives', key: const ValueKey('week-hours-active'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: cs.onSurface)),
-                  Text(_deltaLabel(h.deltaMin), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: h.deltaMin >= 0 ? kHoursActive : const Color(0xFFF5B041))),
-                ]),
-              ),
-            ]),
-            // Le cadran est petit : ce que montrent l'aiguille et le triangle, en clair.
-            Padding(
-              padding: const EdgeInsets.only(top: 9),
-              child: Divider(height: 1, thickness: 1, color: cs.onSurface.withValues(alpha: .1)),
-            ),
-            const SizedBox(height: 8),
-            // « Il y a 7 jours » juste sous « Maintenant » (demande user 2026-11-20) : les deux se comparent,
-            // les deux projections de demain viennent ensuite.
-            HoursMomentLine(h: h, now: true, labelWidth: 96, key: const ValueKey('week-hours-now')),
-            const SizedBox(height: 3),
-            HoursMomentLine(h: h, now: false, labelWidth: 96, key: const ValueKey('week-hours-past')),
-            if (hoursShowsTomorrow(h)) ...[
-              const SizedBox(height: 3),
-              HoursTomorrowLine(h: h, labelWidth: 96, key: const ValueKey('week-hours-tomorrow')),
-              const SizedBox(height: 3),
-              HoursTomorrowLine(h: h, full: true, labelWidth: 96, key: const ValueKey('week-hours-full')),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _part(String key, String text, Color color) => Text(text, key: ValueKey(key), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color));
 }
 
 /// La jauge des 7 jours et le rang en UNE carte, en tête d'Aujourd'hui (proposition B validée le 2026-12-12,
