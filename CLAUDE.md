@@ -3253,6 +3253,13 @@ reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR 
 `weldWorkshop`. Les routines de la semaine ou du mois ont aussi leur carte (une pièce par jour où elles sont faites) mais la tuile ne les propose
 que pendant leur chrono ou après leur coche (`WeldCard.daily`).
 
+**L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
+fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan
+ni d'annonce de la suite ; il s'appelle « Qui est-ce ? » tant que le rang 25 n'a pas été atteint (`udarnikTitle`). Trois endroits seulement (`widgets/udarnik_view.dart`) : en
+tête de l'atelier (`UdarnikRow`, module Analyse), à un rang GAGNÉ (`showRankPiece` : la nouvelle pièce se soude, REMPLACE le message « Promu » du bas ;
+attend qu'on soit revenu sur Aujourd'hui), sur la carte du sommet. Un rang perdu garde son message. Peinture partagée avec les cartes :
+`paintWeldPieces(plan: false)`. On écrit « Udarnik », jamais « Oudarnik ».
+
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au
 plancher (une grille de trois par ligne a été essayée puis retirée, décision user). L'échelle avec la semaine et le calendrier reste derrière

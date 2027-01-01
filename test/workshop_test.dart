@@ -9,6 +9,10 @@ import 'package:productivitwo_v1/catalog/catalog_art.dart';
 import 'package:productivitwo_v1/catalog/routine_catalog.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
+import 'package:productivitwo_v1/utils/hours_rank.dart';
+import 'package:productivitwo_v1/catalog/udarnik_drawing.dart';
+import 'package:productivitwo_v1/widgets/udarnik_view.dart';
+import 'package:productivitwo_v1/widgets/weld_card.dart';
 import 'package:productivitwo_v1/widgets/workshop_sheet.dart';
 
 void main() {
@@ -61,11 +65,12 @@ void main() {
     Future<void> show(double scale) => t.pumpWidget(RepaintBoundary(
           key: key,
           child: MaterialApp(
+          debugShowCheckedModeBanner: false,
           theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter', scaffoldBackgroundColor: const Color(0xFF101A15)),
           home: MediaQuery(
               data: MediaQueryData(size: const Size(390, 844), textScaler: TextScaler.linear(scale)),
               child: Scaffold(
-                body: WorkshopView(cards: cards, badgesNote: '3 séries à sauver', onBadges: () => opened.add('badges'), onCatalog: () => opened.add('catalogue')),
+                body: WorkshopView(cards: cards, badgesNote: '3 séries à sauver', udarnik: UdarnikRow(rank: rankOf(14 * 240 + 40), top: 16), onBadges: () => opened.add('badges'), onCatalog: () => opened.add('catalogue')),
               ),
             ),
           ),
@@ -91,6 +96,9 @@ void main() {
     expect(find.text('CARTES FINIES · 2'), findsOneWidget);
     expect(find.text('finie 3 fois'), findsOneWidget);
     expect(find.text('EN COURS · 3'), findsOneWidget);
+    expect(find.text('Qui est-ce ?'), findsOneWidget);
+    expect(find.text('14 pièces sur 25'), findsOneWidget);
+    expect(find.textContaining('Encore 3 h 20 actives pour la pièce 15'), findsOneWidget);
     await shot('atelier');
     await t.tap(find.byKey(const ValueKey('workshop-lecture')));
     await settle();
@@ -107,6 +115,58 @@ void main() {
     expect(opened, ['badges', 'catalogue']);
     await show(1.5);
     await settle();
+    expect(t.takeException(), isNull);
+  });
+
+  test('l’Udarnik a vingt-cinq pièces, chacune avec un contour', () {
+    final w = WeldPieces.of(kUdarnikDrawing)!;
+    expect((w.count, w.height), (25, 128));
+    for (final (i, l) in w.contours.indexed) {
+      expect(l, isNotEmpty, reason: 'pièce ${i + 1}');
+    }
+    expect(udarnikTitle(24), 'Qui est-ce ?');
+    expect(udarnikTitle(25), 'L’Udarnik');
+  });
+
+  testWidgets('un rang gagné soude sa pièce', (t) async {
+    t.view.physicalSize = const Size(1170, 2532);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    final key = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+        home: Builder(
+          builder: (ctx) => TextButton(onPressed: () => showRankPiece(ctx, from: 16, to: 17, line: 'Promu : Forgeron déterminé', onSee: () {}), child: const Text('go')),
+        ),
+      ),
+    ));
+    await t.tap(find.text('go'));
+    final dir = Platform.environment['SHOT_DIR'];
+    Future<void> shot(String name) async {
+      if (dir == null) return;
+      await t.runAsync(() async {
+        final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+
+    for (var i = 0; i < 12; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Rang 17 · 17 pièces sur 25'), findsOneWidget);
+    await shot('rang-soude');
+    for (var i = 0; i < 25; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await shot('rang-fini');
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('rank-change')), findsNothing);
     expect(t.takeException(), isNull);
   });
 }
