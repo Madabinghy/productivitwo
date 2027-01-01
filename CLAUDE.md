@@ -934,6 +934,12 @@ réussi que confirmé par le serveur (`waitForPendingWrites`). `SyncHealth` (`li
 attente » / « Données non envoyées » ; bandeau `SyncBanner` après 10 min de refus ou 3 h sans réponse (jamais pour une coupure courte) ; feuille
 `showSyncSheet` (`widgets/sync_status.dart`) : compte, erreur, « Envoyer maintenant » (`retryPush`), sauvegarde, journal. Ne jamais remettre un
 `catch` vide sur un envoi. Tests : `test/sync_status_test.dart`.
+**Le bon compte** (même jour ; un téléphone envoyait tout sur un AUTRE compte, l'app disait « envoyé ») : se connecter à un compte existant RÉUNIT
+les données de l'appareil et du compte quand c'est la même personne (`stateAfterSignIn`, `utils/account_switch.dart` : un identifiant en commun),
+jamais un écrasement ; deux personnes ne se mélangent pas. Une connexion qui crée un compte vide alors que l'appareil en avait déjà un le dit
+(`confirmNewAccount`). Se déconnecter confirme, envoie d'abord, puis vide l'appareil (`confirmSignOut`, Apple ET email, `widgets/account_guard.dart`).
+Téléphone sans compte Apple ni email = « relié à aucun compte », jamais « envoyé ». Restaurer en Fusionner rend les blocs d'un jour que le
+compte ne connaît que par l'agenda (`completedDay`). Tests : `test/account_switch_test.dart`.
 
 ## Organisation : agir et voir sa progression (2027-01-01)
 

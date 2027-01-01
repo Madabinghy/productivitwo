@@ -36,6 +36,8 @@ import 'package:productivitwo_v1/utils/workouts.dart' show Workout, parseGym;
 import 'package:productivitwo_v1/utils/freedom.dart' show parseFreedoms;
 import 'package:productivitwo_v1/widgets/focused_action_create.dart' show showNewFocusedAction;
 import 'package:productivitwo_v1/widgets/deep_work_sheet.dart' show showDeepWorkSheet;
+import 'package:productivitwo_v1/utils/account_switch.dart';
+import 'package:productivitwo_v1/widgets/account_guard.dart';
 import 'package:productivitwo_v1/widgets/activity_fab.dart';
 import 'package:productivitwo_v1/widgets/activity_launcher_sheet.dart';
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
@@ -2461,7 +2463,15 @@ class _AppRootState extends State<AppRoot>
 
   Future<void> _completeEmailSignIn(String email, String link) async {
     try {
+      final previous = await _sync.previousAccount();
       final result = await _sync.signInWithEmailLink(email, link);
+      if (result.isNew && previous != null && previous.uid != result.uid && mounted) {
+        if (!await confirmNewAccount(context, previous.label)) {
+          await _sync.dropNewAccount(previous);
+          await _init();
+          return;
+        }
+      }
       await ProManager.loginUser(result.uid);
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('email_sign_in_pending');
@@ -2469,7 +2479,7 @@ class _AppRootState extends State<AppRoot>
       if (!result.isNew) {
         final remote = await _sync.pull();
         if (remote != null && mounted) {
-          await store.save(remote);
+          await store.save(stateAfterSignIn(_state ?? await store.loadOrInit(), remote));
           final s = await store.loadOrInit();
           if (mounted) setState(() {
             _state = s;
@@ -4947,7 +4957,7 @@ class _AppRootState extends State<AppRoot>
                     color: syncNeedsAttention(SyncHealth.state.value, DateTime.now()) ? Theme.of(context).colorScheme.error : null,
                   ),
                   const SizedBox(width: 12),
-                  Flexible(child: Text(syncMenuLabel(SyncHealth.state.value, DateTime.now(), signedIn: _sync.uid != null))),
+                  Flexible(child: Text(syncMenuLabel(SyncHealth.state.value, DateTime.now(), signedIn: _sync.uid != null, linked: !_sync.isAnonymous))),
                 ]),
               ),
               const PopupMenuDivider(),
@@ -5033,7 +5043,7 @@ class _AppRootState extends State<AppRoot>
                           fontSize: 12.5,
                           color: Theme.of(context).colorScheme.onErrorContainer)),
                   trailing: TextButton(
-                    onPressed: () => _showSettingsSheet(context),
+                    onPressed: _openAccountSheet,
                     child: const Text('Se reconnecter'),
                   ),
                 ),
@@ -5145,12 +5155,62 @@ class _AppRootState extends State<AppRoot>
     );
   }
 
+  void _openAccountSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 32 + MediaQuery.viewInsetsOf(ctx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Compte',
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context).colorScheme.onSurface)),
+            const SizedBox(height: 12),
+            // Connexion email proposée seulement si pas encore
+            // connecté : une fois un compte lié, on n'affiche que
+            // ce compte (pas d'option de connexion redondante).
+            if (_sync.isAnonymous) ...[
+              EmailSignInTile(
+                sync: _sync,
+                state: _state!,
+                onDataChanged: () {
+                  Navigator.pop(context);
+                  _init();
+                },
+              ),
+              const Divider(height: 24),
+            ],
+            AppleSignInTile(
+              sync: _sync,
+              state: _state!,
+              onDataChanged: () {
+                Navigator.pop(context);
+                _init();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openSyncSheet() {
     final st = _state;
     if (st == null) return;
     showSyncSheet(
       context,
       account: _sync.uid == null ? null : (_sync.userEmail ?? 'sans email'),
+      linked: !_sync.isAnonymous,
+      onConnect: () {
+        Navigator.pop(context);
+        _openAccountSheet();
+      },
       onRetry: () => _sync.retryPush(st),
       onBackup: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => DataSettingsScreen(logic: logic, sync: _sync, store: store))),
@@ -5516,47 +5576,7 @@ class _AppRootState extends State<AppRoot>
                   trailing: const Icon(Icons.chevron_right, size: 18),
                   onTap: () {
                     Navigator.pop(sheetCtx);
-                    showModalBottomSheet(
-                      context: context,
-                      showDragHandle: true,
-                      builder: (_) => Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Compte',
-                                style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: Theme.of(context).colorScheme.onSurface)),
-                            const SizedBox(height: 12),
-                            // Connexion email proposée seulement si pas encore
-                            // connecté : une fois un compte lié, on n'affiche que
-                            // ce compte (pas d'option de connexion redondante).
-                            if (_sync.isAnonymous) ...[
-                              EmailSignInTile(
-                                sync: _sync,
-                                state: _state!,
-                                onDataChanged: () {
-                                  Navigator.pop(context);
-                                  _init();
-                                },
-                              ),
-                              const Divider(height: 24),
-                            ],
-                            AppleSignInTile(
-                              sync: _sync,
-                              state: _state!,
-                              onDataChanged: () {
-                                Navigator.pop(context);
-                                _init();
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
+                    _openAccountSheet();
                   },
                 ),
                 // Mes données — export/restauration/suppression (lot « Coffre »)

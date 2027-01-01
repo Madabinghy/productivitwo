@@ -63,6 +63,8 @@ class _SyncBannerState extends State<SyncBanner> {
 Future<void> showSyncSheet(
   BuildContext context, {
   required String? account,
+  bool linked = true,
+  VoidCallback? onConnect,
   required Future<String?> Function() onRetry,
   required VoidCallback onBackup,
   required VoidCallback onLogs,
@@ -71,6 +73,8 @@ Future<void> showSyncSheet(
         builder: (ctx, scroll) => SyncStatusView(
               scroll: scroll,
               account: account,
+              linked: linked,
+              onConnect: onConnect,
               onRetry: onRetry,
               onBackup: onBackup,
               onLogs: onLogs,
@@ -80,11 +84,14 @@ class SyncStatusView extends StatefulWidget {
   final ScrollController? scroll;
   /// Compte connecté (email, ou « sans email »), null = aucun.
   final String? account;
+  /// Faux = compte provisoire, ni Apple ni email.
+  final bool linked;
+  final VoidCallback? onConnect;
   final Future<String?> Function() onRetry;
   final VoidCallback onBackup;
   final VoidCallback onLogs;
   const SyncStatusView(
-      {super.key, this.scroll, required this.account, required this.onRetry, required this.onBackup, required this.onLogs});
+      {super.key, this.scroll, required this.account, this.linked = true, this.onConnect, required this.onRetry, required this.onBackup, required this.onLogs});
 
   @override
   State<SyncStatusView> createState() => _SyncStatusViewState();
@@ -115,7 +122,7 @@ class _SyncStatusViewState extends State<SyncStatusView> {
       valueListenable: SyncHealth.state,
       builder: (_, s, __) {
         final now = DateTime.now();
-        final ok = s.pendingSince == null && widget.account != null;
+        final ok = s.pendingSince == null && widget.account != null && widget.linked;
         return ListView(
           controller: widget.scroll,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
@@ -124,19 +131,38 @@ class _SyncStatusViewState extends State<SyncStatusView> {
               Icon(ok ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, size: 28, color: ok ? cs.primary : cs.error),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(syncMenuLabel(s, now, signedIn: widget.account != null),
+                child: Text(syncMenuLabel(s, now, signedIn: widget.account != null, linked: widget.linked),
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
             ]),
             const SizedBox(height: 12),
-            Text(widget.account == null ? 'Aucun compte connecté : tes données ne vivent que sur ce téléphone.' : syncSentence(s, now),
+            Text(
+                widget.account == null
+                    ? 'Aucun compte connecté : tes données ne vivent que sur ce téléphone.'
+                    : !widget.linked
+                        ? 'Claude et le site ne voient pas ce que tu fais ici. Si tu avais un compte avant, reconnecte-toi '
+                            'au même : ce que tu as fait entre-temps sera ajouté, rien n\'est perdu.'
+                        : syncSentence(s, now),
                 style: TextStyle(fontSize: 15, height: 1.4, color: soft)),
             const SizedBox(height: 6),
-            Text('Compte : ${widget.account ?? 'aucun'}', style: TextStyle(fontSize: 13, color: soft)),
+            Text('Compte : ${widget.linked ? widget.account ?? 'aucun' : 'aucun'}', style: TextStyle(fontSize: 13, color: soft)),
+            if ((widget.account == null || !widget.linked) && widget.onConnect != null) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const ValueKey('sync-connect'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  textStyle: TextStyle(fontFamily: kAppFont, fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                onPressed: widget.onConnect,
+                child: const Text('Me connecter'),
+              ),
+            ],
             if (s.error != null) ...[
               const SizedBox(height: 12),
               SelectableText(s.error!, key: const ValueKey('sync-error'), style: TextStyle(fontSize: 12.5, color: cs.error)),
             ],
+            if (widget.linked) ...[
             const SizedBox(height: 20),
             FilledButton(
               key: const ValueKey('sync-retry'),
@@ -147,6 +173,7 @@ class _SyncStatusViewState extends State<SyncStatusView> {
               onPressed: _busy ? null : _retry,
               child: Text(_busy ? 'Envoi en cours…' : 'Envoyer maintenant'),
             ),
+            ],
             if (_result != null)
               Padding(
                 padding: const EdgeInsets.only(top: 10),

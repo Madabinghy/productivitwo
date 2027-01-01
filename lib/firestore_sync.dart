@@ -77,6 +77,7 @@ class FirestoreSync {
   // verrouillé) : c'est ce qui « déconnectait » l'utilisateur et forkait ses
   // données sur un compte fantôme (constaté à répétition, 2026-09-30).
   static const _kLastAccountKey = 'auth_last_account';
+  static const _kLastLabelKey = 'auth_last_label';
 
   /// Attend la restauration de la session persistée avant de conclure « pas
   /// d'utilisateur » : `currentUser` peut être null quelques centaines de ms
@@ -96,6 +97,10 @@ class FirestoreSync {
     if (u == null) return;
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLastAccountKey, '${u.isAnonymous ? 'anon' : 'account'}:${u.uid}');
+    if (!u.isAnonymous) {
+      final apple = u.providerData.any((i) => i.providerId == 'apple.com');
+      await p.setString(_kLastLabelKey, apple ? 'Apple' : (u.email ?? 'un lien email'));
+    }
   }
 
   /// Un compte Apple/email a déjà été utilisé ici (et pas déconnecté exprès).
@@ -104,9 +109,31 @@ class FirestoreSync {
     return (p.getString(_kLastAccountKey) ?? '').startsWith('account:');
   }
 
+  /// Dernier compte Apple ou email utilisé ici, et comment s'y connecter.
+  Future<({String uid, String label})?> previousAccount() async {
+    final p = await SharedPreferences.getInstance();
+    final last = p.getString(_kLastAccountKey) ?? '';
+    if (!last.startsWith('account:')) return null;
+    return (uid: last.substring('account:'.length), label: p.getString(_kLastLabelKey) ?? 'un autre compte');
+  }
+
+  /// Abandonne le compte vide que la connexion vient de créer ; l'appareil
+  /// attend de nouveau son compte habituel ([previous]).
+  Future<void> dropNewAccount(({String uid, String label}) previous) async {
+    final u = _auth.currentUser;
+    try {
+      await u?.delete();
+    } catch (_) {/* compte vide laissé côté serveur : sans conséquence */}
+    await _auth.signOut();
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kLastAccountKey, 'account:${previous.uid}');
+    await p.setString(_kLastLabelKey, previous.label);
+  }
+
   Future<void> forgetAccount() async {
     final p = await SharedPreferences.getInstance();
     await p.remove(_kLastAccountKey);
+    await p.remove(_kLastLabelKey);
   }
 
   Future<String> signInAnonymously() async {
