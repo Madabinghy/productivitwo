@@ -3240,6 +3240,13 @@ le même (`CatalogArt.drawingFor`), sinon la flamme ; un nouveau dessin du catal
 routine quotidienne = l'ancienne tuile. À venir : dessin surprise (heures actives cumulées, 10 / 25 / 50 h, jamais perdues), puis l'Udarnik
 (25 pièces, une par rang). On écrit « Udarnik ». Tests : `test/weld_cards_test.dart` (un chrono en cours : `pump`, jamais `pumpAndSettle`).
 
+**Cartes dessinées, soudées pièce par pièce** (2027-01-01, demande user : « des dessins plus élaborés ») : les 23 cartes du catalogue sont
+redessinées (`lib/catalog/routine_drawings.dart`, fabriqué par script, skill « dessins-de-cartes » ; ne pas retoucher à la main). Chaque dessin a 7
+pièces `<g data-j="1">` … `7` au premier niveau, `data-weld` sur les contours : un jour tenu = une pièce (REMPLACE « un trait »). `WeldPieces`
+(`widgets/weld_card.dart`) : le contour de la pièce du jour se soude (`kPieceTrace`, 74 % du temps), puis ses couleurs arrivent ; pendant un
+chrono, jamais de couleurs avant que le jour soit tenu. Les pièces posées sont une image préparée (8 en mémoire, une seule carte à la fois). La
+flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin = ces 7 pièces, chacune avec au moins un contour (testé).
+
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au
 plancher (une grille de trois par ligne a été essayée puis retirée, décision user). L'échelle avec la semaine et le calendrier reste derrière

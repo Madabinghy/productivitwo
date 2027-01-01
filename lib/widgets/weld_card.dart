@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_parsing/path_parsing.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
@@ -35,40 +36,64 @@ const _flame = '<path d="M52 8c5 17 25 25 25 49a27 27 0 0 1-54 0c0-12 7-19 12-27
 
 final _cache = <String, List<WeldShape>>{};
 
-/// Les dessins du catalogue (chemins, ronds, ovales, rectangles sur 100 × 100) en tracés à souder, dans leur ordre. Une forme
-/// illisible est passée.
+final _attr = RegExp(r'([\w-]+)="([^"]*)"');
+Map<String, String> _attrs(String s) => {for (final a in _attr.allMatches(s)) a[1]!: a[2]!};
+
+/// `rotate`, `translate` et `scale`, dans l'ordre écrit.
+Matrix4 _matrix(String? transform) {
+  final out = Matrix4.identity();
+  for (final m in RegExp(r'(\w+)\(([^)]*)\)').allMatches(transform ?? '')) {
+    final v = [for (final x in m[2]!.trim().split(RegExp(r'[\s,]+'))) double.tryParse(x) ?? 0];
+    final x = v.length > 1 ? v[1] : 0.0;
+    switch (m[1]) {
+      case 'translate':
+        out.multiply(Matrix4.translationValues(v[0], x, 0));
+      case 'scale':
+        out.multiply(Matrix4.diagonal3Values(v[0], v.length > 1 ? x : v[0], 1));
+      case 'rotate':
+        final y = v.length > 2 ? v[2] : 0.0;
+        out
+          ..multiply(Matrix4.translationValues(x, y, 0))
+          ..rotateZ(v[0] * math.pi / 180)
+          ..multiply(Matrix4.translationValues(-x, -y, 0));
+    }
+  }
+  return out;
+}
+
+/// Le tracé d'une forme (chemin, rond, ovale, rectangle), sa transformation comprise ; null = illisible.
+Path? _shapePath(String tag, Map<String, String> at) {
+  double n(String k) => double.tryParse(at[k] ?? '') ?? 0;
+  final p = Path();
+  try {
+    switch (tag) {
+      case 'path':
+        writeSvgPathDataToPath(at['d'], _PathProxy(p));
+      case 'rect':
+        p.addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(n('x'), n('y'), n('width'), n('height')), Radius.circular(n('rx'))));
+      default:
+        final rx = tag == 'circle' ? n('r') : n('rx'), ry = tag == 'circle' ? n('r') : n('ry');
+        p.addOval(Rect.fromCenter(center: Offset(n('cx'), n('cy')), width: rx * 2, height: ry * 2));
+    }
+  } catch (_) {
+    return null;
+  }
+  return at['transform'] == null ? p : p.transform(_matrix(at['transform']).storage);
+}
+
+/// Un dessin fait de traits (la flamme, un ancien dessin du serveur) en tracés à souder, dans leur ordre. Une forme illisible
+/// est passée.
 List<WeldShape> weldShapes(String? svg) => _cache.putIfAbsent(svg ?? _flame, () {
       final out = <WeldShape>[];
       for (final m in RegExp(r'<(path|circle|ellipse|rect)\s([^>]*)>').allMatches(svg ?? _flame)) {
-        final at = {for (final a in RegExp(r'([\w-]+)="([^"]*)"').allMatches(m[2]!)) a[1]!: a[2]!};
-        double n(String k) => double.tryParse(at[k] ?? '') ?? 0;
+        final at = _attrs(m[2]!);
         Color? color(String k) {
           final v = int.tryParse((at[k] ?? '').replaceFirst('#', ''), radix: 16);
           return v == null || at[k]!.length != 7 ? null : Color(0xFF000000 | v);
         }
 
-        var p = Path();
-        try {
-          switch (m[1]) {
-            case 'path':
-              writeSvgPathDataToPath(at['d'], _PathProxy(p));
-            case 'rect':
-              p.addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(n('x'), n('y'), n('width'), n('height')), Radius.circular(n('rx'))));
-            default:
-              final rx = m[1] == 'circle' ? n('r') : n('rx'), ry = m[1] == 'circle' ? n('r') : n('ry');
-              p.addOval(Rect.fromCenter(center: Offset(n('cx'), n('cy')), width: rx * 2, height: ry * 2));
-          }
-        } catch (_) {
-          continue;
-        }
-        final rot = RegExp(r'rotate\(([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)\)').firstMatch(at['transform'] ?? '');
-        if (rot != null) {
-          final x = double.parse(rot[2]!), y = double.parse(rot[3]!);
-          p = p.transform((Matrix4.translationValues(x, y, 0)
-                ..rotateZ(double.parse(rot[1]!) * math.pi / 180)
-                ..multiply(Matrix4.translationValues(-x, -y, 0)))
-              .storage);
-        }
+        final p = _shapePath(m[1]!, at);
+        if (p == null) continue;
         final fill = color('fill');
         var c = color('stroke') ?? fill ?? const Color(0xFFFFD98A);
         // Un détail sombre (le pare-brise, le fond d'un hublot) resterait invisible une fois soudé.
@@ -79,13 +104,114 @@ List<WeldShape> weldShapes(String? svg) => _cache.putIfAbsent(svg ?? _flame, () 
       return out;
     });
 
+/// Part d'une pièce passée à souder son contour ; le reste du temps, ses couleurs arrivent pendant que le métal refroidit.
+const kPieceTrace = .74;
+
+const _kPlan = Color(0x52D6E8DE);
+
+Path _dashed(Iterable<Path> paths) {
+  final out = Path();
+  for (final m in paths.expand((p) => p.computeMetrics())) {
+    for (var d = 0.0; d < m.length; d += 4.4) {
+      out.addPath(m.extractPath(d, math.min(m.length, d + 2)), Offset.zero);
+    }
+  }
+  return out;
+}
+
+/// Un dessin du catalogue, découpé en [kWeldStrokes] pièces (`<g data-j="1">` … une par jour tenu).
+class WeldPieces {
+  final String _head;
+  final List<(int, String)> _groups;
+
+  /// Les contours à souder de chaque pièce (`data-weld`), dans l'ordre.
+  final List<List<Path>> contours;
+
+  /// Les mêmes en pointillé : le plan de la pièce à venir.
+  late final plan = [for (final l in contours) _dashed(l)];
+  WeldPieces._(this._head, this._groups, this.contours);
+
+  static final _all = <String, WeldPieces?>{};
+
+  /// null = un dessin sans pièces, soudé trait par trait.
+  static WeldPieces? of(String? svg) => svg == null ? null : _all.putIfAbsent(svg, () => _parse(svg));
+
+  static WeldPieces? _parse(String svg) {
+    final cuts = [for (final m in RegExp(r'<g data-j="(\d)">').allMatches(svg)) (m.start, int.parse(m[1]!))];
+    if (cuts.isEmpty) return null;
+    final end = svg.lastIndexOf('</svg>');
+    final groups = [
+      for (var i = 0; i < cuts.length; i++) (cuts[i].$2, svg.substring(cuts[i].$1, i + 1 < cuts.length ? cuts[i + 1].$1 : end)),
+    ];
+    return WeldPieces._(svg.substring(0, cuts.first.$1), groups, [
+      for (var n = 1; n <= kWeldStrokes; n++) [for (final (j, xml) in groups) if (j == n) ..._contours(xml)],
+    ]);
+  }
+
+  static List<Path> _contours(String xml) {
+    final out = <Path>[], stack = [Matrix4.identity()];
+    for (final m in RegExp(r'<(/g|g|path|circle|ellipse|rect)\b([^>]*)>').allMatches(xml)) {
+      final at = _attrs(m[2]!);
+      switch (m[1]!) {
+        case 'g':
+          stack.add(stack.last.multiplied(_matrix(at['transform'])));
+        case '/g':
+          if (stack.length > 1) stack.removeLast();
+        default:
+          if (at['data-weld'] == null) continue;
+          final p = _shapePath(m[1]!, at);
+          if (p != null) out.add(p.transform(stack.last.storage));
+      }
+    }
+    return out;
+  }
+
+  /// Le dessin quand [n] pièces sont posées.
+  String svgUpTo(int n) => '$_head${[for (final (j, xml) in _groups) if (j <= n) xml].join()}</svg>';
+
+  static const _px = 256;
+  static final _images = <(WeldPieces, int), ui.Image?>{};
+
+  /// Prévient les cartes à l'écran qu'une image est prête.
+  static final ready = ValueNotifier(0);
+
+  /// Les [n] premières pièces en couleurs, prêtes à poser sur la carte ; null tant que l'image se prépare.
+  ui.Image? image(int n) {
+    final key = (this, n);
+    if (_images.containsKey(key)) return _images[key];
+    // Quelques cartes suffisent : une seule se soude à la fois.
+    if (_images.length >= 8) _images.remove(_images.keys.first);
+    _images[key] = null;
+    _bake(n).then((img) {
+      if (!_images.containsKey(key)) return;
+      _images[key] = img;
+      ready.value++;
+    }, onError: (_) {});
+    return null;
+  }
+
+  Future<ui.Image> _bake(int n) async {
+    final info = await vg.loadPicture(SvgStringLoader(svgUpTo(n)), null);
+    final rec = ui.PictureRecorder();
+    Canvas(rec)
+      ..scale(_px / 100)
+      ..drawPicture(info.picture);
+    final pic = rec.endRecording();
+    final img = await pic.toImage(_px, _px);
+    pic.dispose();
+    info.picture.dispose();
+    return img;
+  }
+}
+
 /// La carte : son cadre, le plan en pointillé, ce qui est soudé ([at], de 0 à 1) et, pendant la soudure ([arc] > 0), le métal
 /// qui rougit, le point lumineux et ses étincelles.
 class WeldCardPainter extends CustomPainter {
   final WeldCard card;
   final double Function() at;
   final double Function() arc;
-  WeldCardPainter({required this.card, required this.at, required this.arc, super.repaint});
+  WeldCardPainter({required this.card, required this.at, required this.arc, Listenable? repaint})
+      : super(repaint: Listenable.merge([repaint, WeldPieces.ready]));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -106,17 +232,78 @@ class WeldCardPainter extends CustomPainter {
           ..color = done ? const Color(0xFFD9924F) : const Color(0xFF3A4D43));
 
     canvas.save();
-    canvas.translate(9, 29);
-    canvas.scale(.82);
+    canvas.translate(6, 26);
+    canvas.scale(.88);
+    final pieces = WeldPieces.of(card.art?.svg);
+    if (pieces == null) {
+      _strokes(canvas, full, done);
+    } else {
+      _pieces(canvas, pieces, full);
+    }
+    canvas.restore();
+  }
+
+  static Paint _line(Color c, double w) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = w
+    ..color = c;
+
+  /// La queue de soudure derrière le point, du blanc au rouge.
+  static Color _hot(double q) => Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q);
+
+  /// Pièce par pièce : le plan en pointillé fin, le contour de la pièce du jour qui se soude, puis ses couleurs.
+  void _pieces(Canvas canvas, WeldPieces art, double full) {
+    final v = full * kWeldStrokes, n = math.min(kWeldStrokes, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
+    final force = arc(), cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
+    void image(int k, double alpha) {
+      final img = k == 0 ? null : art.image(k);
+      if (img == null || alpha <= 0) return;
+      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), const Rect.fromLTWH(0, 0, 100, 100),
+          Paint()..color = Color.fromRGBO(0, 0, 0, alpha)..filterQuality = FilterQuality.medium);
+    }
+
+    image(n, 1);
+    // La suite se prépare pendant que le contour se soude.
+    if (force > 0 && n < kWeldStrokes) art.image(n + 1);
+    if (n >= kWeldStrokes) return;
+    image(n + 1, cool);
+
+    for (var k = n + (frac > 0 ? 1 : 0); k < kWeldStrokes; k++) {
+      canvas.drawPath(art.plan[k], _line(_kPlan, 1.1));
+    }
+    if (frac <= 0) return;
+
+    final metrics = [for (final p in art.contours[n]) ...p.computeMetrics()];
+    final total = metrics.fold(0.0, (s, m) => s + m.length), reach = total * math.min(1.0, frac / kPieceTrace), hot = math.min(40.0, total * .3);
+    Offset? tip;
+    var s = 0.0;
+    for (final m in metrics) {
+      final to = reach - s;
+      if (to < m.length) canvas.drawPath(_dashed([m.extractPath(math.max(0, to), m.length)]), _line(_kPlan, 1.1));
+      if (to > 0) {
+        canvas.drawPath(m.extractPath(0, math.min(to, m.length)), _line(Color.lerp(const Color(0xFFFFC98A), const Color(0x00FF7A2A), cool)!, 2.6));
+        if (force > 0 && cool <= 0 && to - hot < m.length) {
+          const parts = 8;
+          for (var i = 0; i < parts; i++) {
+            final a = to - hot * (i + 1) / parts, b = to - hot * i / parts;
+            if (b <= 0 || a >= m.length) continue;
+            canvas.drawPath(m.extractPath(math.max(0, a), math.min(b, m.length)), _line(_hot(1 - i / parts), 3.6));
+          }
+        }
+      }
+      if (tip == null && to >= 0 && to <= m.length) tip = m.getTangentForOffset(to)?.position;
+      s += m.length;
+    }
+    if (tip != null && force > 0 && cool <= 0) _sparks(canvas, tip, force);
+  }
+
+  /// Trait par trait : la flamme d'une routine sans dessin.
+  void _strokes(Canvas canvas, double full, bool done) {
     final shapes = weldShapes(card.art?.svg);
     final total = shapes.fold(0.0, (s, x) => s + x.length);
     final reach = total * full, force = arc();
-    Paint line(Color c, double w) => Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = w
-      ..color = c;
     final hot = total * .05;
     Offset? tip;
     var s = 0.0;
@@ -126,18 +313,18 @@ class WeldCardPainter extends CustomPainter {
         final to = reach - s;
         if (to < m.length) {
           for (var d = math.max(0.0, to); d < m.length; d += 6) {
-            canvas.drawPath(m.extractPath(d, math.min(m.length, d + 2.4)), line(const Color(0x66D6E8DE), 1.6));
+            canvas.drawPath(m.extractPath(d, math.min(m.length, d + 2.4)), _line(const Color(0x66D6E8DE), 1.6));
           }
         }
         if (to > 0) {
-          canvas.drawPath(m.extractPath(0, math.min(to, m.length)), line(shape.color, 4.6));
+          canvas.drawPath(m.extractPath(0, math.min(to, m.length)), _line(shape.color, 4.6));
           if (force > 0 && to - hot < m.length) {
             const n = 8;
             for (var i = 0; i < n; i++) {
               final a = to - hot * (i + 1) / n, b = to - hot * i / n, q = 1 - i / n;
               if (b <= 0 || a >= m.length) continue;
               canvas.drawPath(m.extractPath(math.max(0, a), math.min(b, m.length)),
-                  line(Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q), 5.6));
+                  _line(_hot(q), 5.6));
             }
           }
         }
@@ -146,7 +333,6 @@ class WeldCardPainter extends CustomPainter {
       }
     }
     if (tip != null && force > 0) _sparks(canvas, tip, force);
-    canvas.restore();
   }
 
   void _sparks(Canvas canvas, Offset tip, double force) {
@@ -184,7 +370,7 @@ class WeldCardPainter extends CustomPainter {
 
 /// La tuile BADGES d'Aujourd'hui (maquette validée 2027-01-01) : la carte de routine en cours de soudure. Une seule carte se
 /// soude à la fois. Un jour qui vient d'être tenu se soude sous les yeux, au retour d'une feuille s'il le faut ; pendant le
-/// chrono de l'activité liée, le point avance sur le trait du jour, au rythme du reflet des barres.
+/// chrono de l'activité liée, le point avance sur la pièce du jour, au rythme du reflet des barres.
 class WeldCardTile extends StatefulWidget {
   final List<WeldCard> cards;
 
@@ -203,11 +389,11 @@ class WeldCardTile extends StatefulWidget {
 }
 
 class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMixin {
-  late final _gain = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600), value: 1);
+  late final _gain = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200), value: 1);
   final _beat = ValueNotifier(0);
   late final Ticker _loop = createTicker((_) => _beat.value++);
 
-  /// La carte qui vient de gagner son trait : elle reste affichée, le temps de le voir.
+  /// La carte qui vient de gagner sa pièce : elle reste affichée, le temps de la voir.
   String? _held;
   bool _waiting = false;
 
@@ -230,7 +416,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     _play();
   }
 
-  /// Le nouveau trait attend que la tuile soit visible (une feuille par-dessus, comme la lunette du Sniper).
+  /// La nouvelle pièce attend que la tuile soit visible (une feuille par-dessus, comme la lunette du Sniper).
   void _play() {
     if (!_waiting || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _waiting = false;
@@ -260,7 +446,9 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     double at() {
       if (live) {
         final min = DateTime.now().difference(widget.runningSince ?? DateTime.now()).inSeconds / 60;
-        return (c.done + (min / (c.onceMin ?? 20)).clamp(.06, .92)) / kWeldStrokes;
+        // Les couleurs de la pièce n'arrivent qu'une fois le jour tenu : le chrono ne soude que son contour.
+        final trace = WeldPieces.of(c.art?.svg) == null ? 1 : kPieceTrace;
+        return (c.done + trace * (min / (c.onceMin ?? 20)).clamp(.06, .92)) / kWeldStrokes;
       }
       final gained = c.id == _held && c.today;
       if (!gained) return c.done / kWeldStrokes;
@@ -268,17 +456,17 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     }
 
     double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating ? 1 : 0);
-    String nth(int n) => n == 1 ? '1er' : '${n}e';
+    String nth(int n) => n == 1 ? '1re' : '${n}e';
     final state = live
-        ? 'le ${nth(c.done + 1)} se soude'
+        ? 'la ${nth(c.done + 1)} se soude'
         : c.finished
             ? 'carte finie'
             : c.today
-                ? 'un trait de plus'
-                : 'le ${nth(c.done + 1)} t’attend';
+                ? 'pièce posée'
+                : 'la ${nth(c.done + 1)} t’attend';
     return Semantics(
       button: true,
-      label: 'Badges · ${c.name}, ${c.done} traits sur $kWeldStrokes, $state · ${widget.note}',
+      label: 'Badges · ${c.name}, ${c.done} pièces sur $kWeldStrokes, $state · ${widget.note}',
       excludeSemantics: true,
       child: Material(
         color: kBSurface,
