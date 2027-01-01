@@ -34,7 +34,7 @@ void main() {
                 id: a.id,
                 name: a.name,
                 art: kRoutineCatalogSeed.where((r) => r.id == a.id).firstOrNull,
-                heldDays: (a.id == 'lecture' ? 6 : 3) + (today ? 1 : 0),
+                heldDays: (a.id == 'lecture' ? 20 : 7) + (today ? 1 : 0),
                 today: today,
                 linkedId: a.linkedActivityId,
                 onceMin: a.onceMin);
@@ -130,7 +130,7 @@ void main() {
 
   testWidgets('commencer ne ferme rien, arrêter ne demande rien, c’est fait mène à la suivante', (t) async {
     await open(t, 'lecture');
-    expect(find.text('6 sur 7 · la 7e t’attend'), findsOneWidget);
+    expect(find.text('20 jours sur 21 · une pièce t’attend'), findsOneWidget);
     expect(find.text('0 / 1'), findsOneWidget);
     expect(find.text('6 / 7'), findsOneWidget);
     expect(find.textContaining('Dernière fois hier, 6 h · compte dans Projets'), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
     await t.tap(find.text('Commencer · 25 min'));
     await settle(t);
     expect(find.byKey(const Key('card-page')), findsOneWidget);
-    expect(find.text('6 sur 7 · la 7e se soude'), findsOneWidget);
+    expect(find.text('20 jours sur 21 · la pièce se soude'), findsOneWidget);
     expect(find.textContaining('Arrêter · encore 2'), findsOneWidget);
     expect(find.byKey(const Key('card-postpone')), findsNothing);
     await shot(t, 'page-chrono');
@@ -189,7 +189,7 @@ void main() {
     expect(laterCards(logic), isEmpty);
     await t.tap(find.byKey(const Key('card-postpone')));
     await settle(t);
-    expect(find.textContaining('Les 6 jours d’affilée s’arrêtent, la carte garde ses 6 pièces'), findsOneWidget);
+    expect(find.textContaining('Les 6 jours d’affilée s’arrêtent, la carte garde ses 20 jours'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('card-postpone-no')));
     await settle(t);
     expect(logic.nowDoneSet(ymd), {'lecture'});

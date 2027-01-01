@@ -178,7 +178,7 @@ class _CardPageState extends State<CardPage> {
   Future<void> _postpone(Activity a) async {
     final day = routineDayNow(logic), ymd = logic.livedYmdNow, slot = day.slots.where((s) => s.id == a.id).firstOrNull;
     final card = widget.cards().where((c) => c.id == a.id).firstOrNull;
-    final series = a.habitFreq == HabitFreq.daily ? logic.currentSeriesOf(a) : 0, done = card?.done ?? 0;
+    final series = a.habitFreq == HabitFreq.daily ? logic.currentSeriesOf(a) : 0, held = card?.heldDays ?? 0;
     final pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF14231C),
@@ -201,7 +201,7 @@ class _CardPageState extends State<CardPage> {
               row('later', Icons.schedule_rounded, 'Plus tard ${day.current.thisOne}', 'Elle revient après les autres'),
               for (final m in day.laterMoments) row(m.key, Icons.east_rounded, _cap(m.thisOne), m.window),
               row('no', Icons.block_rounded, 'Pas aujourd’hui',
-                  _cap([if (series > 0) series == 1 ? 'Le jour d’affilée s’arrête' : 'Les $series jours d’affilée s’arrêtent', if (done > 0) 'la carte garde ${done == 1 ? 'sa pièce' : 'ses $done pièces'}'].join(', '))),
+                  _cap([if (series > 0) series == 1 ? 'Le jour d’affilée s’arrête' : 'Les $series jours d’affilée s’arrêtent', if (held > 0) 'la carte garde ${held == 1 ? 'son jour' : 'ses $held jours'}'].join(', '))),
               TextButton(
                   onPressed: () => Navigator.pop(ctx), child: Text('Annuler', style: TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w700, color: kBText2))),
             ]),

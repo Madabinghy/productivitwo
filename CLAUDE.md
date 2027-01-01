@@ -3271,6 +3271,16 @@ flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin =
 **Seule la prochaine pièce est en pointillés** (2027-01-01, demande user : voir tout le plan « spoile » la carte) : les pièces suivantes
 restent cachées, sur la tuile, la page de la carte et dans l'atelier (`paintWeldPieces`, et la flamme `_strokes`).
 
+**Une carte, trois étapes : 3, 21 et 66 jours** (2027-01-01, idée d'Emeric, maquette validée ; REMPLACE « 7 traits », « 7 pièces » et
+« finie n fois » partout ci-dessus et ci-dessous) : UNE carte par routine, qui compte TOUS les jours tenus (jamais remis à zéro, rien
+de stocké). 3 jours = l'ancien dessin simple, soudé trait par trait (cadre cuivre) ; 21 = le dessin élaboré et les objets autour (argent) ; 66 =
+la scène entière (or, « Carte complète »). Durées et nombre de pièces : `kWeldStages`, `kStagePieces` (`utils/weld_cards.dart`, seul endroit à
+changer) ; `weldPiecesAt(jours)` : une pièce de plusieurs jours soude son contour un peu chaque jour, ses couleurs au dernier. Le peintre
+(`WeldCardPainter`, `at` en JOURS) éloigne la vue à chaque étape et garde le dessin simple en filigrane tant que le nouveau sujet n'est pas
+entier. Dessins : `lib/catalog/routine_scenes.dart` (`kRoutineSketches`, `kRoutineScenes` : 23 pièces, cadre 100 × 140, `data-base` = place du
+sujet ; « feu » = routines sans dessin), fabriqués par script, ne pas retoucher à la main. `kRoutineDrawings` (100 × 100) ne sert plus qu'au
+catalogue et aux badges. La tuile propose la carte la plus près de finir son étape ; l'atelier sépare COMPLÈTES et EN COURS.
+
 **L'atelier** (2027-01-01, retour user : « je retrouve pas les autres images ») : toucher la carte de routine ouvre `showWorkshop`
 (`widgets/workshop_sheet.dart`), plus l'album directement : « Mes badges et mes séries » en tête (= l'album), puis CARTES FINIES (une carte finie une fois y
 reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR DANS LE CATALOGUE ; tap = la carte en grand, ou le catalogue. Logique pure
