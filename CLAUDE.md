@@ -3393,6 +3393,10 @@ tête de l'atelier (`UdarnikRow`, module Analyse), à un rang GAGNÉ (`showRankP
 attend qu'on soit revenu sur Aujourd'hui), sur la carte du sommet. Un rang perdu garde son message. Peinture partagée avec les cartes :
 `paintWeldPieces(plan: false)`. On écrit « Udarnik », jamais « Oudarnik ».
 
+**L'histoire des 25 rangs, mise de côté** (2027-01-01, retour user : « j'aime pas les histoires finalement ») : `kRankStoryEnabled = false`
+(`lib/gamification_flags.dart`) ; rien n'en est affiché, un rang gagné rouvre `showRankPiece` (la pièce de l'Udarnik). Dessins et textes gardés ; ne pas
+la reproposer. Le paragraphe suivant décrit l'état d'avant.
+
 **L'histoire des 25 rangs** (2027-01-01, idée d'Emeric ; mobile, module Analyse) : Micha part de la brouette où il fait la sieste et finit Udarnik. Un
 rang = un épisode (dessin + deux phrases), cinq chapitres de cinq (`lib/catalog/rank_story.dart` ; dessins `rank_story_drawings.dart`, 7 pièces
 `data-j` chacun, fabriqués par script, ne pas retoucher à la main). L'épisode du rang SUIVANT se construit au fil des 4 h qui y mènent et se soude

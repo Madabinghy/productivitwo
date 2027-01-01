@@ -16,6 +16,7 @@ import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart' show InfoDot;
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
+import 'package:productivitwo_v1/gamification_flags.dart' show kRankStoryEnabled;
 import 'package:productivitwo_v1/widgets/rank_story_view.dart';
 import 'package:productivitwo_v1/widgets/weld.dart';
 
@@ -872,10 +873,12 @@ class _WeekHoursSheetState extends State<_WeekHoursSheet> {
           padding: const EdgeInsets.only(top: 4),
           child: Text('Figé pendant Le minimum : ton rang ne monte ni ne descend.', key: const ValueKey('hours-rank-frozen'), style: TextStyle(fontSize: 12.5, color: mute)),
         ),
-      const SizedBox(height: 10),
-      RankStoryRow(
+      if (kRankStoryEnabled) ...[
+        const SizedBox(height: 10),
+        RankStoryRow(
           story: rankStoryNow(logic, h, DateTime.now()),
           onTap: () => showRankStory(context, listenable: logic.listenable, story: () => rankStoryNow(logic, weekHoursNow(logic, DateTime.now()), DateTime.now()))),
+      ],
       _link('week-hours-progress', 'Ma progression au fil des mois ›', () => showHoursRankSheet(context, logic, h, progressOnly: true)),
       RankRows(logic: logic, h: h, meKey: _meKey),
     ];

@@ -11,7 +11,6 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/catalog/udarnik_drawing.dart';
-import 'package:productivitwo_v1/widgets/rank_story_view.dart';
 import 'package:productivitwo_v1/widgets/udarnik_view.dart';
 import 'package:productivitwo_v1/widgets/weld_card.dart';
 import 'package:productivitwo_v1/widgets/workshop_sheet.dart';
@@ -139,8 +138,7 @@ void main() {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
         home: Builder(
-          builder: (ctx) => TextButton(onPressed: () => showRankEpisode(ctx,
-                  to: 17, kept: 11, line: 'Promu : Forgeron déterminé', udarnik: const UdarnikView(level: 17, from: 16, width: 70), pieces: 'Qui est-ce ? · ${udarnikPieces(17)}', onStory: () {}), child: const Text('go')),
+          builder: (ctx) => TextButton(onPressed: () => showRankPiece(ctx, from: 16, to: 17, line: 'Promu : Forgeron déterminé', onSee: () {}), child: const Text('go')),
         ),
       ),
     ));
@@ -158,7 +156,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
       await t.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('Qui est-ce ? · 17 pièces sur 25'), findsOneWidget);
+    expect(find.text('Rang 17 · 17 pièces sur 25'), findsOneWidget);
     await shot('rang-soude');
     for (var i = 0; i < 25; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));

@@ -34,3 +34,8 @@ final bool kSniperTuningEnabled = true;
 /// restent : elles n'apparaissent que lorsqu'il y a quelque chose à faire. Le code reste, repasser à true pour
 /// tout remettre. Même principe `final` que ci-dessus : code mort conservé.
 final bool kTodayNowEnabled = false;
+
+/// L'histoire des 25 rangs (mise de côté le 2027-01-01, retour user : « j'aime pas les histoires finalement ») :
+/// false = ni chapitres, ni épisode au rang gagné, ni annonce de rang acquis. Dessins et textes restent dans le code ;
+/// l'Udarnik continue. Même principe `final`.
+final bool kRankStoryEnabled = false;
