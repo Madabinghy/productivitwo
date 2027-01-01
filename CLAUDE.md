@@ -3379,6 +3379,13 @@ dommage ; REMPLACE « repasse en pointillés » ci-dessus) : après une série c
 (`_kCold`, `paintWeldPieces(known:)` ; le dessin simple garde son trait éteint) et chaque jour tenu en rallume une. Seule la prochaine pièce est en
 pointillés.
 
+**Une carte par activité** (2027-01-01, validé par Emeric, mobile) : les HEURES de chrono soudent la carte d'une activité, 10 h = dessin simple
+(7 pièces, cuivre), 25 h (14, argent), 50 h = scène entière (23, or). Heures acquises, celles d'avant comptent, rien ne redevient gris ; rien de
+stocké (`utils/activity_cards.dart`, seul endroit des paliers). Ni sommeil ni repas ; une activité sans dessin n'a pas de carte : le dessin se trouve par
+les mots du nom (`_kWords`). Dessins `lib/catalog/activity_scenes.dart` (fabriqués par script, ne pas retoucher à la main). Écrans : MES ACTIVITÉS
+en tête de l'atelier, SA CARTE dans la fiche d'activité, en grand au toucher ; soudure en direct pendant le chrono
+(`widgets/activity_card_view.dart`). Ajouter un dessin = sa scène + ses mots. Tests : `test/activity_cards_test.dart`.
+
 **L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
 fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan
 ni d'annonce de la suite ; il s'appelle « Qui est-ce ? » tant que le rang 25 n'a pas été atteint (`udarnikTitle`). Trois endroits seulement (`widgets/udarnik_view.dart`) : en
