@@ -11,19 +11,6 @@ import 'package:productivitwo_v1/web/mobile_preview_screen.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/web/web_email_signin_screen.dart';
 import 'package:productivitwo_v1/web/web_magic_link_complete_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_preview_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_home_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_routine_types_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_streak_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_balance_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_project_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_celebration_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_onboarding_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_focus_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_lair_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_strategy_screen.dart';
-import 'package:productivitwo_v1/main.dart'
-    show softpopShellEnabled, loadSoftpopShellFlag;
 import 'package:productivitwo_v1/web/dev_auth_screen.dart';
 
 // ── Tampon de build ───────────────────────────────────────────────────────────
@@ -110,22 +97,6 @@ class _AuthGateState extends State<_AuthGate> {
     super.initState();
     loadWebUiScale();
     _stream = _buildStream();
-    // Flag refonte (par navigateur) : permet à la PWA installée (start_url "/")
-    // d'ouvrir directement le shell Soft Pop une fois activé.
-    loadSoftpopShellFlag().then((_) {
-      if (mounted) setState(() {});
-    });
-    softpopShellEnabled.addListener(_onSoftpopFlag);
-  }
-
-  void _onSoftpopFlag() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    softpopShellEnabled.removeListener(_onSoftpopFlag);
-    super.dispose();
   }
 
   Future<void> _signInDemo() async {
@@ -157,40 +128,7 @@ class _AuthGateState extends State<_AuthGate> {
     if (kIsWeb) {
       final uri = Uri.base;
       final params = uri.queryParameters;
-      // Toutes les routes de PROTOTYPES (jeu, previews Soft Pop) sont réservées
-      // au dev local : plus exposées en prod depuis le pivot productivité.
       final isLocalHost = uri.host == 'localhost' || uri.host == '127.0.0.1';
-
-      if (isLocalHost) {
-        // (Les protos de jeu — td/world/level/expedition/flame/rive et les
-        // écrans « data » — ont été SUPPRIMÉS avec la couche jeu. Récupérables
-        // sur archive/couche-jeu-complete-2026-07.)
-        // Aperçus refonte « Soft Pop » (sans auth ni données). Les écrans sont des
-        // Scaffold sans MaterialApp → on les enveloppe ici pour l'entrée web.
-        final softpop = params['softpop'];
-        if (softpop != null) {
-          final screen = <String, Widget>{
-            '1': const SoftPopPreviewScreen(),
-            'home': const SoftPopHomeScreen(),
-            'routine': const SoftPopRoutineTypesScreen(),
-            'streak': const SoftPopStreakScreen(),
-            'balance': const SoftPopBalanceScreen(),
-            'project': const SoftPopProjectScreen(),
-            'celebrate': const SoftPopCelebrationScreen(),
-            'onboarding': const SoftPopOnboardingScreen(),
-            'focus': const SoftPopFocusScreen(),
-            'lair': const SoftPopLairScreen(),
-            'strategy': const SoftPopStrategyScreen(),
-          }[softpop];
-          if (screen != null) {
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              locale: const Locale('fr', 'FR'),
-              home: screen,
-            );
-          }
-        }
-      }
 
       // DEV-LOGIN LOCAL (localhost uniquement) : connexion sur TON compte via
       // getCustomToken(uid + token API). Ne fait RIEN en prod (gardé par l'hôte).
@@ -276,17 +214,6 @@ class _AuthGateState extends State<_AuthGate> {
         // Page de DÉV : prévisu mobile native dans un cadre téléphone.
         if (kIsWeb &&
             Uri.base.queryParameters['mobilepreview'] == 'true') {
-          return MobilePreviewScreen(sync: FirestoreSync());
-        }
-        // Nouvelle UI Soft Pop AVEC TES DONNÉES (sans build iOS) : ?softpop=app
-        // l'active, et le flag persistant la rouvre ensuite à la racine "/"
-        // (donc la PWA installée ouvre directement le shell). Réversible.
-        if (kIsWeb &&
-            (Uri.base.queryParameters['softpop'] == 'app' ||
-                softpopShellEnabled.value)) {
-          if (Uri.base.queryParameters['softpop'] == 'app') {
-            softpopShellEnabled.value = true;
-          }
           return MobilePreviewScreen(sync: FirestoreSync());
         }
         // (Les pages de DÉV du jeu — ?worldtest, ?proto=orbit/fluo/galaxy/rpg/

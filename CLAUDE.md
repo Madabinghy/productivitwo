@@ -935,6 +935,13 @@ attente » / « Données non envoyées » ; bandeau `SyncBanner` après 10 min d
 `showSyncSheet` (`widgets/sync_status.dart`) : compte, erreur, « Envoyer maintenant » (`retryPush`), sauvegarde, journal. Ne jamais remettre un
 `catch` vide sur un envoi. Tests : `test/sync_status_test.dart`.
 
+## Paramètres rangés par sujet (2027-01-01)
+
+Une vingtaine de réglages à plat : plus personne ne s'y retrouvait. `_showSettingsSheet` = Mes modules · Ma journée · Notifications et sons ·
+Claude, agenda et Siri · Mon coach · Compte et données · Proposer une idée · Avancé (journal, démo), chaque sujet replié (`SettingsGroup`,
+`widgets/settings_group.dart`). Tout nouveau réglage va DANS un sujet. Retirés : aperçu Soft Pop et tout `lib/softpop/`, aperçu des badges, Mode du
+jour (pilule d'Aujourd'hui), « Défis du moment » (le champ `showTodayPriorities` reste en base, plus lu).
+
 ## Écritures ciblées des projets (2026-10)
 
 Cocher une action / une étape, cocher une tâche, changer ses dates ou son estimation depuis le WEB n'écrit plus

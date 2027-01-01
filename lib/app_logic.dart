@@ -300,10 +300,6 @@ class AppLogic implements HuntStore {
       String? expeditionNodeId,
       int expeditionBonus})? launchTimerHook;
 
-  /// Hook posé par l'accueil pour PROGRAMMER un item de backlog (depuis la carte
-  /// de combat : « je le fais plus tard ») comme un défi daté + rappel.
-  /// [type] = spider|scorpion|snake, [itemId] = l'id de la routine/activité/tâche.
-  Future<void> Function(String type, String itemId)? programBacklogHook;
   // Chrono lancé pendant un bloc en cours dont il n'est PAS la source
   // (vaisselle pendant « Contenu ») : l'UI demande quoi en faire — pour ce
   // bloc / parenthèse / décaler. Un seul point d'entrée pour tous les lanceurs.
