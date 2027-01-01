@@ -42,6 +42,8 @@ void main() {
     expect(pickWeldCard(l, heldId: 'c')!.id, 'c');
     expect(pickWeldCard(l, heldId: 'c', runningId: 'lire')!.id, 'd');
     expect(pickWeldCard(const []), isNull);
+    // Le jour est fait partout : plus de carte.
+    expect(pickWeldCard([c('c', 6, today: true), c('f', 2, today: true)]), isNull);
   });
 
   test('tous les dessins du catalogue ont sept pièces, chacune avec un contour à souder dans la carte', () {
@@ -131,7 +133,12 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 1300));
     await shot('b');
+    await t.pump(const Duration(milliseconds: 3000));
+    expect(find.text('pièce posée'), findsOneWidget);
+    // Une fois vue, elle laisse sa place à la prochaine carte à tenir.
     await t.pumpAndSettle();
+    expect(find.text('Lecture'), findsNothing);
+    expect(find.text('3 sur 7'), findsOneWidget);
     expect(t.hasRunningAnimations, isFalse);
 
     // Le chrono de l'activité liée : le point avance sur la pièce du jour, tant qu'il tourne.
@@ -145,9 +152,15 @@ void main() {
     await show([lecture(5), other]);
     await t.pumpAndSettle();
 
+    // La dernière du jour finit sa carte, puis il n'y a plus de carte à montrer.
+    await show([lecture(6)]);
     await show([lecture(7, today: true)]);
-    await t.pumpAndSettle();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 3500));
     expect(find.text('carte finie'), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('weld-tile')), findsNothing);
+    expect(find.text('Tout est soudé aujourd’hui'), findsOneWidget);
     await shot('d');
 
     // Animations coupées, très grand texte : rien ne bouge, rien ne déborde.
