@@ -3275,6 +3275,14 @@ reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR 
 que pendant leur chrono ou après leur coche (`WeldCard.daily`). **Toucher la tuile = SA carte en grand** (même jour, retour user) : `showLiveCard`
 (`LiveWeldCard`) continue la soudure du chrono en direct et pose la pièce si le jour est tenu entre-temps ; « Toutes mes cartes » ouvre l'atelier.
 
+**La page d'une carte** (2027-01-01, maquette validée ; retour user : « une page d'accueil mais centrée sur la routine ») : toucher la carte
+d'Aujourd'hui, ou une carte en cours de l'atelier, ouvre `showCardPage` (`widgets/card_page.dart` ; REMPLACE `showLiveCard`). En haut la jauge, le
+rang et les deux barres ; au milieu la carte et ses chiffres ; en bas UN grand geste. « Commencer · 25 min » ne ferme RIEN : chrono et soudure sous
+les yeux, puis « Arrêter · encore 12:57 » (`onStopQuiet` : sans la question « c'était pour quoi ? »). « C'est fait » complète ce qui manque ; une routine
+en plusieurs fois sans chrono propose « +10 » (`cardStep`). « Repousser » écrit les mêmes états que le lanceur (`nowSkippedByYmd`,
+`routinePushedByYmd`, `nowDoneByYmd`) ; dans la tuile, une carte repoussée passe après les autres (`laterCards`), une carte écartée n'y revient pas
+(`pickWeldCard(skip:, later:)`). Tests : `test/card_page_test.dart`.
+
 **L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
 fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan
 ni d'annonce de la suite ; il s'appelle « Qui est-ce ? » tant que le rang 25 n'a pas été atteint (`udarnikTitle`). Trois endroits seulement (`widgets/udarnik_view.dart`) : en

@@ -4179,6 +4179,11 @@ class _AppRootState extends State<AppRoot>
                 _focusActivityId = null;
               });
             },
+            onStopQuiet: () {
+              _cancelCountdown();
+              logic.stopActive(notify: false);
+              setState(() {});
+            },
             onOpenRoutines: () => _showRoutinesSheet(context),
             onOpenActivities: () => _showLaunchActivitySheet(context),
             onOpenGoal: (h, g) => _showLaunchActivitySheet(context, goal: (hours: h, priority: g)),
