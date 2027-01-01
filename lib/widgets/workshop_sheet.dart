@@ -105,7 +105,7 @@ class WorkshopView extends StatelessWidget {
 }
 
 Widget _face(WeldCard c, double width) => RepaintBoundary(
-      child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => c.drawn.toDouble(), arc: () => 0)),
+      child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => c.weldedDays, arc: () => 0)),
     );
 
 class _Card extends StatelessWidget {

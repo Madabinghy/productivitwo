@@ -412,11 +412,14 @@ String allWeldedLine(List<WeldCard> cards) =>
 /// Le chrono en cours soude-t-il cette carte ?
 bool weldIsLive(WeldCard c, String? runningId) => runningId != null && c.weldedBy(runningId) && !c.today;
 
-/// Où en est le point pendant le chrono, en jours. Les couleurs de la pièce n'arrivent qu'une fois le jour tenu : le chrono ne soude
-/// que son contour.
-double _liveAt(WeldCard c, DateTime? since) {
-  final min = DateTime.now().difference(since ?? DateTime.now()).inSeconds / 60;
-  return c.run + (c.stage == 0 ? 1 : kPieceTrace) * (min / (c.onceMin ?? 20)).clamp(.06, .92);
+/// Où en est la soudure, en jours : ce qui est tenu, la part cochée aujourd'hui, et le chrono en cours. Les couleurs de la pièce n'arrivent
+/// qu'une fois le jour tenu : avant, seul son contour se soude.
+double _weldAt(WeldCard c, {DateTime? since}) {
+  if (since == null) return c.weldedDays;
+  // Une fois cochée par ce chrono ne compte pas en double avec ses minutes.
+  final before = c.hits.where((h) => h.isBefore(since)).length, need = math.max(1, c.need);
+  final times = math.max(c.hits.length - before, DateTime.now().difference(since).inSeconds / 60 / (c.onceMin ?? 20));
+  return c.drawn + c.weldShare(((before + times) / need).clamp(.06, .92));
 }
 
 /// « 4 jours sur 7 », puis « 66 jours » une fois la carte complète.
@@ -453,11 +456,27 @@ class _LiveWeldCardState extends State<LiveWeldCard> with TickerProviderStateMix
   final _beat = ValueNotifier(0);
   late final Ticker _loop = createTicker((_) => _beat.value++);
 
+  /// D'où part la soudure de ce qui vient d'être coché.
+  double _from = 0;
+
+  double _shown(LiveWeldCard w) {
+    if (weldIsLive(w.card, w.runningId)) return _weldAt(w.card, since: w.runningSince);
+    final to = _weldAt(w.card);
+    return _gain.isAnimating ? ui.lerpDouble(_from, to, Curves.easeInOut.transform(_gain.value))! : to;
+  }
+
   @override
   void didUpdateWidget(LiveWeldCard old) {
     super.didUpdateWidget(old);
-    final gained = widget.card.today && widget.card.run > old.card.run; // un jour rattrapé en rend plusieurs d'un coup
-    if (gained && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) _gain.forward(from: 0);
+    final was = _shown(old), c = widget.card;
+    if (c.weldedDays <= old.card.weldedDays) {
+      if (c.weldedDays < old.card.weldedDays) _gain.value = 1; // annulé : la pièce revient où elle en était
+      return;
+    }
+    // Un chrono interrompu par la coche montrait parfois plus que la part cochée : rien à rejouer.
+    if (was >= c.weldedDays || (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) return;
+    _from = was;
+    _gain.forward(from: 0);
   }
 
   @override
@@ -482,7 +501,7 @@ class _LiveWeldCardState extends State<LiveWeldCard> with TickerProviderStateMix
           size: Size(widget.width, widget.width * 1.4),
           painter: WeldCardPainter(
             card: c,
-            at: () => live ? _liveAt(c, widget.runningSince) : c.drawn - (1 - Curves.easeInOut.transform(_gain.value)),
+            at: () => _shown(widget),
             arc: () => live ? (still ? 0 : weldArc(reflectBeats())) : (_gain.isAnimating ? 1 : 0),
             repaint: Listenable.merge([_gain, _beat]),
           ),
@@ -545,13 +564,29 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
   String? _held;
   bool _waiting = false;
 
+  /// D'où part la soudure de ce qui vient d'être coché.
+  double _from = 0;
+
+  double _shown(WeldCardTile w, WeldCard c) {
+    if (weldIsLive(c, w.runningId)) return _weldAt(c, since: w.runningSince);
+    final to = _weldAt(c);
+    if (c.id != _held) return to;
+    return _waiting ? _from : ui.lerpDouble(_from, to, Curves.easeInOut.transform(_weld))!;
+  }
+
   @override
   void didUpdateWidget(WeldCardTile old) {
     super.didUpdateWidget(old);
     final before = {for (final c in old.cards) c.id: c};
     for (final c in widget.cards) {
       final b = before[c.id];
-      if (b == null || !c.today || c.run <= b.run) continue;
+      if (b == null) continue;
+      if (c.weldedDays <= b.weldedDays) {
+        if (c.id == _held && c.weldedDays < b.weldedDays) _held = null; // annulé
+        continue;
+      }
+      // Plusieurs coches sous une feuille : tout se soude d'un trait, depuis la première.
+      if (!(_waiting && _held == c.id)) _from = _shown(old, b);
       _held = c.id;
       _waiting = true;
     }
@@ -613,17 +648,8 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     } else if (_loop.isActive) {
       _loop.stop();
     }
-    double at() {
-      if (live) {
-        return _liveAt(c, widget.runningSince);
-      }
-      final gained = c.id == _held && c.today;
-      if (!gained) return c.drawn.toDouble();
-      return c.drawn - (_waiting ? 1 : 1 - Curves.easeInOut.transform(_weld));
-    }
-
     double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating && _weld < 1 ? 1 : 0);
-    final state = _stateOf(c, live);
+    final rest = c.need - c.hits.length, state = !live && c.part > 0 && rest > 0 ? 'encore $rest aujourd’hui' : _stateOf(c, live);
     return Semantics(
       button: true,
       label: 'Atelier · ${c.name}, ${weldCount(c)}, $state · ${widget.note}',
@@ -642,7 +668,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
               RepaintBoundary(
                 child: CustomPaint(
                   size: const Size(66, 92.4),
-                  painter: WeldCardPainter(card: c, at: at, arc: arc, repaint: Listenable.merge([_gain, _beat])),
+                  painter: WeldCardPainter(card: c, at: () => _shown(widget, c), arc: arc, repaint: Listenable.merge([_gain, _beat])),
                 ),
               ),
               const SizedBox(width: 9),
@@ -650,8 +676,11 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.15, fontWeight: FontWeight.w800, color: kBText)),
                   const SizedBox(height: 3),
-                  Text(weldCount(c),
-                      key: const Key('weld-count'), maxLines: 1, style: const TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w800, color: Color(0xFFFFB45C))),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(weldCount(c),
+                        key: const Key('weld-count'), maxLines: 1, style: const TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w800, color: Color(0xFFFFB45C))),
+                  ),
                   Text(state, maxLines: 2, style: const TextStyle(fontSize: 11, height: 1.2, color: kBText3)),
                   const SizedBox(height: 4),
                   Text(widget.note,

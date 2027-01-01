@@ -67,6 +67,20 @@ void main() {
     expect(pickWeldCard([c('c', 6, today: true), c('f', 2, today: true)]), isNull);
   });
 
+  test('chaque coche soude sa part de la pièce du jour', () {
+    WeldCard eau(int today) => weldCards([
+          Activity(id: 'e', domainId: 'd', name: "Boire de l'eau", type: 'habit', habitFreq: HabitFreq.daily, habitTarget: 5)
+        ], [
+          for (var d = 1; d <= 3; d++)
+            for (var k = 0; k < 5; k++) HabitHit(id: '$d-$k', habitId: 'e', ts: now.subtract(Duration(days: d, minutes: k))),
+          for (var k = 0; k < today; k++) HabitHit(id: 't$k', habitId: 'e', ts: now.subtract(Duration(minutes: k))),
+        ], now).single;
+    expect((eau(0).run, eau(0).part, eau(0).weldedDays), (3, 0, 3));
+    expect((eau(4).run, eau(4).need, eau(4).part), (3, 5, .8));
+    expect(eau(4).weldedDays, closeTo(3 + .8 * kPieceTrace, 1e-9));
+    expect((eau(5).run, eau(5).today, eau(5).part, eau(5).weldedDays), (4, true, 0, 4));
+  });
+
   test('chaque routine du catalogue a son dessin simple et sa scène de 23 pièces, chacune avec un contour dans la carte', () {
     expect(kRoutineCatalogSeed, hasLength(23));
     expect(kRoutineScenes.keys.toSet(), {for (final r in kRoutineCatalogSeed) r.id, 'feu'});
@@ -220,6 +234,21 @@ void main() {
     expect(find.byKey(const Key('weld-tile')), findsNothing);
     expect(find.text('Tout est soudé aujourd’hui'), findsOneWidget);
     await shot('d');
+
+    // Une fois sur cinq cochée, sans chrono : sa part se soude sous les yeux, puis la carte la plus proche revient.
+    WeldCard eau(int n) => WeldCard(id: 'e', name: 'Boire de l’eau', art: art('boire-eau'), run: 3, record: 7, today: false, need: 5, hits: [for (var i = 0; i < n; i++) DateTime(2027)]);
+    await show([eau(3), other]);
+    expect(find.text('Planifier ma journée'), findsOneWidget);
+    await show([eau(4), other]);
+    expect(find.text('encore 1 aujourd’hui'), findsOneWidget);
+    expect(t.hasRunningAnimations, isTrue);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 1600));
+    await shot('e');
+    await t.pumpAndSettle();
+    expect(find.text('Planifier ma journée'), findsOneWidget);
+    await show([eau(4)]);
+    await shot('f');
 
     // Animations coupées, très grand texte : rien ne bouge, rien ne déborde.
     await show([other], scale: 1.6, still: true);
