@@ -66,7 +66,8 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
 }
 
 /// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient de gagner une pièce
-/// ([heldId]), sinon la plus avancée parmi celles à tenir aujourd'hui, sinon la plus avancée. À égalité, un vrai dessin d'abord.
+/// ([heldId]), sinon la plus avancée parmi celles à tenir aujourd'hui. À égalité, un vrai dessin d'abord. null = tout est tenu :
+/// une carte dont le jour est fait ne reste pas sur la page (retour user 2027-01-01).
 WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId}) {
   WeldCard? best(Iterable<WeldCard> l) {
     WeldCard? b;
@@ -79,9 +80,7 @@ WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId}
   return (runningId == null ? null : best(cards.where((c) => c.linkedId == runningId && !c.today))) ??
       cards.where((c) => c.id == heldId && c.today).firstOrNull ??
       best(cards.where((c) => c.daily && !c.today && c.art != null)) ??
-      best(cards.where((c) => c.daily && !c.today)) ??
-      best(cards.where((c) => c.daily)) ??
-      best(cards);
+      best(cards.where((c) => c.daily && !c.today));
 }
 
 /// L'atelier : les cartes déjà finies une fois (la plus soudée d'abord), celles en cours, et les dessins du catalogue qu'aucune

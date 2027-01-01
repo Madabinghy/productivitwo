@@ -1545,6 +1545,7 @@ class TodayViewState extends State<TodayView> {
       runningSince: open?.since,
       note: note,
       warn: badges.warn,
+      onAll: () => _openWorkshop(note),
       onTap: (c) => showLiveCard(context,
           listenable: widget.logic.listenable, card: c, cards: () => _weldNow(DateTime.now()), running: _weldRunning, onAll: () => _openWorkshop(note)),
     );

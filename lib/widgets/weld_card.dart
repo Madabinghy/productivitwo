@@ -478,14 +478,28 @@ class WeldCardTile extends StatefulWidget {
 
   /// Reçoit la carte montrée.
   final void Function(WeldCard card)? onTap;
-  const WeldCardTile({super.key, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap});
+
+  /// L'atelier, quand il n'y a plus de carte à montrer.
+  final VoidCallback? onAll;
+  const WeldCardTile({super.key, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.onAll});
 
   @override
   State<WeldCardTile> createState() => _WeldCardTileState();
 }
 
+/// La pièce gagnée se soude, puis la carte reste le temps de la voir avant de laisser sa place à la suivante.
+const kWeldGain = Duration(milliseconds: 3200), kWeldStay = Duration(milliseconds: 3800);
+
 class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMixin {
-  late final _gain = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200), value: 1);
+  late final _gain = AnimationController(vsync: this, duration: kWeldGain + kWeldStay, value: 1, animationBehavior: AnimationBehavior.preserve)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed && _held != null) setState(() => _held = null);
+    });
+
+  /// Avancée de la soudure, de 0 à 1 ; 1 pendant que la carte attend d'être vue.
+  double get _weld => MediaQuery.maybeDisableAnimationsOf(context) ?? false
+      ? 1
+      : math.min(1, _gain.value * (kWeldGain + kWeldStay).inMilliseconds / kWeldGain.inMilliseconds);
   final _beat = ValueNotifier(0);
   late final Ticker _loop = createTicker((_) => _beat.value++);
 
@@ -516,7 +530,6 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
   void _play() {
     if (!_waiting || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _waiting = false;
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
     _gain.forward(from: 0);
   }
 
@@ -528,10 +541,33 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     super.dispose();
   }
 
+  /// Toutes les routines du jour sont tenues : plus de carte, la tuile mène à l'atelier.
+  Widget _allDone() => Material(
+        color: kBSurface,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          key: const Key('weld-all-done'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: widget.onAll,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kBLine)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Tout est soudé aujourd’hui', style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: kBText)),
+              const SizedBox(height: 4),
+              const Text('Voir mes cartes', style: TextStyle(fontSize: 11.5, height: 1.2, color: kBText3)),
+              const SizedBox(height: 4),
+              Text(widget.note,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: widget.warn ? kBAttention : kBText4)),
+            ]),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = pickWeldCard(widget.cards, runningId: widget.runningId, heldId: _held);
-    if (c == null) return const SizedBox.shrink();
+    if (c == null) return _allDone();
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final live = weldIsLive(c, widget.runningId);
     if (live && !still) {
@@ -545,10 +581,10 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
       }
       final gained = c.id == _held && c.today;
       if (!gained) return c.done / kWeldStrokes;
-      return (c.done - (_waiting ? 1 : 1 - Curves.easeInOut.transform(_gain.value))) / kWeldStrokes;
+      return (c.done - (_waiting ? 1 : 1 - Curves.easeInOut.transform(_weld))) / kWeldStrokes;
     }
 
-    double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating ? 1 : 0);
+    double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating && _weld < 1 ? 1 : 0);
     final state = _stateOf(c, live);
     return Semantics(
       button: true,

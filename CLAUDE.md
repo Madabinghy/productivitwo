@@ -3282,6 +3282,10 @@ tête de l'atelier (`UdarnikRow`, module Analyse), à un rang GAGNÉ (`showRankP
 attend qu'on soit revenu sur Aujourd'hui), sur la carte du sommet. Un rang perdu garde son message. Peinture partagée avec les cartes :
 `paintWeldPieces(plan: false)`. On écrit « Udarnik », jamais « Oudarnik ».
 
+**Une carte dont le jour est fait quitte la page** (2027-01-01, demande user) : dans la tuile d'Aujourd'hui, une pièce gagnée se soude
+(`kWeldGain`), reste quelques secondes (`kWeldStay`) puis laisse sa place à la prochaine routine à tenir ; toutes tenues = « Tout est soudé
+aujourd'hui » sans carte (`weld-all-done`, tap = l'atelier). `pickWeldCard` rend null dans ce cas.
+
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au
 plancher (une grille de trois par ligne a été essayée puis retirée, décision user). L'échelle avec la semaine et le calendrier reste derrière
