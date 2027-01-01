@@ -1327,7 +1327,7 @@ class TodayViewState extends State<TodayView> {
     if (!logic.metaLoaded || !HoursRankStore.loaded || logic.minimumNow != null) return;
     final level = rankLevelOf(h.activeMin);
     if (logic.noteHoursRank(level)) _rankFound = level;
-    final kept = _noteKept(h);
+    final kept = kRankStoryEnabled ? _noteKept(h) : 0;
     final seen = HoursRankStore.seen;
     if (seen == level) return;
     // Un rang gagné soude sa pièce : il attend qu'on soit revenu sur la page.
@@ -1340,6 +1340,14 @@ class TodayViewState extends State<TodayView> {
       UiSounds.play(rankChangeSound(from: seen, to: level));
       if (discovered && level >= kRankMax) {
         showSummitCard(context, logic, h);
+        return;
+      }
+      if (level > seen && !kRankStoryEnabled) {
+        showRankPiece(context,
+            from: seen,
+            to: level,
+            line: rankChangeLine(from: seen, to: level, activeMin: h.activeMin, discovered: discovered),
+            onSee: () => showWeekHoursSheet(context, logic));
         return;
       }
       if (level > seen) {
@@ -1647,7 +1655,7 @@ class TodayViewState extends State<TodayView> {
       badgesNote: note,
       running: _weldRunning,
       onCard: _openCard,
-      story: !_on(AppModule.analysis) ? null : () => RankStoryRow(story: _storyNow(), onTap: _openStory),
+      story: !kRankStoryEnabled || !_on(AppModule.analysis) ? null : () => RankStoryRow(story: _storyNow(), onTap: _openStory),
       udarnik: !_on(AppModule.analysis)
           ? null
           : () {
