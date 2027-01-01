@@ -220,8 +220,8 @@ Paint _line(Color c, double w) => Paint()
 /// La queue de soudure derrière le point, du blanc au rouge.
 Color _hot(double q) => Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q);
 
-/// Pièce par pièce : le plan en pointillé fin, le contour de la pièce du jour qui se soude, puis ses couleurs.
-/// [v] = pièces posées ; sans [plan], la suite ne se devine pas.
+/// Pièce par pièce : le contour de la prochaine en pointillé fin (jamais les suivantes : la carte ne se devine pas), celui de la pièce du jour qui se soude, puis ses couleurs.
+/// [v] = pièces posées ; sans [plan], même la prochaine reste cachée.
 void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0, bool big = false, bool plan = true}) {
   final n = math.min(art.count, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
   final cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
@@ -238,10 +238,10 @@ void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0,
   if (n >= art.count) return;
   image(n + 1, cool);
 
-  for (var k = n + (frac > 0 ? 1 : 0); plan && k < art.count; k++) {
-    canvas.drawPath(art.plan[k], _line(_kPlan, 1.1));
+  if (frac <= 0) {
+    if (plan) canvas.drawPath(art.plan[n], _line(_kPlan, 1.1));
+    return;
   }
-  if (frac <= 0) return;
 
   final metrics = [for (final p in art.contours[n]) ...p.computeMetrics()];
   final total = metrics.fold(0.0, (s, m) => s + m.length), reach = total * math.min(1.0, frac / kPieceTrace), hot = math.min(40.0, total * .3);
@@ -296,7 +296,7 @@ void _sparks(Canvas canvas, Offset tip, double force) {
   }
 }
 
-/// La carte : son cadre, le plan en pointillé, ce qui est soudé ([at], de 0 à 1) et, pendant la soudure ([arc] > 0), le métal
+/// La carte : son cadre, la prochaine pièce en pointillé, ce qui est soudé ([at], de 0 à 1) et, pendant la soudure ([arc] > 0), le métal
 /// qui rougit, le point lumineux et ses étincelles.
 class WeldCardPainter extends CustomPainter {
   final WeldCard card;
@@ -344,6 +344,8 @@ class WeldCardPainter extends CustomPainter {
     final shapes = weldShapes(card.art?.svg);
     final total = shapes.fold(0.0, (s, x) => s + x.length);
     final reach = total * full, force = arc();
+    // Le pointillé s'arrête à la fin de la prochaine pièce.
+    final next = total * math.min(kWeldStrokes, (full * kWeldStrokes + 1e-6).floor() + 1) / kWeldStrokes;
     final hot = total * .05;
     Offset? tip;
     var s = 0.0;
@@ -351,9 +353,10 @@ class WeldCardPainter extends CustomPainter {
       if (done && shape.fill != null) canvas.drawPath(shape.path, Paint()..color = shape.fill!);
       for (final m in shape.path.computeMetrics()) {
         final to = reach - s;
-        if (to < m.length) {
-          for (var d = math.max(0.0, to); d < m.length; d += 6) {
-            canvas.drawPath(m.extractPath(d, math.min(m.length, d + 2.4)), _line(const Color(0x66D6E8DE), 1.6));
+        final end = math.min(m.length, next - s);
+        if (to < end) {
+          for (var d = math.max(0.0, to); d < end; d += 6) {
+            canvas.drawPath(m.extractPath(d, math.min(end, d + 2.4)), _line(const Color(0x66D6E8DE), 1.6));
           }
         }
         if (to > 0) {
