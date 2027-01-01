@@ -8,7 +8,8 @@ import 'package:productivitwo_v1/utils/week_hours.dart';
 /// au même pourcentage que la cible de 100 h). Un conseil, jamais un blocage. L'objectif reste toujours quelque chose à
 /// construire ; la détente gagnée est une réserve à côté ([reserve]), un droit et pas une consigne (2027-01-01).
 class WeekPriority {
-  /// La partie à faire grandir : bien-être, projets ; détente = la cible de 100 h est tenue ce soir.
+  /// La partie à faire grandir : bien-être seul, ou toutes les heures actives ([HoursKind.active] : projets ET
+  /// bien-être, le rang compte les deux) ; détente = la cible de 100 h est tenue ce soir.
   final HoursKind kind;
 
   /// Ce qu'il reste à faire ; 0 = la journée a fait sa part.
@@ -17,7 +18,7 @@ class WeekPriority {
   /// Le rang visé CE SOIR et celui du moment : le même chiffre que la carte des 7 jours ([DayRule]).
   final int rank, level;
 
-  /// Les projets doivent d'abord repasser devant le sommeil.
+  /// Les heures actives doivent d'abord repasser devant le sommeil.
   final bool behind;
 
   /// La détente gagnée, à prendre quand on veut ; 0 = aucune.
@@ -35,17 +36,25 @@ class WeekPriority {
   String get title {
     if (_top) return 'Cible tenue';
     if (held) return rank < level ? 'Rang $rank ce soir' : 'Rang $rank gardé ce soir';
-    return 'Objectif : ${spanExact(minutes)} ${kind == HoursKind.well ? 'pour toi' : 'sur tes projets'}';
+    return 'Objectif : ${spanExact(minutes)} ${kind == HoursKind.well ? 'pour toi' : 'actives'}';
   }
 
-  /// En haut d'Aujourd'hui, à la place de la date : « −8 h 13 » puis « de projets ». Le moins = un temps qu'il reste
+  /// En haut d'Aujourd'hui, à la place de la date : « −8 h 13 » puis « actives ». Le moins = un temps qu'il reste
   /// à faire et qui descend.
   String get shortTime => _top ? 'Cible' : held ? 'Rang $rank' : '−${spanExact(minutes)}';
   String get shortPart {
     if (_top) return 'tenue';
     if (held) return rank < level ? 'ce soir' : 'gardé ce soir';
-    return kind == HoursKind.well ? 'de bien-être' : 'de projets';
+    return kind == HoursKind.well ? 'de bien-être' : 'actives';
   }
+
+  /// Le temps de cette partie fait baisser le chiffre : le bien-être seul pour son objectif, projets et bien-être sinon.
+  bool countsFor(HoursKind k) => kind == HoursKind.active ? isActiveKind(k) : k == kind;
+
+  /// Ce que le chrono en cours change : « Louange » puis « compte · bien-être » ; null s'il ne fait rien baisser.
+  (String, String)? running(WeekHours h) => held || !countsFor(h.nowKind) || (h.nowName ?? '').isEmpty
+      ? null
+      : (h.nowName!, 'compte · ${h.nowKind == HoursKind.well ? 'bien-être' : 'projets'}');
 
   String get why {
     if (kind == HoursKind.well) return 'Tu passeras alors plus de temps à prendre soin de toi qu’à te détendre.';
@@ -85,7 +94,7 @@ int rankTonight(DayRule day) {
   return keep == day.level && day.kept && next <= kRankMax && day.reachable(next) ? next : keep;
 }
 
-/// Le bien-être d'abord : il compte aussi dans les heures actives, donc il aide les deux règles. Puis les projets, pour
+/// Le bien-être d'abord : il compte aussi dans les heures actives, donc il aide les deux règles. Puis les heures actives, pour
 /// le rang de ce soir ([rankTonight]). Dès que les heures actives dépassent le sommeil, la réserve s'ouvre : la détente
 /// gagnée ([leisureEarned]) moins celle des 7 jours, sans jamais faire passer la détente devant le bien-être.
 WeekPriority weekPriority(WeekHours h, {required DayRule day, required int nightTargetMin}) {

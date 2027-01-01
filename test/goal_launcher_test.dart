@@ -58,11 +58,11 @@ void main() {
   });
 
   List<String> ids(AppLogic l, HoursKind k, {Map<String, String> startOf = const {}, String? running}) =>
-      [for (final r in goalRows(launcherRows(l, DateTime.now()), k, watch: const {}, startOf: startOf, monthMin: const {'cours': 180, 'veille': 60}, runningId: running)) r.a.id];
+      [for (final r in goalRows(launcherRows(l, DateTime.now()), WeekPriority(k, 60), watch: const {}, startOf: startOf, monthMin: const {'cours': 180, 'veille': 60}, runningId: running)) r.a.id];
 
-  test('seulement le côté de l\'objectif, sans les besoins de base', () {
+  test('projets et bien-être pour des heures actives, sinon le seul côté de l\'objectif, sans les besoins de base', () {
     final l = logicOf();
-    expect(ids(l, HoursKind.active).toSet(), {'kingdom', 'compta', 'cours', 'veille'});
+    expect(ids(l, HoursKind.active).toSet(), {'kingdom', 'compta', 'cours', 'veille', 'lire'});
     expect(ids(l, HoursKind.well), ['lire']);
     expect(ids(l, HoursKind.leisure), ['jeux']);
   });
@@ -117,9 +117,10 @@ void main() {
       ),
     ));
     await t.pump();
-    expect(find.text('Objectif : 8 h 12 sur tes projets'), findsOneWidget);
+    expect(find.text('Objectif : 8 h 12 actives'), findsOneWidget);
     expect(find.text('Kingdom'), findsOneWidget);
-    expect(find.text('Lecture'), findsNothing);
+    expect(find.text('Lecture'), findsOneWidget);
+    expect(find.text('Jeux vidéo'), findsNothing);
     if (dir != null) {
       await t.runAsync(() async {
         final img = await (shot.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);

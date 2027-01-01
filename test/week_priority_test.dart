@@ -7,8 +7,8 @@ import 'package:productivitwo_v1/utils/week_priority.dart';
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
 
 void main() {
-  WeekHours h({required int project, required int well, required int sleep, required int leisure}) => WeekHours(
-      activeMin: project + well, wellMin: well, sleepMin: sleep, leisureMin: leisure, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const []);
+  WeekHours h({required int project, required int well, required int sleep, required int leisure, HoursKind now = HoursKind.free, String? name}) => WeekHours(
+      activeMin: project + well, wellMin: well, sleepMin: sleep, leisureMin: leisure, prevActiveMin: 0, leavingMin: 0, dayActive: const [], days: const [], nowKind: now, nowName: name);
 
   // [leaving] = les heures de la semaine passée qui sortent d'ici ce soir ; [left] = ce qu'il reste de la journée.
   DayRule day(WeekHours x, {int leaving = 0, int left = 900}) => DayRule(
@@ -108,13 +108,37 @@ void main() {
         home: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
             child: Scaffold(body: SizedBox(width: 190, child: WeekPriorityTitle(h: x, priority: p(x)))))));
-    expect(find.text('−4 h de projets', findRichText: true), findsOneWidget);
+    expect(find.text('−4 h actives', findRichText: true), findsOneWidget);
     expect(find.text('4 h de détente en réserve'), findsOneWidget);
     expect(find.byIcon(Icons.weekend_rounded), findsOneWidget);
     await t.tap(find.byType(WeekPriorityTitle));
     await t.pumpAndSettle();
     expect(find.text('4 h de détente en réserve'), findsNWidgets(2));
     expect(find.text('56 % de ta cible : 8 h 40 gagnées, 4 h 40 déjà prises sur 7 jours.'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  test('le chrono en cours dit s\'il fait baisser l\'objectif', () {
+    (String, String)? r(HoursKind k, {int leisure = 108}) => () {
+          final x = h(project: 2017, well: 569, sleep: 3078, leisure: leisure, now: k, name: 'Louange');
+          return p(x).running(x);
+        }();
+    expect(r(HoursKind.well), ('Louange', 'compte · bien-être'));
+    expect(r(HoursKind.active), ('Louange', 'compte · projets'));
+    expect([r(HoursKind.sleep), r(HoursKind.leisure), r(HoursKind.free)], [null, null, null]);
+    expect(r(HoursKind.active, leisure: 720), null); // l'objectif est le bien-être
+    expect(r(HoursKind.well, leisure: 720), ('Louange', 'compte · bien-être'));
+  });
+
+  testWidgets('pendant un chrono : ce qui compte, sous l\'objectif, nom long compris', (t) async {
+    final x = h(project: 2640, well: 720, sleep: 3078, leisure: 280, now: HoursKind.well, name: 'Louange et lecture de la Bible du matin');
+    await t.pumpWidget(MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+            child: Scaffold(body: SizedBox(width: 300, child: WeekPriorityTitle(h: x, priority: p(x)))))));
+    expect(find.byKey(const ValueKey('week-priority-running')), findsOneWidget);
+    expect(find.text(' compte · bien-être'), findsOneWidget);
+    expect(find.text('4 h de détente en réserve'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

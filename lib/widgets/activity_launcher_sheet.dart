@@ -33,13 +33,13 @@ typedef LauncherGoal = ({WeekHours hours, WeekPriority priority});
 /// Nombre d'activités proposées pour l'objectif du moment.
 const kGoalActivities = 5;
 
-/// Les activités qui font avancer l'objectif : au programme aujourd'hui d'abord (dans l'ordre des heures), puis celles
+/// Les activités qui font avancer l'objectif (projets et bien-être pour des heures actives) : au programme aujourd'hui d'abord (dans l'ordre des heures), puis celles
 /// à qui il manque le plus de temps sur 7 jours, puis les plus chronométrées sur 30 jours. Jamais un besoin de base,
 /// ni celle qui tourne déjà ; [startOf] = l'heure de leur bloc encore à faire.
-List<LauncherRow> goalRows(List<LauncherRow> rows, HoursKind kind,
+List<LauncherRow> goalRows(List<LauncherRow> rows, WeekPriority goal,
     {required Map<String, ActivityPace> watch, required Map<String, String> startOf, required Map<String, int> monthMin, String? runningId}) {
   final l = rows.where((r) =>
-      r.a.id != runningId && !isBasicNeedName(r.a.name) && hoursKindOfActivity(r.a, leisureActivityIds, wellActivityIds) == kind).toList();
+      r.a.id != runningId && !isBasicNeedName(r.a.name) && goal.countsFor(hoursKindOfActivity(r.a, leisureActivityIds, wellActivityIds))).toList();
   final order = startOf.keys.toList();
   int rank(LauncherRow r) => startOf.containsKey(r.a.id) ? order.indexOf(r.a.id) : order.length;
   l.sort((x, y) {
@@ -486,7 +486,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
     for (final b in blocks) {
       _startOf.putIfAbsent(b.activityId!, () => b.startTime);
     }
-    final rows = goalRows(all, goal.priority.kind,
+    final rows = goalRows(all, goal.priority,
         watch: _watch,
         startOf: _startOf,
         monthMin: minutesByActivity(logic.state.sessions, now.subtract(const Duration(days: 30)), now),

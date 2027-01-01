@@ -3233,6 +3233,11 @@ REMPLACE le calcul par part du jour (`leisureDayShare`, `leisureMinSince`, plafo
 actif / 100 h × (68 h − 7 nuits à la cible de sommeil) (`leisureEarned`) − détente des 7 jours, sans dépasser le bien-être. Nuits de 7 h, 65 h actives :
 65 % de 19 h = 12 h 21, moins 8 h prises = 4 h 21. La feuille de l'objectif dit d'où vient le chiffre (`reserveWhy`).
 
+**L'objectif en heures actives** (même jour, retour user : pendant une louange, « −3 h 34 de projets » descendait) : le rang compte projets ET
+bien-être, donc l'objectif du rang dit « −3 h 34 actives » (en blanc, pas la couleur d'une partie) et sa liste propose les deux (`WeekPriority.countsFor`) ;
+« de bien-être » reste quand la détente l'a rattrapé. Pendant un chrono qui le fait baisser, en petit : « Louange compte · bien-être »
+(`running`, `week-priority-running`). L'app ne choisit pas entre projets et bien-être ; ni sommeil ni détente n'ont d'objectif chiffré.
+
 **L'aiguille qui soude** (2027-01-01, maquette validée « Le cordon ») : pendant un chrono d'heures ACTIVES (projets, bien-être ; jamais sommeil ni
 détente), la pointe soude le bout de la partie en cours : point lumineux, étincelles, l'anneau rougit puis reprend sa couleur
 (`WeldPainter`, `widgets/weld.dart`, couche à part `hours-weld` : le cadran n'est pas redessiné). MÊME battement que le reflet des barres
