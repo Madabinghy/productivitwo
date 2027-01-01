@@ -21,10 +21,12 @@ void main() {
   test('le dessin se trouve par les mots du nom', () {
     expect(activityDrawingOf('Courir'), 'courir');
     expect(activityDrawingOf('Course à pied'), 'courir');
+    expect(activityDrawingOf('Interventions'), 'interventions');
+    expect(activityDrawingOf('Louanges'), 'louanges');
     expect(activityDrawingOf('Courses'), isNull);
     expect(activityDrawingOf('Rénovation maison'), 'renovation');
     expect(activityDrawingOf('Productivitwo'), 'productivitwo');
-    expect(kActivityScenes.keys.toSet(), {'courir', 'renovation', 'productivitwo'});
+    expect(kActivityScenes.keys.toSet(), {'courir', 'renovation', 'productivitwo', 'interventions', 'kingdom', 'motivation', 'louanges', 'contenu'});
   });
 
   test('paliers : 7 pièces à 10 h, 14 à 25, 23 à 50, puis plus rien', () {
