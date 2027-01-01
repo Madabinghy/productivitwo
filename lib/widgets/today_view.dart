@@ -43,6 +43,8 @@ import 'package:productivitwo_v1/utils/objective_progress.dart';
 import 'package:productivitwo_v1/utils/objective_trajectory.dart' show isReadingDue;
 import 'package:productivitwo_v1/widgets/fiche.dart';
 import 'package:productivitwo_v1/widgets/chain_screen.dart';
+import 'package:productivitwo_v1/utils/objective_end.dart' show endedObjectives, isObjectiveEnded;
+import 'package:productivitwo_v1/utils/routine_cover.dart' show livedMinutesOn;
 import 'package:productivitwo_v1/utils/lived_day.dart' show livedDate, livedDayStart, mergeLivedDay, nextYmd;
 import 'package:productivitwo_v1/utils/evening_ledger.dart';
 import 'package:productivitwo_v1/widgets/daily_schedule_view.dart';
@@ -1501,8 +1503,9 @@ class TodayViewState extends State<TodayView> {
   List<Widget> _parallelSection(ColorScheme cs, StakeBoard? stakes) {
     final st = widget.logic.state;
     final now = DateTime.now();
+    final live = [for (final o in _objectives) if (!isObjectiveEnded(o, now)) o];
     final days = buildObjectiveDays(
-      objectives: _objectives,
+      objectives: live,
       activities: st.activeActivities,
       sessions: st.sessions,
       blocks: _liveBlocks,
@@ -1530,10 +1533,9 @@ class TodayViewState extends State<TodayView> {
     final badges = _on(AppModule.game) ? badgesTile(bc?.deck, board) : null;
     return [
       DashboardTiles(
-        program: programTile(_liveBlocks, widget.logic.livedNowMinNow, activities: {for (final a in st.activities) a.id: a}) ??
-            const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme et ajouter un bloc', strip: []),
+        program: _programNow(now),
         objectives: widget.sync == null ? null : objectivesTile([for (final r in ranked) (r.objective.title, r.weekPercent)],
-            readingsDue: _objectives.where((o) => o.status == 'active' && isReadingDue(o, now)).length),
+            readingsDue: live.where((o) => o.status == 'active' && isReadingDue(o, now)).length, ended: _showTomorrow ? 0 : endedObjectives(_objectives, now).length),
         badges: badges,
         weld: badges == null ? null : _weldTile(badges, now),
         perfect: minimumTile(widget.logic) ?? perfectDayTile(bc?.todayFacts()),
@@ -1555,6 +1557,22 @@ class TodayViewState extends State<TodayView> {
         onProjects: () => _openProjectTile(projectTile?.targetId),
       ),
     ];
+  }
+
+  /// Le programme tant qu'il reste un bloc ; ensuite, ou sans programme, ce qui a été fait aujourd'hui.
+  ProgramTile _programNow(DateTime now) {
+    final st = widget.logic.state;
+    final byId = {for (final a in st.activities) a.id: a};
+    final nowMin = widget.logic.livedNowMinNow;
+    final planned = programTile(_liveBlocks, nowMin, activities: byId) ??
+        const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme et ajouter un bloc', strip: []);
+    if (_showTomorrow || programStillRuns(_liveBlocks, nowMin, activities: byId)) return planned;
+    final from = livedDayStart(now, widget.logic.dayStartMin);
+    final ids = {for (final s in st.sessions) if (!s.deleted && (s.endAt ?? now).isAfter(from)) s.activityId};
+    return programDoneTile([
+      for (final id in ids)
+        if (byId[id] case final a? when !isSleepName(a.name)) (a.name, livedMinutesOn(id, st.sessions, now, dayStartMin: widget.logic.dayStartMin)),
+    ], otherwise: planned);
   }
 
   void _openBadges() {

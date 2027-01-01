@@ -19,6 +19,24 @@ ScheduleBlock _b(String id, String start, int dur, {String status = 'pending', S
 void main() {
   final today = DateTime(2026, 10, 29);
 
+  test('sans programme, ou une fois passé : ce qui a été fait aujourd’hui', () {
+    const none = ProgramTile(value: 'Rien de prévu', sub: 'x', strip: []);
+    final t = programDoneTile([('Lecture', 25), ('Guitare', 60), ('Café', 0)], otherwise: none);
+    expect(t.value, '1h25 aujourd’hui');
+    expect(t.sub, 'Guitare, Lecture');
+    expect(t.strip.map((p) => p.durationMin), [60, 25]);
+    expect(programDoneTile(const [], otherwise: none).value, 'Rien de prévu');
+    final blocks = [_b('Cours', '09:00', 60), _b('Sommeil', '22:00', 420)];
+    expect(programStillRuns(blocks, 9 * 60 + 30), isTrue);
+    expect(programStillRuns(blocks, 11 * 60), isFalse, reason: 'le Sommeil ne retient pas la tuile');
+  });
+
+  test('un objectif arrivé à son terme se conclut', () {
+    expect(objectivesTile(const [], ended: 0), isNull);
+    expect(objectivesTile(const [], ended: 1)!.value, '1 à conclure');
+    expect(objectivesTile([('Lire', .9)], ended: 2)!.sub, '2 à conclure · tous au rythme');
+  });
+
   test('PROGRAMME : blocs vivants, faits, en cours et ensuite', () {
     final t = programTile([
       _b('Café', '07:00', 30, status: 'done'),

@@ -945,6 +945,12 @@ au plus. Tap = Ma progression (rangs). Dans chaque tuile de domaine, UN geste di
 « Arrêter … » pendant son chrono, « À jour » quand tout est couvert ; « Dépense » et « Noter le repas » pour Finances et Repas, rien pour la Nuit ni un
 domaine en veille. Lancer garde Organisation ouverte. Le widget iOS ne change pas. Tests : `test/domain_progress_test.dart`.
 
+## Aujourd'hui : ce qui a été fait, ce qui se conclut (2027-01-01)
+
+Tuile PROGRAMME : tant qu'un bloc est en cours ou à venir, elle ne change pas ; ensuite, ou sans programme, elle montre le temps VRAIMENT chronométré
+aujourd'hui (« 4h10 aujourd'hui · Guitare, Lecture », une case de bande par activité, sommeil exclu ; `programDoneTile`, `programStillRuns`) au lieu
+de « Rien de prévu ». Tuile et feuille OBJECTIFS : un objectif arrivé à son terme n'y est plus en retard, il est « à conclure ».
+
 ## Objectif arrivé à son terme (2027-01-01)
 
 Un objectif actif dont l'échéance est passée (`isObjectiveEnded`, le lendemain du dernier jour) restait affiché « en retard » pour toujours. Il sort
