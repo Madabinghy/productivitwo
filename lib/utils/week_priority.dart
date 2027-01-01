@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:productivitwo_v1/utils/hours_rank.dart' show kRankMax, kRestHoursMin;
+import 'package:productivitwo_v1/utils/hours_rank.dart' show kRankMax, kRankStepMin, kRestHoursMin;
 import 'package:productivitwo_v1/utils/rank_plan.dart' show DayRule;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
-/// L'objectif du moment, lu sur les deux barres des 7 jours (règle d'Emeric, revue le 2026-12-31 : la détente se gagne
-/// par part du jour, sans dépasser les 68 h). Un conseil, jamais un blocage. L'objectif reste toujours quelque chose à
+/// L'objectif du moment, lu sur les deux barres des 7 jours (règle d'Emeric, revue le 2027-01-01 : la détente se gagne
+/// au même pourcentage que la cible de 100 h). Un conseil, jamais un blocage. L'objectif reste toujours quelque chose à
 /// construire ; la détente gagnée est une réserve à côté ([reserve]), un droit et pas une consigne (2027-01-01).
 class WeekPriority {
   /// La partie à faire grandir : bien-être, projets ; détente = la cible de 100 h est tenue ce soir.
@@ -17,12 +17,15 @@ class WeekPriority {
   /// Le rang visé CE SOIR et celui du moment : le même chiffre que la carte des 7 jours ([DayRule]).
   final int rank, level;
 
-  /// Les projets doivent d'abord repasser devant le sommeil et la détente du jour.
+  /// Les projets doivent d'abord repasser devant le sommeil.
   final bool behind;
 
   /// La détente gagnée, à prendre quand on veut ; 0 = aucune.
   final int reserve;
-  const WeekPriority(this.kind, this.minutes, {this.rank = 0, this.level = 0, this.behind = false, this.reserve = 0});
+
+  /// D'où vient la réserve, en une phrase ; vide sans réserve.
+  final String reserveWhy;
+  const WeekPriority(this.kind, this.minutes, {this.rank = 0, this.level = 0, this.behind = false, this.reserve = 0, this.reserveWhy = ''});
 
   bool get held => minutes == 0;
   bool get _top => held && rank >= kRankMax;
@@ -47,7 +50,7 @@ class WeekPriority {
   String get why {
     if (kind == HoursKind.well) return 'Tu passeras alors plus de temps à prendre soin de toi qu’à te détendre.';
     if (_top) return '100 h actives sur 7 jours, rien à rattraper.';
-    if (behind) return 'Tu repasseras alors devant ton sommeil et ta détente du jour.';
+    if (behind) return 'Tu repasseras alors devant ton sommeil.';
     if (rank > level) return 'Pour finir la journée au rang $rank, en route vers tes 100 h.';
     if (rank < level) return '${held ? '' : 'Pour finir la journée au rang $rank. '}Le rang $level n’est plus jouable aujourd’hui.';
     return held ? 'Le rang ${level + 1} se jouera un autre jour.' : 'Pour garder le rang $rank ce soir.';
@@ -60,16 +63,16 @@ const kShortNightMin = 30;
 /// Le sommeil à dépasser : celui des 7 jours, avec pour plancher sept nuits à la cible moins une demi-heure.
 int sleepToBeat(int sleepMin, int nightTargetMin) => math.max(sleepMin, 7 * (nightTargetMin - kShortNightMin));
 
-/// La détente d'une journée, épargne comprise, ne dépasse jamais 4 h ; en dessous de 5 min, on n'en propose pas.
-const kLeisureDayMaxMin = 4 * 60;
+/// La cible des heures actives : 100 h sur 7 jours, le dernier rang.
+const kActiveGoalMin = kRankStepMin * kRankMax;
+
+/// En dessous de 5 min, on ne parle pas de détente.
 const kLeisureFloorMin = 5;
 
-/// Ce que la journée peut prendre de détente : un septième de ce que le sommeil laisse dans les 68 h, plus ce qui n'a
-/// pas été pris les jours d'avant ([earlierMin] = détente des 7 jours, sans aujourd'hui), 4 h au plus.
-int leisureDayShare(int sleepMin, int earlierMin) {
-  final share = math.max(0, kRestHoursMin - sleepMin) ~/ 7;
-  return math.min(kLeisureDayMaxMin, share + math.max(0, share * 6 - earlierMin));
-}
+/// La détente gagnée sur 7 jours : ce que les 68 h laissent une fois sept nuits à la cible, au même pourcentage que les
+/// heures actives sur leurs 100 h (65 h actives, nuits de 7 h : 65 % de 19 h = 12 h 21).
+int leisureEarned(int activeMin, int nightTargetMin) =>
+    math.max(0, kRestHoursMin - 7 * nightTargetMin) * math.min(activeMin, kActiveGoalMin) ~/ kActiveGoalMin;
 
 /// Le rang que la journée peut viser : garder le sien, sinon le plus haut encore jouable ; une fois gardé, le suivant
 /// s'il est jouable d'ici la fin de la journée.
@@ -83,21 +86,25 @@ int rankTonight(DayRule day) {
 }
 
 /// Le bien-être d'abord : il compte aussi dans les heures actives, donc il aide les deux règles. Puis les projets, pour
-/// le rang de ce soir ([rankTonight]). La détente gagnée va en réserve : la part du jour, sans dépasser l'avance sur le
-/// sommeil, les 68 h, ni le bien-être. [leisureTodayMin] = la détente déjà prise dans la journée vécue.
-WeekPriority weekPriority(WeekHours h, {required DayRule day, required int nightTargetMin, required int leisureTodayMin}) {
+/// le rang de ce soir ([rankTonight]). Dès que les heures actives dépassent le sommeil, la réserve s'ouvre : la détente
+/// gagnée ([leisureEarned]) moins celle des 7 jours, sans jamais faire passer la détente devant le bien-être.
+WeekPriority weekPriority(WeekHours h, {required DayRule day, required int nightTargetMin}) {
   if (h.wellMin <= h.leisureMin) return WeekPriority(HoursKind.well, h.leisureMin - h.wellMin + 1);
-  final sleep = sleepToBeat(h.sleepMin, nightTargetMin);
-  final lead = h.activeMin - sleep - leisureTodayMin;
-  final credit = [
-    lead,
-    leisureDayShare(sleep, h.leisureMin - leisureTodayMin) - leisureTodayMin,
-    kRestHoursMin - h.sleepMin - h.leisureMin,
-    h.wellMin - h.leisureMin,
-  ].reduce(math.min);
+  final lead = h.activeMin - sleepToBeat(h.sleepMin, nightTargetMin);
   final rank = rankTonight(day);
   final toRank = day.leftFor(rank);
   if (-lead > toRank) return WeekPriority(HoursKind.active, -lead, rank: rank, level: day.level, behind: true);
+  final earned = leisureEarned(h.activeMin, nightTargetMin);
+  final capped = h.wellMin < earned;
+  final left = math.min(earned, h.wellMin) - h.leisureMin;
+  final reserve = lead > 0 && left > kLeisureFloorMin ? left : 0;
   return WeekPriority(toRank == 0 && rank >= kRankMax ? HoursKind.leisure : HoursKind.active, toRank,
-      rank: rank, level: day.level, reserve: credit > kLeisureFloorMin ? credit : 0);
+      rank: rank,
+      level: day.level,
+      reserve: reserve,
+      reserveWhy: reserve == 0
+          ? ''
+          : capped
+              ? 'Autant que ton bien-être sur 7 jours (${spanExact(h.wellMin)}), moins ${spanExact(h.leisureMin)} déjà prises.'
+              : '${math.min(100, h.activeMin * 100 ~/ kActiveGoalMin)} % de ta cible : ${spanExact(earned)} gagnées, ${spanExact(h.leisureMin)} déjà prises sur 7 jours.');
 }

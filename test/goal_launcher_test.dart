@@ -104,7 +104,7 @@ void main() {
             padding: const EdgeInsets.only(top: 20),
             child: ActivityLauncher(
               logic: logicOf(),
-              goal: (hours: hours, priority: weekPriority(hours, day: DayRule(today: DateTime(2026, 12, 31), past: [hours.activeMin, hours.activeMin], done: 0, leftMin: 900, level: rankLevelOf(hours.activeMin)), nightTargetMin: 450, leisureTodayMin: 0)),
+              goal: (hours: hours, priority: weekPriority(hours, day: DayRule(today: DateTime(2026, 12, 31), past: [hours.activeMin, hours.activeMin], done: 0, leftMin: 900, level: rankLevelOf(hours.activeMin)), nightTargetMin: 450)),
               onStart: (a) => started.add(a.id),
               onStartTimed: (_, __) {},
               onDeepWork: (_) {},
@@ -151,7 +151,7 @@ void main() {
           home: Scaffold(
             body: ActivityLauncher(
               logic: logic,
-              goal: (hours: hours, priority: weekPriority(hours, day: DayRule(today: DateTime(2026, 12, 31), past: [hours.activeMin, hours.activeMin], done: 0, leftMin: 900, level: rankLevelOf(hours.activeMin)), nightTargetMin: 450, leisureTodayMin: 0)),
+              goal: (hours: hours, priority: weekPriority(hours, day: DayRule(today: DateTime(2026, 12, 31), past: [hours.activeMin, hours.activeMin], done: 0, leftMin: 900, level: rankLevelOf(hours.activeMin)), nightTargetMin: 450)),
               onStart: (_) {},
               onStartTimed: (_, __) {},
               onDeepWork: (_) {},

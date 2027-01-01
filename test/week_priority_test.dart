@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/hours_rank.dart' show rankLevelOf;
 import 'package:productivitwo_v1/utils/rank_plan.dart' show DayRule;
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -14,14 +13,14 @@ void main() {
   // [leaving] = les heures de la semaine passée qui sortent d'ici ce soir ; [left] = ce qu'il reste de la journée.
   DayRule day(WeekHours x, {int leaving = 0, int left = 900}) => DayRule(
       today: DateTime(2026, 12, 31), past: [leaving, x.activeMin - leaving, 0, 0, 0, 0, 0], done: 0, leftMin: left, level: rankLevelOf(x.activeMin));
-  WeekPriority p(WeekHours x, {int night = 450, int today = 0, int leaving = 0, int left = 900}) => weekPriority(x, day: day(x, leaving: leaving, left: left), nightTargetMin: night, leisureTodayMin: today);
+  WeekPriority p(WeekHours x, {int night = 450, int leaving = 0, int left = 900}) => weekPriority(x, day: day(x, leaving: leaving, left: left), nightTargetMin: night);
 
   test('actif derrière le sommeil seul : les projets, la détente ne compte pas', () {
     final x = p(h(project: 2017, well: 569, sleep: 3078, leisure: 108));
     expect(x.kind, HoursKind.active);
     expect(x.minutes, 492);
     expect(x.shortTime, '−8 h 12');
-    expect(x.why, 'Tu repasseras alors devant ton sommeil et ta détente du jour.');
+    expect(x.why, 'Tu repasseras alors devant ton sommeil.');
   });
 
   test('bien-être derrière la détente : lui d\'abord, même si l\'actif est aussi en retard', () {
@@ -32,23 +31,30 @@ void main() {
   });
 
   test('les deux règles tenues : les projets restent l\'objectif, la détente va en réserve', () {
-    final x = p(h(project: 2640, well: 720, sleep: 3078, leisure: 480));
+    final x = p(h(project: 2640, well: 720, sleep: 3078, leisure: 280)); // 56 h actives
     expect((x.kind, x.minutes, x.reserve), (HoursKind.active, 240, 240));
     expect(x.reserveLabel, '4 h de détente en réserve');
     expect(x.why, 'Pour finir la journée au rang 15, en route vers tes 100 h.');
   });
 
-  test('le soir du 31 décembre : 25 min, pas 12 h', () {
-    final x = p(h(project: 2375, well: 880, sleep: 3200, leisure: 140), today: 30);
-    expect((x.kind, x.reserve, x.shortTime, x.shortPart), (HoursKind.active, 25, '−1 h 45', 'de projets'));
+  test('l\'exemple validé : nuits de 7 h, la détente suit le pourcentage de la cible', () {
+    WeekPriority e(int hours, {int well = 1200, int leisure = 480}) => p(h(project: hours * 60 - well, well: well, sleep: 49 * 60, leisure: leisure), night: 420);
+    expect([for (final x in [45, 50, 65, 80, 100]) e(x).reserve], [0, 90, 261, 432, 660]);
+    expect(e(65).reserveWhy, '65 % de ta cible : 12 h 21 gagnées, 8 h déjà prises sur 7 jours.');
+    expect(e(45).behind, true);
+    expect(leisureEarned(120 * 60, 420), 19 * 60);
+    expect(leisureEarned(3900, 600), 0);
   });
 
-  test('la détente du jour prise : les projets jusqu\'au rang suivant, puis le retard s\'il est plus grand', () {
-    final x = p(h(project: 2375, well: 880, sleep: 3200, leisure: 170), today: 60);
-    expect((x.kind, x.shortTime, x.behind, x.reserve), (HoursKind.active, '−1 h 45', false, 0));
+  test('jamais plus de détente que de bien-être', () {
+    final x = p(h(project: 3300, well: 600, sleep: 49 * 60, leisure: 480), night: 420);
+    expect((x.reserve, x.reserveWhy), (120, 'Autant que ton bien-être sur 7 jours (10 h), moins 8 h déjà prises.'));
+  });
+
+  test('toute la détente gagnée est prise : plus de réserve, l\'objectif ne bouge pas', () {
+    final x = p(h(project: 2375, well: 880, sleep: 3200, leisure: 520));
+    expect((x.kind, x.shortTime, x.behind, x.reserve, x.reserveWhy), (HoursKind.active, '−1 h 45', false, 0, ''));
     expect(x.why, 'Pour finir la journée au rang 14, en route vers tes 100 h.');
-    final late = p(h(project: 2375, well: 880, sleep: 3200, leisure: 300), today: 190);
-    expect((late.minutes, late.behind), (135, true));
   });
 
   test('un seul chiffre pour le rang : celui de ce soir, comme sur la carte', () {
@@ -64,37 +70,16 @@ void main() {
     expect(p(x, leaving: 12).minutes, d.leftFor(16));
   });
 
-  test('la détente épargnée s\'ajoute, 4 h au plus par jour', () {
-    expect(leisureDayShare(3240, 120 * 6), 120);
-    expect(leisureDayShare(3240, 120 * 6 - 50), 170);
-    expect(leisureDayShare(3240, 0), 240);
-    expect(leisureDayShare(3240, 5000), 120);
-    expect(leisureDayShare(4200, 0), 0);
-    expect(p(h(project: 3180, well: 1500, sleep: 3240, leisure: 0)).reserve, 240);
-  });
-
-  test('jamais au-delà de 68 h de sommeil et détente ; à 100 h, la cible est tenue', () {
-    expect(p(h(project: 3180, well: 1500, sleep: 3600, leisure: 450)).reserve, 30);
-    expect(p(h(project: 3180, well: 1500, sleep: 3600, leisure: 480)).reserve, 0);
-    final x = p(h(project: 4500, well: 1500, sleep: 3360, leisure: 720), today: 60);
+  test('à 100 h, la cible est tenue', () {
+    final x = p(h(project: 4500, well: 1500, sleep: 3360, leisure: 720));
     expect((x.held, x.title, '${x.shortTime} ${x.shortPart}'), (true, 'Cible tenue', 'Cible tenue'));
-  });
-
-  test('la détente de la journée vécue : une minute comptée une fois, le chrono en cours compris', () {
-    final from = DateTime(2026, 12, 31, 5), now = DateTime(2026, 12, 31, 17, 30);
-    Session s(String id, DateTime a, DateTime? b) => Session(id: id, activityId: 'jeu', startAt: a, endAt: b);
-    final acts = [Activity(id: 'jeu', name: 'Jeux vidéo', domainId: 'd')];
-    expect(
-        leisureMinSince(from,
-            sessions: [s('1', DateTime(2026, 12, 31, 4), DateTime(2026, 12, 31, 5, 20)), s('2', DateTime(2026, 12, 31, 5, 10), DateTime(2026, 12, 31, 5, 30)), s('3', DateTime(2026, 12, 31, 17), null)],
-            activities: acts, now: now, leisureIds: {'jeu'}),
-        60);
   });
 
   test('l\'objectif atteint fait vraiment basculer la règle', () {
     final a = p(h(project: 2017, well: 569, sleep: 3078, leisure: 108));
-    expect(p(h(project: 2017 + a.minutes, well: 569, sleep: 3078, leisure: 108)).behind, false);
-    expect(p(h(project: 2017 + a.minutes + 6, well: 569, sleep: 3078, leisure: 108)).reserve, 6);
+    final b = p(h(project: 2017 + a.minutes, well: 569, sleep: 3078, leisure: 108));
+    expect((b.behind, b.reserve), (false, 0));
+    expect(p(h(project: 2017 + a.minutes + 1, well: 569, sleep: 3078, leisure: 108)).reserve, leisureEarned(3079, 450) - 108);
   });
 
   test('dormir moins ne fait pas gagner', () {
@@ -118,7 +103,7 @@ void main() {
   });
 
   testWidgets('la détente gagnée en petit sous l\'objectif, même sur un écran étroit', (t) async {
-    final x = h(project: 2640, well: 720, sleep: 3078, leisure: 480);
+    final x = h(project: 2640, well: 720, sleep: 3078, leisure: 280);
     await t.pumpWidget(MaterialApp(
         home: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
@@ -129,6 +114,7 @@ void main() {
     await t.tap(find.byType(WeekPriorityTitle));
     await t.pumpAndSettle();
     expect(find.text('4 h de détente en réserve'), findsNWidgets(2));
+    expect(find.text('56 % de ta cible : 8 h 40 gagnées, 4 h 40 déjà prises sur 7 jours.'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

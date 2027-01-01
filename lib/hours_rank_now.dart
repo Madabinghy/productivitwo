@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
@@ -54,15 +52,7 @@ WeekHours weekHoursNow(AppLogic logic, DateTime now) => weekHours(
 ({WeekPriority priority, int sleep})? weekPriorityNow(AppLogic logic, WeekHours h, {DateTime? now}) {
   if (h.trackedMin == 0 || logic.minimumNow != null) return null;
   final night = sleepTargetMin(sleepActivityOf(logic.state.activities));
-  final at = now ?? DateTime.now();
-  final today = leisureMinSince(
-    livedDayOf(at, logic.dayStartMin).add(Duration(minutes: logic.dayStartMin)),
-    sessions: logic.state.sessions,
-    activities: logic.state.activities,
-    now: at,
-    leisureIds: leisureActivityIds,
-  );
-  return (priority: weekPriority(h, day: dayRuleNow(logic, h, now: at), nightTargetMin: night, leisureTodayMin: math.min(today, h.leisureMin)), sleep: sleepToBeat(h.sleepMin, night));
+  return (priority: weekPriority(h, day: dayRuleNow(logic, h, now: now), nightTargetMin: night), sleep: sleepToBeat(h.sleepMin, night));
 }
 
 DateTime? _startOfLivedDay(String ymd, int dayStartMin) {
