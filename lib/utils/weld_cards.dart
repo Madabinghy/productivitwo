@@ -4,7 +4,7 @@ import 'package:productivitwo_v1/utils/badges_logic.dart' show routineReachedDay
 import 'package:productivitwo_v1/utils/engagement_stats.dart' show ymdOf;
 import 'package:productivitwo_v1/utils/lived_day.dart';
 
-/// Les cartes de routine qui se soudent (maquette validée 2027-01-01) : un jour tenu = un trait, [kWeldStrokes] traits = la
+/// Les cartes de routine qui se soudent (maquette validée 2027-01-01) : un jour tenu = une pièce, [kWeldStrokes] pièces = la
 /// carte est finie et la suivante commence. Un jour manqué n'enlève rien. Rien n'est stocké : tout vient des coches.
 const kWeldStrokes = 7;
 
@@ -23,7 +23,7 @@ class WeldCard {
   final int? onceMin;
   const WeldCard({required this.id, required this.name, this.art, required this.heldDays, required this.today, this.linkedId, this.onceMin});
 
-  /// Traits soudés : une carte finie aujourd'hui reste entière jusqu'à demain.
+  /// Pièces soudées : une carte finie aujourd'hui reste entière jusqu'à demain.
   int get done => today && heldDays % kWeldStrokes == 0 ? kWeldStrokes : heldDays % kWeldStrokes;
   bool get finished => done == kWeldStrokes;
 }
@@ -54,7 +54,7 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
   ];
 }
 
-/// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient de gagner un trait
+/// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient de gagner une pièce
 /// ([heldId]), sinon la plus avancée parmi celles à tenir aujourd'hui, sinon la plus avancée. À égalité, un vrai dessin d'abord.
 WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId}) {
   WeldCard? best(Iterable<WeldCard> l) {
