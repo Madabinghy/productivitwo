@@ -150,9 +150,9 @@ import 'package:productivitwo_v1/siri_service.dart';
 import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/miracle_morning.dart' show MiracleMorning;
 import 'package:productivitwo_v1/widgets/sniper_screen.dart' show showSniperScreen;
-import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
 import 'package:productivitwo_v1/utils/module_journey.dart';
+import 'package:productivitwo_v1/widgets/modules_sheet.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/widgets/ui_sounds_setting.dart';
 
