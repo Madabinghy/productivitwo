@@ -96,9 +96,9 @@ class _Painter extends CustomPainter {
   bool shouldRepaint(covariant _Painter o) => true;
 }
 
-Future<void> showActivityCard(BuildContext context, ActivityCard c) {
+Future<void> showActivityCard(BuildContext context, ActivityCard c, {VoidCallback? onAll}) {
   final h = c.hoursAt(DateTime.now());
-  return showBigCard(context, ActivityCardView(card: c, width: 300), c.name, '${activityCount(h)} · ${activityNext(h).toLowerCase()}', key: const Key('activity-card-big'));
+  return showBigCard(context, ActivityCardView(card: c, width: 300), c.name, '${activityCount(h)} · ${activityNext(h).toLowerCase()}', key: const Key('activity-card-big'), action: onAll == null ? null : ('Toutes mes cartes', onAll));
 }
 
 /// Dans la fiche d'une activité : la carte et ce qu'il lui reste.

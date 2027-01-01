@@ -150,7 +150,8 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
 /// La carte à montrer : celle qu'on soude en ce moment (chrono sur son activité), sinon celle qui vient d'être cochée
 /// ([heldId]), sinon la plus près de son palier parmi celles à tenir aujourd'hui. À égalité, un vrai dessin d'abord. null = tout est tenu :
 /// une carte dont le jour est fait ne reste pas sur la page (retour user 2027-01-01). [skip] = écartées pour aujourd'hui,
-/// [later] = repoussées : elles attendent que les autres soient faites.
+/// [later] = repoussées : elles attendent que les autres soient faites. Une routine déjà tenue dont le chrono repart reste là :
+/// la page montre toujours ce qui est en cours.
 WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId, Set<String> skip = const {}, Set<String> later = const {}}) {
   // Une carte complète n'a plus rien à finir.
   int rank(WeldCard c) => c.complete ? 1000 : c.left;
@@ -166,6 +167,7 @@ WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId,
   final due = cards.where((c) => c.daily && !c.today && !skip.contains(c.id));
   return (runningId == null ? null : best(cards.where((c) => c.weldedBy(runningId) && !c.today))) ??
       cards.where((c) => c.id == heldId).firstOrNull ??
+      (runningId == null ? null : best(cards.where((c) => c.weldedBy(runningId)))) ??
       next(due.where((c) => !later.contains(c.id))) ??
       next(due);
 }

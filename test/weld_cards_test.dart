@@ -10,6 +10,7 @@ import 'package:productivitwo_v1/catalog/routine_catalog.dart';
 import 'package:productivitwo_v1/catalog/routine_scenes.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/sniper.dart';
+import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
@@ -65,6 +66,9 @@ void main() {
     expect(pickWeldCard(const []), isNull);
     // Le jour est fait partout : plus de carte.
     expect(pickWeldCard([c('c', 6, today: true), c('f', 2, today: true)]), isNull);
+    // Son chrono repart alors que son jour est tenu : elle reste la carte montrée.
+    expect(pickWeldCard([...l, c('m', 4, today: true, link: 'motiv')], runningId: 'motiv')!.id, 'm');
+    expect(pickWeldCard(l, runningId: 'rien')!.id, 'b');
   });
 
   test('chaque coche soude sa part de la pièce du jour', () {
@@ -151,7 +155,7 @@ void main() {
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     final key = GlobalKey();
-    Future<void> show(List<WeldCard> cards, {String? running, double scale = 1, bool still = false}) => t.pumpWidget(MaterialApp(
+    Future<void> show(List<WeldCard> cards, {String? running, double scale = 1, bool still = false, ActivityCard? activity}) => t.pumpWidget(MaterialApp(
           theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
           home: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(scale), disableAnimations: still),
@@ -167,7 +171,7 @@ void main() {
                       perfect: const DashTile(label: 'DISCIPLINE', value: 'Il manque 3', sub: 'routines'),
                       badges: const DashTile(label: 'BADGES', value: '2 séries', sub: '', warn: true),
                       weld: WeldCardTile(
-                          cards: cards, runningId: running, runningSince: running == null ? null : DateTime.now().subtract(const Duration(minutes: 9)), note: '2 séries à sauver', warn: true),
+                          cards: cards, activity: activity, runningId: running, runningSince: running == null ? null : DateTime.now().subtract(const Duration(minutes: 9)), note: '2 séries à sauver', warn: true),
                       modeTile: SniperModeTile(plan: const SniperPlan(aimed: [], outOfReach: [], budgetMin: 52), freeMin: 52, label: 'Sniper', wide: true, onTap: () {}),
                     ),
                   ),
@@ -249,6 +253,25 @@ void main() {
     expect(find.text('Planifier ma journée'), findsOneWidget);
     await show([eau(4)]);
     await shot('f');
+
+    // Motivation déjà tenue aujourd'hui, son chrono relancé : la carte de l'activité en cours, jamais une autre routine.
+    final motiv = ActivityCard(id: 'motiv', name: 'Motivation', drawing: 'motivation', closed: const Duration(hours: 12), since: DateTime.now().subtract(const Duration(minutes: 9)));
+    final tenue = WeldCard(id: 'm', name: 'Me motiver', run: 4, today: true, linkedId: 'motiv');
+    await show([tenue, other], running: 'motiv', activity: motiv);
+    expect(find.text('Motivation'), findsOneWidget);
+    expect(find.text('12 h sur 25'), findsOneWidget);
+    expect(find.text('Planifier ma journée'), findsNothing);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.hasRunningAnimations, isTrue);
+    await shot('g');
+    // Une routine à tenir que ce chrono soude garde la place ; sans dessin d'activité, la routine tenue reste là.
+    await show([lecture(13), other], running: 'lire', activity: motiv);
+    expect(find.text('Lecture'), findsOneWidget);
+    await show([tenue, other], running: 'motiv');
+    expect(find.text('Me motiver'), findsOneWidget);
+    await show([tenue, other]);
+    await t.pumpAndSettle();
+    expect(find.text('Planifier ma journée'), findsOneWidget);
 
     // Animations coupées, très grand texte : rien ne bouge, rien ne déborde.
     await show([other], scale: 1.6, still: true);

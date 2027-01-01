@@ -6,7 +6,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_parsing/path_parsing.dart';
 import 'package:productivitwo_v1/catalog/routine_scenes.dart';
+import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
+import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
 import 'package:productivitwo_v1/widgets/weld.dart';
 
@@ -560,12 +562,17 @@ class WeldCardTile extends StatefulWidget {
   /// Reçoit la carte montrée.
   final void Function(WeldCard card)? onTap;
 
+  /// La carte de l'activité chronométrée en ce moment, null sans chrono ou sans dessin. Elle prend la place quand aucune routine
+  /// à tenir ne se soude avec ce chrono (retour user 2027-01-01 : un autre dessin s'affichait après une relance).
+  final ActivityCard? activity;
+  final void Function(ActivityCard card)? onActivity;
+
   /// L'atelier, quand il n'y a plus de carte à montrer.
   final VoidCallback? onAll;
 
   /// Écartées pour aujourd'hui, et repoussées à plus tard.
   final Set<String> skip, later;
-  const WeldCardTile({super.key, this.skip = const {}, this.later = const {}, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.onAll});
+  const WeldCardTile({super.key, this.skip = const {}, this.later = const {}, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.activity, this.onActivity, this.onAll});
 
   @override
   State<WeldCardTile> createState() => _WeldCardTileState();
@@ -667,6 +674,19 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final c = pickWeldCard(widget.cards, runningId: widget.runningId, heldId: _held, skip: widget.skip, later: widget.later);
+    final act = widget.activity;
+    if (act != null && (c == null || (c.id != _held && !weldIsLive(c, widget.runningId)))) {
+      if (_loop.isActive) _loop.stop();
+      final h = act.hoursAt(DateTime.now()), count = activityCount(h), next = activityNext(h);
+      return _tile(
+        label: 'Carte de l’activité en cours · ${act.name}, $count, $next · ${widget.note}',
+        onTap: widget.onActivity == null ? null : () => widget.onActivity!(act),
+        face: ActivityCardView(key: ValueKey('weld-activity-${act.id}'), card: act, width: 66),
+        name: act.name,
+        count: count,
+        state: next,
+      );
+    }
     if (c == null) return _allDone();
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final live = weldIsLive(c, widget.runningId);
@@ -677,9 +697,25 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     }
     double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating && _weld < 1 ? 1 : 0);
     final rest = c.need - c.hits.length, state = !live && c.part > 0 && rest > 0 ? 'encore $rest aujourd’hui' : _stateOf(c, live);
+    return _tile(
+      label: 'Atelier · ${c.name}, ${weldCount(c)}, $state · ${widget.note}',
+      onTap: widget.onTap == null ? null : () => widget.onTap!(c),
+      face: RepaintBoundary(
+        child: CustomPaint(
+          size: const Size(66, 92.4),
+          painter: WeldCardPainter(card: c, at: () => _shown(widget, c), arc: arc, repaint: Listenable.merge([_gain, _beat])),
+        ),
+      ),
+      name: c.name,
+      count: weldCount(c),
+      state: state,
+    );
+  }
+
+  Widget _tile({required String label, VoidCallback? onTap, required Widget face, required String name, required String count, required String state}) {
     return Semantics(
       button: true,
-      label: 'Atelier · ${c.name}, ${weldCount(c)}, $state · ${widget.note}',
+      label: label,
       excludeSemantics: true,
       child: Material(
         color: kBSurface,
@@ -687,25 +723,20 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
         child: InkWell(
           key: const Key('weld-tile'),
           borderRadius: BorderRadius.circular(14),
-          onTap: widget.onTap == null ? null : () => widget.onTap!(c),
+          onTap: onTap,
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kBLine)),
             child: Row(children: [
-              RepaintBoundary(
-                child: CustomPaint(
-                  size: const Size(66, 92.4),
-                  painter: WeldCardPainter(card: c, at: () => _shown(widget, c), arc: arc, repaint: Listenable.merge([_gain, _beat])),
-                ),
-              ),
+              face,
               const SizedBox(width: 9),
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.15, fontWeight: FontWeight.w800, color: kBText)),
+                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.15, fontWeight: FontWeight.w800, color: kBText)),
                   const SizedBox(height: 3),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(weldCount(c),
+                    child: Text(count,
                         key: const Key('weld-count'), maxLines: 1, style: const TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w800, color: Color(0xFFFFB45C))),
                   ),
                   Text(state, maxLines: 2, style: const TextStyle(fontSize: 11, height: 1.2, color: kBText3)),
