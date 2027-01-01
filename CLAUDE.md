@@ -3251,7 +3251,8 @@ flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin =
 (`widgets/workshop_sheet.dart`), plus l'album directement : « Mes badges et mes séries » en tête (= l'album), puis CARTES FINIES (une carte finie une fois y
 reste entière, « finie n fois », `WeldCard.rounds`), EN COURS, À DÉCOUVRIR DANS LE CATALOGUE ; tap = la carte en grand, ou le catalogue. Logique pure
 `weldWorkshop`. Les routines de la semaine ou du mois ont aussi leur carte (une pièce par jour où elles sont faites) mais la tuile ne les propose
-que pendant leur chrono ou après leur coche (`WeldCard.daily`).
+que pendant leur chrono ou après leur coche (`WeldCard.daily`). **Toucher la tuile = SA carte en grand** (même jour, retour user) : `showLiveCard`
+(`LiveWeldCard`) continue la soudure du chrono en direct et pose la pièce si le jour est tenu entre-temps ; « Toutes mes cartes » ouvre l'atelier.
 
 **L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
 fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan

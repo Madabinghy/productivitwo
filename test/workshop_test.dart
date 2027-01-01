@@ -118,6 +118,71 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('la carte du chrono s’ouvre en grand, continue de se souder, puis mène à l’atelier', (t) async {
+    t.view.physicalSize = const Size(1170, 2532);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    final key = GlobalKey(), change = ValueNotifier(0);
+    var held = 2, today = false, all = 0;
+    final run = (id: 'act', since: DateTime.now().subtract(const Duration(minutes: 5)));
+    WeldCard card() => WeldCard(id: 'cafe', name: 'Café', art: art('lecture'), heldDays: held, today: today, linkedId: 'act', onceMin: 10);
+    await t.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 180,
+              height: 112,
+              child: Builder(
+                builder: (ctx) => WeldCardTile(
+                  cards: [card()],
+                  runningId: 'act',
+                  runningSince: run.since,
+                  note: '5 cartes',
+                  onTap: (c) => showLiveCard(ctx, listenable: change, card: c, cards: () => [card()], running: () => run, onAll: () => all++),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    Future<void> settle([int n = 12]) async {
+      for (var i = 0; i < n; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> shot(String name) async {
+      final dir = Platform.environment['SHOT_DIR'];
+      if (dir == null) return;
+      await t.runAsync(() async {
+        final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+        File('$dir/$name.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.byKey(const Key('weld-tile')));
+    await settle(22);
+    expect(find.text('2 sur 7 · la 3e se soude'), findsOneWidget);
+    await shot('carte-direct');
+    held = 3;
+    today = true;
+    change.value++;
+    await settle(40);
+    expect(find.text('3 sur 7 · pièce posée'), findsOneWidget);
+    await shot('carte-posee');
+    await t.tap(find.text('Toutes mes cartes'));
+    await settle();
+    expect(all, 1);
+    expect(find.byKey(const Key('weld-big')), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   test('l’Udarnik a vingt-cinq pièces, chacune avec un contour', () {
     final w = WeldPieces.of(kUdarnikDrawing)!;
     expect((w.count, w.height), (25, 128));

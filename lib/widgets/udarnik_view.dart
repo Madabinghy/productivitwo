@@ -138,7 +138,8 @@ Future<void> showRankPiece(BuildContext context, {required int from, required in
     );
 
 /// Un dessin en grand sur fond sombre, son nom et une ligne ; toucher l'écran = fermer.
-Future<void> showBigCard(BuildContext context, Widget face, String title, String line, {Key key = const Key('workshop-big'), (String, VoidCallback)? action}) => showDialog<void>(
+/// Sans [title], [face] porte déjà son texte.
+Future<void> showBigCard(BuildContext context, Widget face, String? title, String line, {Key key = const Key('workshop-big'), (String, VoidCallback)? action}) => showDialog<void>(
       context: context,
       barrierColor: const Color(0xE6060B09),
       builder: (ctx) => GestureDetector(
@@ -153,10 +154,12 @@ Future<void> showBigCard(BuildContext context, Widget face, String title, String
                 fit: BoxFit.scaleDown,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   face,
-                  const SizedBox(height: 16),
-                  SizedBox(width: 310, child: Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white))),
-                  const SizedBox(height: 4),
-                  Text(line, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _gold)),
+                  if (title != null) ...[
+                    const SizedBox(height: 16),
+                    SizedBox(width: 310, child: Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white))),
+                    const SizedBox(height: 4),
+                    Text(line, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _gold)),
+                  ],
                   if (action != null) ...[
                     const SizedBox(height: 14),
                     OutlinedButton(
