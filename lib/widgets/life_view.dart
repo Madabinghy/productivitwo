@@ -30,6 +30,8 @@ import 'package:productivitwo_v1/widgets/finance_sheet.dart' show kMoneyAccent, 
 import 'package:productivitwo_v1/utils/finances.dart' show accountNow, euros, monthSummary, trackedDays;
 import 'package:productivitwo_v1/widgets/objective_trajectory_sheet.dart' show showObjectiveTrajectorySheet;
 import 'package:productivitwo_v1/widgets/objectives_card.dart';
+import 'package:productivitwo_v1/utils/objective_end.dart';
+import 'package:productivitwo_v1/widgets/objective_end_card.dart';
 import 'package:productivitwo_v1/utils/seasons.dart';
 import 'package:productivitwo_v1/widgets/season_widgets.dart';
 import 'package:productivitwo_v1/widgets/sport_sheet.dart' show showSportSheet, WeightTrajectoryPainter;
@@ -297,7 +299,9 @@ class LifeViewState extends State<LifeView> {
           domains: domains, activities: st.activeActivities, sessions: st.sessions, hits: st.habitHits, now: now, rest: logic.restDomains, windowDays: logic.budgetWindowDays))
         r.domain.id: r,
     };
-    final active = _objectives.where((o) => o.status == 'active').toList();
+    final ended = endedObjectives(_objectives, now);
+    // Un objectif arrivé à son terme attend sa suite en tête de page, plus dans la tuile de son domaine.
+    final active = _objectives.where((o) => o.status == 'active' && !isObjectiveEnded(o, now)).toList();
     final progress = {for (final o in active) o.id: computeObjectiveProgress(o, st.activities, st.sessions, st.habitHits, now)};
     final byDomain = <String, List<StrategicObjective>>{};
     final orphan = <StrategicObjective>[];
@@ -385,6 +389,18 @@ class LifeViewState extends State<LifeView> {
           onOpenBilan: (season) => showSeasonBilanSheet(context, logic: logic, season: season, objectives: _objectives, sync: widget.sync, projects: widget.projects)
               .then((_) => _reloadObjectives()),
         ),
+        if (ended.isNotEmpty) ...[
+          _section(mute, 'À CONCLURE'),
+          for (final o in ended)
+            ObjectiveEndRow(
+              objective: o,
+              path: objectivePath(o, st.sessions, now),
+              onTap: () async {
+                await showObjectiveTrajectorySheet(context, logic: logic, sync: widget.sync, objective: o, projects: widget.projects);
+                _reloadObjectives();
+              },
+            ),
+        ],
         _section(mute, 'CETTE SEMAINE'),
         WeekStatsView(logic: logic, sync: widget.sync, badges: widget.badges, onOpenDomain: (d, {focus = 'time'}) => widget.onOpenDomain(d), onManageDomains: widget.onManageDomains, onlyWeekLine: true),
         _section(mute, 'MES DOMAINES', right: 'appui long = nature'),

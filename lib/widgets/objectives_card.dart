@@ -14,7 +14,9 @@ import 'package:productivitwo_v1/utils/palier_colors.dart';
 import 'package:productivitwo_v1/utils/duration_fmt.dart';
 import 'package:productivitwo_v1/utils/objective_progress.dart';
 import 'package:productivitwo_v1/utils/objective_trajectory.dart';
+import 'package:productivitwo_v1/utils/objective_end.dart';
 import 'package:productivitwo_v1/widgets/objective_edit_sheet.dart';
+import 'package:productivitwo_v1/widgets/objective_end_card.dart';
 import 'package:productivitwo_v1/widgets/moment_item.dart';
 import 'package:productivitwo_v1/widgets/objective_moment_card.dart';
 import 'package:productivitwo_v1/widgets/objective_trajectory_sheet.dart';
@@ -55,8 +57,15 @@ class _ObjectivesCardState extends State<ObjectivesCard> {
   bool _showArchived = false;
 
   List<StrategicObjective> get _active => _all.where((o) => o.status == 'active').toList();
-  List<StrategicObjective> get _coups => _active.where((o) => o.isTactical).toList()..sort((a, b) => comparePct(_pctOf(a), _pctOf(b)));
-  List<StrategicObjective> get _strategic => _active.where((o) => !o.isTactical).toList()..sort((a, b) => comparePct(_pctOf(a), _pctOf(b)));
+  /// Échéance passée, suite à choisir : en tête, hors des deux listes.
+  List<StrategicObjective> get _ended => endedObjectives(_all, DateTime.now());
+  List<StrategicObjective> get _running {
+    final now = DateTime.now();
+    return _active.where((o) => !isObjectiveEnded(o, now)).toList();
+  }
+
+  List<StrategicObjective> get _coups => _running.where((o) => o.isTactical).toList()..sort((a, b) => comparePct(_pctOf(a), _pctOf(b)));
+  List<StrategicObjective> get _strategic => _running.where((o) => !o.isTactical).toList()..sort((a, b) => comparePct(_pctOf(a), _pctOf(b)));
 
   /// Pourcentage d'une ligne (même lecture que `_row`) : temps investi sur
   /// l'attendu à ce jour, sinon la jauge hebdo, sinon 100.
@@ -155,6 +164,15 @@ class _ObjectivesCardState extends State<ObjectivesCard> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_ended case final ended when ended.isNotEmpty) ...[
+          ListSectionTitle('À CONCLURE · ${ended.length}'),
+          for (final o in ended)
+            ObjectiveEndRow(
+              objective: o,
+              path: objectivePath(o, _sessionsCache ?? widget.logic.state.sessions, DateTime.now()),
+              onTap: () => _showDetail(o),
+            ),
+        ],
         // Coups tactiques (Modes et coups lot 3) : 3 à 10 jours, une cible, au-dessus des stratégiques.
         ListSectionTitle('RUSHS · ${_coups.length}', action: '+ Lancer un rush', onAction: _newCoup),
         if (_coups.isEmpty)

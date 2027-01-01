@@ -935,6 +935,14 @@ attente » / « Données non envoyées » ; bandeau `SyncBanner` après 10 min d
 `showSyncSheet` (`widgets/sync_status.dart`) : compte, erreur, « Envoyer maintenant » (`retryPush`), sauvegarde, journal. Ne jamais remettre un
 `catch` vide sur un envoi. Tests : `test/sync_status_test.dart`.
 
+## Objectif arrivé à son terme (2027-01-01)
+
+Un objectif actif dont l'échéance est passée (`isObjectiveEnded`, le lendemain du dernier jour) restait affiché « en retard » pour toujours. Il sort
+des tuiles et de la liste pour une section « À CONCLURE » en tête d'Organisation et de la feuille Objectifs (`ObjectiveEndRow`). Sa fiche s'ouvre sur
+`ObjectiveEndCard` : le chemin parcouru d'abord (`objectivePath`, `utils/objective_end.dart` : « 65 % du chemin parcouru », ou « Cible atteinte »), puis
+la suite : Atteint · Continuer (date à choisir) · Archiver. Jamais « échoué ». En cours de route, la fiche dit « À ce rythme, … vers le … »
+(`projectedTargetDay` : au moins une semaine de relevés, seulement si on avance). Tests : `test/objective_end_test.dart`.
+
 ## Paramètres rangés par sujet (2027-01-01)
 
 Une vingtaine de réglages à plat : plus personne ne s'y retrouvait. `_showSettingsSheet` = Mes modules · Ma journée · Notifications et sons ·

@@ -12,7 +12,9 @@ import 'package:productivitwo_v1/utils/duration_fmt.dart';
 import 'package:productivitwo_v1/utils/objective_progress.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart' show ymdDashOf;
 import 'package:productivitwo_v1/utils/objective_trajectory.dart';
+import 'package:productivitwo_v1/utils/objective_end.dart';
 import 'package:productivitwo_v1/widgets/objective_edit_sheet.dart';
+import 'package:productivitwo_v1/widgets/objective_end_card.dart';
 
 const _accent = Color(0xFF00897B);
 const _good = Color(0xFF43A047);
@@ -149,6 +151,12 @@ class _TrajectorySheetState extends State<_TrajectorySheet> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  /// Continuer un objectif arrivé à son terme : nouvelle échéance, départ et relevés gardés.
+  Future<void> _extend(DateTime end) async {
+    o.endDate = end;
+    await _save();
+  }
+
   Future<void> _addReading() async {
     final m = o.metric;
     if (m == null) return;
@@ -258,6 +266,15 @@ class _TrajectorySheetState extends State<_TrajectorySheet> {
                 children: [
                   _header(cs),
                   const SizedBox(height: 18),
+                  if (isObjectiveEnded(o, DateTime.now())) ...[
+                    ObjectiveEndCard(
+                      path: objectivePath(o, _sessions ?? widget.logic.state.sessions, DateTime.now()),
+                      onDone: () => _setStatus('done'),
+                      onExtend: _extend,
+                      onArchive: () => _setStatus('archived'),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   // Le graphique d'abord (demande user 2026-10) : le résultat
                   // est ce qu'on vient voir, les jauges de moyens suivent.
                   _resultSection(cs),
@@ -276,8 +293,10 @@ class _TrajectorySheetState extends State<_TrajectorySheet> {
                   _weekSection(cs),
                   const SizedBox(height: 18),
                   Row(children: [
-                    TextButton(onPressed: () => _setStatus('done'), child: const Text('Atteint 🎉')),
-                    TextButton(onPressed: () => _setStatus('archived'), child: const Text('Archiver')),
+                    if (!isObjectiveEnded(o, DateTime.now())) ...[
+                      TextButton(onPressed: () => _setStatus('done'), child: const Text('Atteint 🎉')),
+                      TextButton(onPressed: () => _setStatus('archived'), child: const Text('Archiver')),
+                    ],
                     const Spacer(),
                     FilledButton.tonal(onPressed: _edit, child: const Text('Éditer')),
                   ]),
@@ -502,6 +521,13 @@ class _TrajectorySheetState extends State<_TrajectorySheet> {
           r.delta > 0 ? '${_withUnit(r.delta)} d\'avance' : '${_withUnit(-r.delta)} de retard',
           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
         ),
+      if (projectedTargetDay(o) case final day? when !isObjectiveEnded(o, DateTime.now()))
+        Text('À ce rythme, ${_withUnit(m.targetValue)} vers le ${_dateFr(day)}',
+            key: const ValueKey('objective-projection'),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: o.endDate != null && day.isAfter(o.endDate!) ? _warn : _good)),
       if (t.daysSinceReading != null)
         Text(
           () {
