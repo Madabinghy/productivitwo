@@ -5,6 +5,7 @@ import 'package:productivitwo_v1/now_choice_now.dart';
 import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/now_choice.dart';
+import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:productivitwo_v1/widgets/now_choice_line.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
@@ -1598,6 +1599,7 @@ class TodayViewState extends State<TodayView> {
     final cards = _weldNow(now);
     if (!cards.any((c) => c.daily)) return null;
     final open = _weldRunning();
+    final running = open == null ? null : widget.logic.state.activities.where((a) => a.id == open.id).firstOrNull;
     final note = badges.warn ? '${badges.value} à sauver' : (badges.sub.startsWith('ce soir') ? '${badges.value} ce soir' : badges.value);
     return WeldCardTile(
       cards: cards,
@@ -1607,6 +1609,8 @@ class TodayViewState extends State<TodayView> {
       warn: badges.warn,
       skip: widget.logic.nowDoneSet(widget.logic.livedYmdNow),
       later: laterCards(widget.logic),
+      activity: running == null ? null : activityCardOf(running, widget.logic.state.sessions),
+      onActivity: (c) => showActivityCard(context, c, onAll: () => _openWorkshop(note)),
       onAll: () => _openWorkshop(note),
       onTap: (c) => _openCard(c, onAll: () => _openWorkshop(note)),
     );

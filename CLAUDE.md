@@ -3385,6 +3385,9 @@ stocké (`utils/activity_cards.dart`, seul endroit des paliers). Ni sommeil ni r
 les mots du nom (`_kWords`). Dessins `lib/catalog/activity_scenes.dart` (fabriqués par script, ne pas retoucher à la main). Écrans : MES ACTIVITÉS
 en tête de l'atelier, SA CARTE dans la fiche d'activité, en grand au toucher ; soudure en direct pendant le chrono
 (`widgets/activity_card_view.dart`). Ajouter un dessin = sa scène + ses mots. Tests : `test/activity_cards_test.dart`.
+**La tuile d'Aujourd'hui suit le chrono** (même jour, bug user : Motivation relancée, « Lire la Bible » s'affichait) : chrono en cours = la routine
+encore à tenir qu'il soude, sinon la carte de l'activité (`WeldCardTile.activity`, tap = en grand + « Toutes mes cartes »), sinon la routine liée même
+déjà tenue (`pickWeldCard`) ; la prochaine routine à tenir seulement sans chrono, ou si rien n'est dessiné pour lui.
 
 **L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
 fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan
