@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart';
@@ -10,6 +11,7 @@ import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/utils/week_priority.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader;
+import 'package:productivitwo_v1/widgets/weld.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, hoursKindInk, kRankGold;
 
 /// Les heures actives sur l'échelle des rangs, les 25 rangs (100 h), en UNE barre à deux couleurs (maquette validée 2026-12-29, choix B) :
@@ -101,7 +103,7 @@ class _SidesPainter extends CustomPainter {
   final int? goal;
   final Color projectCol, wellCol;
   final HoursKind running;
-  final Animation<double>? t;
+  final ValueListenable<double>? t;
   _SidesPainter(this.project, this.well, this.projectCol, this.wellCol, {this.goal, required this.running, this.t}) : super(repaint: t);
 
   @override
@@ -135,12 +137,11 @@ class _SidesPainter extends CustomPainter {
 
 /// Le reflet (animation A, maquette validée 2026-12-30) : quand un chrono tourne, une lumière glisse dans la partie
 /// qui se remplit, vers là où elle grandit, et le point de sa légende bat. Rien ne tourne = rien ne bouge.
-const kReflectLoop = Duration(milliseconds: 2400);
-
+/// Son battement est celui de la soudure de la jauge (`weld.dart`).
 /// Donne à [builder] le battement du reflet tant que [on] ; null = à l'arrêt, ou animations coupées sur l'appareil.
 class _Running extends StatefulWidget {
   final bool on;
-  final Widget Function(BuildContext context, Animation<double>? t) builder;
+  final Widget Function(BuildContext context, ValueListenable<double>? t) builder;
   const _Running({required this.on, required this.builder});
 
   @override
@@ -148,12 +149,16 @@ class _Running extends StatefulWidget {
 }
 
 class _RunningState extends State<_Running> with SingleTickerProviderStateMixin {
-  late final _loop = AnimationController(vsync: this, duration: kReflectLoop);
+  final _phase = ValueNotifier<double>(0);
+  late final _loop = createTicker((_) => _phase.value = reflectBeats() % 1);
   bool _moves = false;
 
   void _sync() {
     _moves = widget.on && !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
-    if (_moves && !_loop.isAnimating) _loop.repeat();
+    if (_moves && !_loop.isActive) {
+      _phase.value = reflectBeats() % 1;
+      _loop.start();
+    }
     if (!_moves) _loop.stop();
   }
 
@@ -172,25 +177,25 @@ class _RunningState extends State<_Running> with SingleTickerProviderStateMixin 
   @override
   void dispose() {
     _loop.dispose();
+    _phase.dispose();
     super.dispose();
   }
 
   // À part du reste de la carte : seule la barre se redessine à chaque image.
   @override
-  Widget build(BuildContext context) => RepaintBoundary(child: widget.builder(context, _moves ? _loop : null));
+  Widget build(BuildContext context) => RepaintBoundary(child: widget.builder(context, _moves ? _phase : null));
 }
 
 /// Le reflet dans la partie qui va de [from] à [to]. Sans battement ([t] null) : la partie est seulement plus claire.
-void _reflect(Canvas canvas, double from, double to, double height, Animation<double>? t) {
+void _reflect(Canvas canvas, double from, double to, double height, ValueListenable<double>? t) {
   if (to - from < 1) return;
   final part = Rect.fromLTRB(from, 0, to, height);
   if (t == null) {
     canvas.drawRect(part, Paint()..color = Colors.white.withValues(alpha: .3));
     return;
   }
-  const slide = Cubic(.4, 0, .5, 1);
-  if (t.value >= .75) return;
-  final band = part.shift(Offset(part.width * (-.75 + 1.45 * slide.transform(t.value / .75)), 0));
+  if (t.value >= kReflectEnd) return;
+  final band = part.shift(Offset(part.width * reflectShift(t.value), 0));
   canvas.save();
   canvas.clipRect(part);
   canvas.drawRect(
@@ -198,7 +203,7 @@ void _reflect(Canvas canvas, double from, double to, double height, Animation<do
       Paint()
         ..shader = const LinearGradient(
           colors: [Color(0x00FFFFFF), Color(0x9CFFFFFF), Color(0x00FFFFFF)],
-          stops: [.35, .62, .72],
+          stops: [.35, kReflectPeak, .72],
         ).createShader(band));
   canvas.restore();
 }
@@ -206,7 +211,7 @@ void _reflect(Canvas canvas, double from, double to, double height, Animation<do
 /// Le point de la légende ; celui de la partie en cours émet un rond qui s'éteint.
 class _DotPainter extends CustomPainter {
   final Color color;
-  final Animation<double>? t;
+  final ValueListenable<double>? t;
   _DotPainter(this.color, this.t) : super(repaint: t);
 
   @override
@@ -228,7 +233,7 @@ class _DotPainter extends CustomPainter {
 void _split(Canvas canvas, double x, double height) => canvas.drawRect(Rect.fromLTWH(x - 1.5, 0, 3, height), Paint()..color = const Color(0xFFF2FBF6));
 
 /// « ● Projets 28 h » : une part d'une barre, à sa couleur.
-Widget _part(String key, String label, HoursKind kind, int min, WeekHours h, Animation<double>? t) => Row(mainAxisSize: MainAxisSize.min, children: [
+Widget _part(String key, String label, HoursKind kind, int min, WeekHours h, ValueListenable<double>? t) => Row(mainAxisSize: MainAxisSize.min, children: [
       CustomPaint(size: const Size.square(8), painter: _DotPainter(hoursKindColor(kind, h), kind == h.nowKind ? t : null)),
       const SizedBox(width: 6),
       Text.rich(
@@ -281,7 +286,7 @@ class _RestPainter extends CustomPainter {
   final int sleep, leisure;
   final Color sleepCol, leisureCol;
   final HoursKind running;
-  final Animation<double>? t;
+  final ValueListenable<double>? t;
   _RestPainter(this.sleep, this.leisure, this.sleepCol, this.leisureCol, {required this.running, this.t}) : super(repaint: t);
 
   @override

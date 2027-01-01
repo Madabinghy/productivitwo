@@ -3224,6 +3224,12 @@ bien-être − détente ; avance et part sont comptées moins la détente de la 
 jusqu'au rang suivant, ou le retard sur le sommeil s'il est plus grand ; à 100 h, « Cible tenue » (seul cas de la coche). Projets et bien-être
 s'écrivent avec un moins (temps qui reste), la détente sans moins avec un canapé (une coche se lisait comme déjà prise).
 
+**L'aiguille qui soude** (2027-01-01, maquette validée « Le cordon ») : pendant un chrono d'heures ACTIVES (projets, bien-être ; jamais sommeil ni
+détente), la pointe soude le bout de la partie en cours : point lumineux, étincelles, l'anneau rougit puis reprend sa couleur
+(`WeldPainter`, `widgets/weld.dart`, couche à part `hours-weld` : le cadran n'est pas redessiné). MÊME battement que le reflet des barres
+(`reflectBeats`, 2,4 s, sur l'horloge des images) : la soudure part quand la lumière touche le bout de la partie (`kWeldFrom`). Rien tant que
+l'aiguille bouge, ni animations coupées. Boucle sans fin : `pump`, jamais `pumpAndSettle`, dans un test où un chrono actif tourne.
+
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au
 plancher (une grille de trois par ligne a été essayée puis retirée, décision user). L'échelle avec la semaine et le calendrier reste derrière
