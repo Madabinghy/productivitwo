@@ -3223,6 +3223,9 @@ REMPLACE « Objectif tenu, profite ». Bien-être d'abord comme avant ; puis la 
 bien-être − détente ; avance et part sont comptées moins la détente de la journée vécue (`leisureMinSince`). À 5 min ou moins : projets
 jusqu'au rang suivant, ou le retard sur le sommeil s'il est plus grand ; à 100 h, « Cible tenue » (seul cas de la coche). Projets et bien-être
 s'écrivent avec un moins (temps qui reste), la détente sans moins avec un canapé (une coche se lisait comme déjà prise).
+**La détente en réserve** (2027-01-01, retour user : « 4 h de détente » affiché tout le temps se lisait comme une incitation à s'arrêter) : REMPLACE la
+détente comme objectif. En grand, toujours quelque chose à construire (bien-être, sinon projets ; « Cible tenue » à 100 h) ; en petit dessous, « 4 h de
+détente en réserve » (`WeekPriority.reserve`, `week-priority-reserve`, même calcul qu'avant) : un droit, jamais une consigne. Aussi dans la feuille.
 
 **L'aiguille qui soude** (2027-01-01, maquette validée « Le cordon ») : pendant un chrono d'heures ACTIVES (projets, bien-être ; jamais sommeil ni
 détente), la pointe soude le bout de la partie en cours : point lumineux, étincelles, l'anneau rougit puis reprend sa couleur

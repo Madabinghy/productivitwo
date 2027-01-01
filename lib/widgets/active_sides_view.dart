@@ -313,7 +313,7 @@ class _RestPainter extends CustomPainter {
 }
 
 /// L'objectif du moment en court, à la place de la date en haut d'Aujourd'hui (demande user 2026-12-30) :
-/// « −8 h 13 de projets », « 25 min de détente ». Toucher = l'objectif en entier, avec sa raison.
+/// « −8 h 13 de projets », et la détente gagnée en petit dessous. Toucher = l'objectif en entier, avec sa raison.
 class WeekPriorityTitle extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
@@ -328,7 +328,7 @@ class WeekPriorityTitle extends StatelessWidget {
     final ink = cs.brightness == Brightness.dark ? hoursKindInk(priority.kind, h) : hoursKindColor(priority.kind, h);
     return Semantics(
       button: true,
-      label: '${priority.title}. ${priority.why}',
+      label: '${priority.title}. ${priority.why}${priority.reserve > 0 ? ' ${priority.reserveLabel}.' : ''}',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -339,24 +339,55 @@ class WeekPriorityTitle extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              // La coche se lisait comme une détente déjà prise (2026-12-31) : le canapé dit « à prendre ».
-              Icon(priority.held ? Icons.check_circle_rounded : priority.kind == HoursKind.leisure ? Icons.weekend_rounded : Icons.flag_rounded, size: 24, color: ink),
-              const SizedBox(width: 6),
-              Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: priority.shortTime, style: TextStyle(color: cs.onSurface)),
-                  TextSpan(text: ' ${priority.shortPart}', style: TextStyle(color: ink)),
-                ]),
-                maxLines: 1,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.3),
-              ),
-            ]),
-          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(priority.held ? Icons.check_circle_rounded : Icons.flag_rounded, size: 24, color: ink),
+                const SizedBox(width: 6),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: priority.shortTime, style: TextStyle(color: cs.onSurface)),
+                    TextSpan(text: ' ${priority.shortPart}', style: TextStyle(color: ink)),
+                  ]),
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.3),
+                ),
+              ]),
+            ),
+            if (priority.reserve > 0) _ReserveLine(h: h, priority: priority, indent: 4),
+          ]),
         ),
+      ),
+    );
+  }
+}
+
+/// La détente gagnée, discrète : « 4 h de détente en réserve » (un droit, jamais l'objectif).
+class _ReserveLine extends StatelessWidget {
+  final WeekHours h;
+  final WeekPriority priority;
+  final double indent;
+  const _ReserveLine({required this.h, required this.priority, this.indent = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ink = cs.brightness == Brightness.dark ? hoursKindInk(HoursKind.leisure, h) : hoursKindColor(HoursKind.leisure, h);
+    return Padding(
+      padding: EdgeInsets.only(left: indent, top: 2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.weekend_rounded, size: 16, color: ink),
+          const SizedBox(width: 10),
+          Text(priority.reserveLabel,
+              key: const ValueKey('week-priority-reserve'),
+              maxLines: 1,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurface.withValues(alpha: .7))),
+        ]),
       ),
     );
   }
@@ -379,6 +410,7 @@ class WeekPriorityLine extends StatelessWidget {
             Text(priority.why,
                 key: const ValueKey('week-priority-why'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7))),
+            if (priority.reserve > 0) _ReserveLine(h: h, priority: priority),
           ]),
         ),
       ]);

@@ -4,12 +4,13 @@ import 'package:productivitwo_v1/utils/hours_rank.dart' show kRankMax, kRankStep
 import 'package:productivitwo_v1/utils/week_hours.dart';
 
 /// L'objectif du moment, lu sur les deux barres des 7 jours (règle d'Emeric, revue le 2026-12-31 : la détente se gagne
-/// par part du jour, sans dépasser les 68 h). Un conseil, jamais un blocage.
+/// par part du jour, sans dépasser les 68 h). Un conseil, jamais un blocage. L'objectif reste toujours quelque chose à
+/// construire ; la détente gagnée est une réserve à côté ([reserve]), un droit et pas une consigne (2027-01-01).
 class WeekPriority {
-  /// La partie à faire grandir : bien-être, projets ; détente = du temps à prendre, ou la cible tenue (0 minute).
+  /// La partie à faire grandir : bien-être, projets ; détente = la cible de 100 h est tenue.
   final HoursKind kind;
 
-  /// Ce qu'il reste à faire ; pour la détente, ce qu'on peut prendre maintenant.
+  /// Ce qu'il reste à faire.
   final int minutes;
 
   /// Le rang visé et ce qui l'en sépare ; null quand il n'y a plus de rang à gagner.
@@ -18,23 +19,28 @@ class WeekPriority {
 
   /// Les projets doivent d'abord repasser devant le sommeil et la détente du jour.
   final bool behind;
-  const WeekPriority(this.kind, this.minutes, {this.nextRank, this.toNextRank = 0, this.behind = false});
 
-  bool get held => kind == HoursKind.leisure && minutes == 0;
+  /// La détente gagnée, à prendre quand on veut ; 0 = aucune.
+  final int reserve;
+  const WeekPriority(this.kind, this.minutes, {this.nextRank, this.toNextRank = 0, this.behind = false, this.reserve = 0});
+
+  bool get held => kind == HoursKind.leisure;
+
+  String get reserveLabel => '${spanExact(reserve)} de détente en réserve';
 
   String get title => switch (kind) {
         HoursKind.well => 'Objectif : ${spanExact(minutes)} pour toi',
         HoursKind.active => 'Objectif : ${spanExact(minutes)} sur tes projets',
-        _ => held ? 'Cible tenue' : 'Ta détente du jour : ${spanExact(minutes)}',
+        _ => 'Cible tenue',
       };
 
   /// En haut d'Aujourd'hui, à la place de la date : « −8 h 13 » puis « de projets ». Le moins = un temps qu'il reste
-  /// à faire et qui descend ; la détente est un temps gagné, sans moins.
-  String get shortTime => held ? 'Cible' : '${kind == HoursKind.leisure ? '' : '−'}${spanExact(minutes)}';
+  /// à faire et qui descend.
+  String get shortTime => held ? 'Cible' : '−${spanExact(minutes)}';
   String get shortPart => switch (kind) {
         HoursKind.well => 'de bien-être',
         HoursKind.active => 'de projets',
-        _ => held ? 'tenue' : 'de détente',
+        _ => 'tenue',
       };
 
   String get why => switch (kind) {
@@ -42,9 +48,7 @@ class WeekPriority {
         HoursKind.active => behind
             ? 'Tu repasseras alors devant ton sommeil et ta détente du jour.'
             : 'Pour le rang $nextRank, en route vers tes 100 h.',
-        _ => held
-            ? '100 h actives sur 7 jours, rien à rattraper.'
-            : 'À prendre quand tu veux.${nextRank == null ? '' : ' Sinon, ${spanExact(toNextRank)} de projets pour le rang $nextRank.'}',
+        _ => '100 h actives sur 7 jours, rien à rattraper.',
       };
 }
 
@@ -65,9 +69,9 @@ int leisureDayShare(int sleepMin, int earlierMin) {
   return math.min(kLeisureDayMaxMin, share + math.max(0, share * 6 - earlierMin));
 }
 
-/// Le bien-être d'abord : il compte aussi dans les heures actives, donc il aide les deux règles. Puis la détente
-/// gagnée : la part du jour, sans dépasser l'avance sur le sommeil, les 68 h, ni le bien-être. Sinon les projets,
-/// jusqu'au rang suivant. [leisureTodayMin] = la détente déjà prise dans la journée vécue.
+/// Le bien-être d'abord : il compte aussi dans les heures actives, donc il aide les deux règles. Puis les projets,
+/// jusqu'au rang suivant. La détente gagnée va en réserve : la part du jour, sans dépasser l'avance sur le sommeil,
+/// les 68 h, ni le bien-être. [leisureTodayMin] = la détente déjà prise dans la journée vécue.
 WeekPriority weekPriority(WeekHours h, {required int nightTargetMin, required int leisureTodayMin}) {
   if (h.wellMin <= h.leisureMin) return WeekPriority(HoursKind.well, h.leisureMin - h.wellMin + 1);
   final sleep = sleepToBeat(h.sleepMin, nightTargetMin);
@@ -81,7 +85,7 @@ WeekPriority weekPriority(WeekHours h, {required int nightTargetMin, required in
   final top = h.activeMin >= kRankMax * kRankStepMin;
   final rank = top ? null : h.activeMin ~/ kRankStepMin + 1;
   final toRank = top ? 0 : rank! * kRankStepMin - h.activeMin;
-  if (credit > kLeisureFloorMin) return WeekPriority(HoursKind.leisure, credit, nextRank: rank, toNextRank: toRank);
+  final reserve = credit > kLeisureFloorMin ? credit : 0;
   if (-lead > toRank) return WeekPriority(HoursKind.active, -lead, nextRank: rank, toNextRank: toRank, behind: true);
-  return top ? const WeekPriority(HoursKind.leisure, 0) : WeekPriority(HoursKind.active, toRank, nextRank: rank, toNextRank: toRank);
+  return WeekPriority(top ? HoursKind.leisure : HoursKind.active, toRank, nextRank: rank, toNextRank: toRank, reserve: reserve);
 }
