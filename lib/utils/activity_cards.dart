@@ -26,6 +26,11 @@ const _kWords = <String, List<String>>{
   'etudes': ['etude', 'etudes', 'etudier', 'bible', 'biblique'],
   'soins': ['soin', 'soins', 'hygiene', 'toilette'],
   'cuisiner': ['cuisiner', 'cuisine'],
+  'reseau': ['reseau', 'reseaux', 'reseautage', 'networking'],
+  'mangas': ['manga', 'mangas', 'anime', 'animes', 'bande dessinee'],
+  'sorties': ['sortie', 'sorties', 'sortir', 'cinema'],
+  'exterieur': ['exterieur', 'exterieurs', 'jardin', 'jardinage', 'jardiner'],
+  'vaisselle': ['vaisselle'],
 };
 
 String _plain(String s) => ' ${s.toLowerCase().replaceAll(RegExp('[éèêë]'), 'e').replaceAll(RegExp('[àâ]'), 'a').replaceAll(RegExp('[îï]'), 'i').replaceAll(RegExp('[ôö]'), 'o').replaceAll(RegExp('[^a-z0-9]+'), ' ').trim()} ';
