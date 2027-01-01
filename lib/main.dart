@@ -87,7 +87,10 @@ import 'package:productivitwo_v1/coach_link_api.dart';
 import 'package:productivitwo_v1/utils/coach_invite.dart';
 import 'package:productivitwo_v1/widgets/coach_space_sheet.dart';
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
+import 'package:productivitwo_v1/sync_health.dart';
+import 'package:productivitwo_v1/utils/sync_state.dart';
 import 'package:productivitwo_v1/widgets/data_settings_sheet.dart';
+import 'package:productivitwo_v1/widgets/sync_status.dart';
 import 'package:productivitwo_v1/widgets/next_actions_section.dart'
     show showCreateActionOrProjectSheet;
 import 'package:productivitwo_v1/widgets/routine_detail_sheet.dart';
@@ -5201,9 +5204,7 @@ class _AppRootState extends State<AppRoot>
             tooltip: 'Plus',
             onSelected: (v) async {
               if (v == 'sync_status') {
-                // Ouverture (kFreeForAll) : plus de paywall, console directe.
-                Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const DevConsoleScreen()));
+                _openSyncSheet();
               } else if (v == 'proposals') {
                 showProposalsSheet(context, _sync);
               } else if (v == 'orion') {
@@ -5236,32 +5237,20 @@ class _AppRootState extends State<AppRoot>
               }
             },
             itemBuilder: (_) => [
-              // Indicateur sync / Pro
+              // État réel de l'envoi des données.
               PopupMenuItem(
                 value: 'sync_status',
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: ProManager.notifier,
-                  builder: (ctx, isPro, _) => Row(
-                    children: [
-                      Icon(
-                        isPro
-                            ? (_syncStatus == '☁️' ? Icons.cloud_done_outlined : Icons.cloud_off_outlined)
-                            : Icons.lock_outlined,
-                        size: 18,
-                        color: isPro ? null : Theme.of(ctx).colorScheme.onSurface.withOpacity(.4),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        isPro
-                            ? (_syncStatus == '☁️' ? 'Sync OK' : 'Mode local')
-                            : 'Passer à Pro',
-                        style: TextStyle(
-                          color: isPro ? null : Theme.of(ctx).colorScheme.onSurface.withOpacity(.5),
-                        ),
-                      ),
-                    ],
+                child: Row(children: [
+                  Icon(
+                    _sync.uid != null && SyncHealth.state.value.pendingSince == null
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_off_outlined,
+                    size: 18,
+                    color: syncNeedsAttention(SyncHealth.state.value, DateTime.now()) ? Theme.of(context).colorScheme.error : null,
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(syncMenuLabel(SyncHealth.state.value, DateTime.now(), signedIn: _sync.uid != null))),
+                ]),
               ),
               const PopupMenuDivider(),
               if (logic.moduleOn(AppModule.assistant))
@@ -5352,6 +5341,7 @@ class _AppRootState extends State<AppRoot>
                 ),
               ),
             ),
+          if (!_authLost) SyncBanner(onOpen: _openSyncSheet),
           ValueListenableBuilder<int>(
             valueListenable: _tick,
             builder: (_, __, ___) {
@@ -5454,6 +5444,19 @@ class _AppRootState extends State<AppRoot>
           ),
         ),
       ],
+    );
+  }
+
+  void _openSyncSheet() {
+    final st = _state;
+    if (st == null) return;
+    showSyncSheet(
+      context,
+      account: _sync.uid == null ? null : (_sync.userEmail ?? 'sans email'),
+      onRetry: () => _sync.retryPush(st),
+      onBackup: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DataSettingsScreen(logic: logic, sync: _sync, store: store))),
+      onLogs: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DevConsoleScreen())),
     );
   }
 
