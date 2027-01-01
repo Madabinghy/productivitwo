@@ -3,8 +3,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_font.dart';
-import 'package:productivitwo_v1/utils/mode.dart';
-import 'package:productivitwo_v1/utils/mode_colors.dart';
 import 'package:productivitwo_v1/utils/mode_moves.dart' show smallChain;
 import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/app_logic.dart';
@@ -121,7 +119,6 @@ class _ChainScreenState extends State<_ChainScreen> {
   int _doneCount = 0;
   /// Session en attente reprise (même id de ChainRun → la session écrite est réécrite, total cumulé).
   String? _runId;
-  int _resumedCount = 0;
   /// Instants des choses faites dans la session (chips du récap : « dont 2 malgré tout »).
   final List<DateTime> _doneAts = [];
   int _totalAtStart = 0;
@@ -226,7 +223,6 @@ class _ChainScreenState extends State<_ChainScreen> {
     _firstBlockId = pc.firstBlockId;
     _lastBlockId = pc.lastBlockId;
     _totalAtStart = pc.totalAtStart;
-    _resumedCount = extra.length;
     return true;
   }
 
@@ -504,13 +500,6 @@ class _ChainScreenState extends State<_ChainScreen> {
       duration: const Duration(seconds: 3),
     ));
   }
-
-  Future<void> _carry(ScheduleBlock b) => _guard(() async {
-        await widget.sync.reportBlockToTomorrow(widget.date, b);
-        await widget.sync.updateBlockStatus(widget.date, b.id, 'skipped');
-        await widget.sync.updateBlockSkipReason(widget.date, b.id, 'reporte');
-        setState(() => _finishedBlocks.add(b.id));
-      });
 
   // ── UI ──────────────────────────────────────────────────────────────────────
 
@@ -1201,29 +1190,6 @@ class _ChainScreenState extends State<_ChainScreen> {
     logic.recordChainRun(run);
     widget.sync.saveChainRun(run);
     if (!_exited) _closeSession();
-  }
-
-  Widget? _modeRecap() {
-    var low = 0, high = 0;
-    for (final t in _doneAts) {
-      final m = modeAt(logic.state.moodMarks, t, logic.dayStartMin);
-      if (m == DayMode.low) low++;
-      if (m == DayMode.high) high++;
-    }
-    if (low == 0 && high == 0) return null;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    Widget chip(int n, DayMode m, String label) {
-      final c = modeChipColor(m, dark: dark);
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(color: c.withValues(alpha: .16), borderRadius: BorderRadius.circular(999)),
-        child: Text('$n $label', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c)),
-      );
-    }
-    return Wrap(spacing: 6, children: [
-      if (low > 0) chip(low, DayMode.low, 'malgré tout'),
-      if (high > 0) chip(high, DayMode.high, 'à fond'),
-    ]);
   }
 
   String _mmss(Duration d) {
