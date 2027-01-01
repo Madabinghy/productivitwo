@@ -59,7 +59,7 @@ class WorkshopView extends StatelessWidget {
           line: weldCount(c),
           onTap: () => onCard != null && (!c.complete || weldIsLive(c, runningId))
               ? onCard!(c)
-              : showBigCard(context, _face(c, 270), c.name, c.complete ? '${weldCount(c)} tenus · carte complète' : weldCount(c)),
+              : showBigCard(context, _face(c, 270), c.name, c.complete ? '${weldCount(c)} d’affilée · carte complète' : weldCount(c)),
         );
     return CustomScrollView(controller: scroll, slivers: [
       SliverPadding(
@@ -67,7 +67,7 @@ class WorkshopView extends StatelessWidget {
         sliver: SliverMainAxisGroup(slivers: [
           SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              FicheHeader(title: 'L’atelier', kpi: 'Chaque jour tenu soude la carte : ${kWeldStages[0]} jours, ${kWeldStages[1]} jours, puis la scène entière à ${kWeldStages[2]}.'),
+              FicheHeader(title: 'L’atelier', kpi: 'Des jours d’affilée soudent la carte : ${kWeldStages[0]}, ${kWeldStages[1]}, ${kWeldStages[2]}, puis la scène entière à ${kWeldStages[3]}.'),
               if (story != null) Padding(padding: const EdgeInsets.only(top: 12), child: story),
               if (udarnik != null) Padding(padding: const EdgeInsets.only(top: 12), child: udarnik),
               if (onBadges != null)
@@ -95,7 +95,7 @@ class WorkshopView extends StatelessWidget {
             title('À DÉCOUVRIR DANS LE CATALOGUE · ${w.toFind.length}'),
             grid([
               for (final r in w.toFind)
-                _Card(key: ValueKey('workshop-find-${r.id}'), card: WeldCard(id: r.id, name: r.name, art: r, heldDays: 0, today: false), line: r.cadence, onTap: onCatalog!),
+                _Card(key: ValueKey('workshop-find-${r.id}'), card: WeldCard(id: r.id, name: r.name, art: r, run: 0, today: false), line: r.cadence, onTap: onCatalog!),
             ]),
           ],
         ]),
@@ -105,7 +105,7 @@ class WorkshopView extends StatelessWidget {
 }
 
 Widget _face(WeldCard c, double width) => RepaintBoundary(
-      child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => c.heldDays.toDouble(), arc: () => 0)),
+      child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => c.drawn.toDouble(), arc: () => 0)),
     );
 
 class _Card extends StatelessWidget {

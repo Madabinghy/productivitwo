@@ -21,10 +21,10 @@ void main() {
 
   test('l’atelier : complètes, en cours, à découvrir ; la plus avancée d’abord', () {
     final w = weldWorkshop([
-      WeldCard(id: 'a', name: 'A', art: art('lecture'), heldDays: 66, today: false),
-      const WeldCard(id: 'b', name: 'B', heldDays: 90, today: false),
-      WeldCard(id: 'c', name: 'C', art: art('pompes'), heldDays: 2, today: false),
-      const WeldCard(id: 'd', name: 'D', heldDays: 30, today: false),
+      WeldCard(id: 'a', name: 'A', art: art('lecture'), run: 66, today: false),
+      const WeldCard(id: 'b', name: 'B', run: 90, today: false),
+      WeldCard(id: 'c', name: 'C', art: art('pompes'), run: 2, today: false),
+      const WeldCard(id: 'd', name: 'D', run: 30, today: false),
     ], kRoutineCatalogSeed);
     expect(w.finished.map((c) => c.id), ['b', 'a']);
     expect(w.building.map((c) => c.id), ['d', 'c']);
@@ -36,7 +36,7 @@ void main() {
     Activity r(String id, HabitFreq f) => Activity(id: id, domainId: 'd', name: id, type: 'habit', habitFreq: f, habitTarget: 3);
     HabitHit h(String id, int d, int k) => HabitHit(id: '$id$d$k', habitId: id, ts: now.subtract(Duration(days: d)));
     final cards = weldCards([r('j', HabitFreq.daily), r('s', HabitFreq.weekly)], [h('s', 1, 0), h('s', 1, 1), h('s', 4, 0), h('j', 2, 0)], now);
-    expect(cards.map((c) => (c.id, c.heldDays, c.daily)), [('j', 0, true), ('s', 2, false)]);
+    expect(cards.map((c) => (c.id, c.run, c.daily)), [('j', 0, true), ('s', 2, false)]);
     expect(pickWeldCard(cards)!.id, 'j');
   });
 
@@ -59,8 +59,8 @@ void main() {
     final opened = <String>[];
     final ids = ['lecture', 'pompes', 'boire-eau', 'planifier-journee'];
     final cards = [
-      for (final (i, id) in ids.indexed) WeldCard(id: id, name: art(id).name, art: art(id), heldDays: [70, 34, 9, 1][i], today: false),
-      const WeldCard(id: 'x', name: 'Ranger le bureau avant de partir', heldDays: 5, today: true),
+      for (final (i, id) in ids.indexed) WeldCard(id: id, name: art(id).name, art: art(id), run: [70, 34, 9, 1][i], today: false),
+      const WeldCard(id: 'x', name: 'Ranger le bureau avant de partir', run: 5, today: true),
     ];
     Future<void> show(double scale) => t.pumpWidget(RepaintBoundary(
           key: key,
@@ -102,7 +102,7 @@ void main() {
     await shot('atelier');
     await t.tap(find.byKey(const ValueKey('workshop-lecture')));
     await settle();
-    expect(find.text('70 jours tenus · carte complète'), findsOneWidget);
+    expect(find.text('70 jours d’affilée · carte complète'), findsOneWidget);
     await shot('atelier-grand');
     await t.tap(find.byKey(const Key('workshop-big')));
     await settle();

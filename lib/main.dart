@@ -64,9 +64,6 @@ import 'package:productivitwo_v1/widgets/alarm_ringtone_sheet.dart';
 import 'package:productivitwo_v1/widgets/filters_sheet.dart';
 import 'package:productivitwo_v1/widgets/claude_automation_sheet.dart';
 import 'package:productivitwo_v1/widgets/gcal_settings_sheet.dart';
-import 'package:productivitwo_v1/softpop/softpop_preview_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_home_live_screen.dart';
-import 'package:productivitwo_v1/softpop/softpop_shell.dart';
 import 'package:productivitwo_v1/widgets/ring_painter.dart';
 import 'package:productivitwo_v1/utils/mode.dart';
 import 'package:productivitwo_v1/utils/mode_colors.dart';
@@ -74,7 +71,6 @@ import 'package:productivitwo_v1/utils/elan_logic.dart' show supersededMoodMarks
 import 'package:productivitwo_v1/widgets/sleep_sheet.dart';
 import 'package:productivitwo_v1/widgets/sleep_bars.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepName;
-import 'package:productivitwo_v1/widgets/mode_sheet.dart';
 import 'package:productivitwo_v1/widgets/domain_page.dart';
 import 'package:productivitwo_v1/widgets/activity_fiche_sheet.dart';
 import 'package:productivitwo_v1/widgets/goals_view.dart';
@@ -82,7 +78,6 @@ import 'package:productivitwo_v1/widgets/new_routine_sheet.dart';
 import 'package:productivitwo_v1/widgets/actions_view.dart';
 import 'package:productivitwo_v1/badge_center.dart';
 import 'package:productivitwo_v1/utils/badge_hunt.dart';
-import 'package:productivitwo_v1/widgets/badge_gallery_screen.dart';
 import 'package:productivitwo_v1/coach_link_api.dart';
 import 'package:productivitwo_v1/utils/coach_invite.dart';
 import 'package:productivitwo_v1/widgets/coach_space_sheet.dart';
@@ -90,6 +85,7 @@ import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:productivitwo_v1/sync_health.dart';
 import 'package:productivitwo_v1/utils/sync_state.dart';
 import 'package:productivitwo_v1/widgets/data_settings_sheet.dart';
+import 'package:productivitwo_v1/widgets/settings_group.dart';
 import 'package:productivitwo_v1/widgets/sync_status.dart';
 import 'package:productivitwo_v1/widgets/next_actions_section.dart'
     show showCreateActionOrProjectSheet;
@@ -115,7 +111,6 @@ import 'package:alarm/alarm.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:productivitwo_v1/widgets/routine_tile_bits.dart';
 import 'package:productivitwo_v1/widgets/time_report_card.dart';
 import 'package:productivitwo_v1/widgets/changelog_sheet.dart';
 import 'package:productivitwo_v1/widgets/privacy_policy_screen.dart';
@@ -138,7 +133,6 @@ import 'package:productivitwo_v1/widgets/orion_screen.dart';
 import 'package:productivitwo_v1/widgets/habit_count_sheet.dart';
 import 'package:productivitwo_v1/widgets/proposals_sheet.dart';
 import 'package:productivitwo_v1/widgets/today_view.dart';
-import 'package:productivitwo_v1/widgets/task_schedule.dart';
 import 'package:productivitwo_v1/web/assistant_engine.dart';
 import 'package:productivitwo_v1/web/assistant_widget.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -156,7 +150,6 @@ import 'package:productivitwo_v1/siri_service.dart';
 import 'package:productivitwo_v1/utils/modules.dart';
 import 'package:productivitwo_v1/utils/miracle_morning.dart' show MiracleMorning;
 import 'package:productivitwo_v1/widgets/sniper_screen.dart' show showSniperScreen;
-import 'package:productivitwo_v1/life_nature_store.dart';
 import 'package:productivitwo_v1/utils/leisure.dart' show isLeisureId;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/modules_sheet.dart';
@@ -835,25 +828,6 @@ class _StatsViewState extends State<StatsView> {
 
 final _navigatorKey = GlobalKey<NavigatorState>();
 
-/// Flag refonte : true = nouvelle UI Soft Pop (shell) par défaut au lancement.
-/// Persisté dans SharedPreferences ('ui_softpop'). Réversible à tout moment.
-final ValueNotifier<bool> softpopShellEnabled = ValueNotifier<bool>(false);
-
-Future<void> setSoftpopShell(bool v) async {
-  softpopShellEnabled.value = v;
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('ui_softpop', v);
-  } catch (_) {}
-}
-
-Future<void> loadSoftpopShellFlag() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    softpopShellEnabled.value = prefs.getBool('ui_softpop') ?? false;
-  } catch (_) {}
-}
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -911,7 +885,6 @@ void main() async {
   } catch (e) {
     devLog.error('Alarm.init FAIL', tag: 'MAIN', error: e);
   }
-  await loadSoftpopShellFlag(); // refonte : UI Soft Pop par défaut ?
   runApp(const ProductivitwoApp());
 }
 
@@ -1831,7 +1804,6 @@ class _AppRootState extends State<AppRoot>
   String _freedomJson = ''; // dernier `data/meta.freedoms` lu (Liberté, 2026-11-04)
   String _gymJson = ''; // dernier `data/meta.gym` lu (séances de muscu, 2026-11-04)
   StreamSubscription<List<Map<String, dynamic>>>? _workoutsSub;
-  String _syncStatus = ''; // '' = en cours, '☁️' = OK, '⚠️' = local
   DateTime _lastGlobalScan = DateTime.fromMillisecondsSinceEpoch(0);
   AppState? _state;
   late AppLogic logic;
@@ -2097,7 +2069,6 @@ class _AppRootState extends State<AppRoot>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    softpopShellEnabled.addListener(_onSoftpopFlag);
 
     _tick = ValueNotifier<int>(0);
     _confettiController =
@@ -2125,7 +2096,6 @@ class _AppRootState extends State<AppRoot>
             _state = s;
             logic = AppLogic(_state!, _saveAndRefresh)..sync = _sync;
             _bindDayStart();
-            _syncStatus = '⚠️';
           });
         }
       },
@@ -2311,13 +2281,8 @@ class _AppRootState extends State<AppRoot>
     });
   }
 
-  void _onSoftpopFlag() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    softpopShellEnabled.removeListener(_onSoftpopFlag);
     _heartbeat?.cancel();
     _dayNotifsDebounce?.cancel();
     _countdownTimer?.cancel();
@@ -2344,9 +2309,7 @@ class _AppRootState extends State<AppRoot>
       if (_wasOffline && !isOffline && _state != null && !_sync.isAnonymous) {
         // Retour en ligne → on re-sync
         _sync.pushDeltas(_state!).catchError((_) {});
-        setState(() => _syncStatus = '☁️');
       }
-      if (isOffline) setState(() => _syncStatus = '⚠️');
       _wasOffline = isOffline;
     });
   }
@@ -2609,14 +2572,11 @@ class _AppRootState extends State<AppRoot>
         );
         if (remote != null) {
           devLog.log('Pull OK — données Firestore chargées', tag: 'FIREBASE');
-          setState(() => _syncStatus = '☁️');
         } else {
           devLog.log('Aucune donnée Firestore → fallback local', tag: 'FIREBASE');
-          setState(() => _syncStatus = '⚠️');
         }
       } catch (e) {
         devLog.error('Erreur Firebase', tag: 'FIREBASE', error: e);
-        setState(() => _syncStatus = '⚠️');
       }
     }
 
@@ -4073,7 +4033,6 @@ class _AppRootState extends State<AppRoot>
             routineId: routineId,
             expeditionNodeId: expeditionNodeId,
             expeditionBonus: expeditionBonus);
-    logic.programBacklogHook ??= _programBacklogItem;
     logic.onSessionOffBlock ??= _askSessionVsBlock;
     // À l'arrêt d'un chrono : d'abord « c'était pour quelle action ? », puis « pour quelle routine ? »
     // quand plusieurs routines partagent l'activité.
@@ -4125,10 +4084,6 @@ class _AppRootState extends State<AppRoot>
             domains: _state?.domains ?? [],
             activities: _state?.activities ?? [],
             sessions: _state?.sessions ?? [],
-            header: logic.state.showTodayPriorities
-                ? _buildTodayPrioritiesSection(
-                    context, Theme.of(context).colorScheme)
-                : null,
             onStartTimer: (activity, project, task) {
               logic.start(activity.id);
               setState(() {
@@ -4275,258 +4230,6 @@ class _AppRootState extends State<AppRoot>
   }
 
   // ---------- UI ----------
-
-  /// Programme un défi dans le futur : pose un bloc 🔥 dans le plan du jour
-  /// cible + une notif-alarme à l'heure + un rappel en amont. Le défi est
-  /// « gagné » plus tard quand l'user le coche ou logge le temps (voir
-  /// DailyScheduleView). Ne compte PAS de défi à la programmation.
-  /// Programme un item de backlog (depuis la carte de combat). Routine/activité
-  /// → défi daté + rappel (_programChallenge). Tâche → bloc projet dans le
-  /// programme (heure + durée).
-  Future<void> _programBacklogItem(String type, String itemId) async {
-    if (type == 'snake') {
-      for (final p in _dashboardProjects) {
-        final t = p.tasks.firstWhereOrNull((x) => x.id == itemId);
-        if (t == null) continue;
-        if (t.todayFlag) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showClosingSnackBar(const SnackBar(
-                content: Text('Déjà dans ton programme (étoile).')));
-          }
-        } else {
-          await toggleTaskTodayAndSchedule(context, _sync, p, t);
-          if (mounted) setState(() {});
-        }
-        return;
-      }
-      return;
-    }
-    final a = _state?.activities.firstWhereOrNull((x) => x.id == itemId);
-    if (a == null) return;
-    final minutes = (a.timerMin ?? 0) > 0 ? a.timerMin! : 25;
-    await _programChallenge(a, minutes);
-  }
-
-  Future<void> _programChallenge(Activity a, int minutes) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    var day = today.add(const Duration(days: 1)); // demain par défaut
-    var time = const TimeOfDay(hour: 8, minute: 0);
-    var reminder = 'eve'; // eve | h1 | m15 | at
-
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) {
-        return StatefulBuilder(builder: (ctx, setSheet) {
-          final cs = Theme.of(ctx).colorScheme;
-          final tomorrow = today.add(const Duration(days: 1));
-          final afterTomorrow = today.add(const Duration(days: 2));
-          DateTime scheduledAt() =>
-              DateTime(day.year, day.month, day.day, time.hour, time.minute);
-          final isTomorrow = day == tomorrow;
-          final isAfter = day == afterTomorrow;
-          String dayLabel() {
-            const mois = [
-              'janv', 'févr', 'mars', 'avr', 'mai', 'juin',
-              'juil', 'août', 'sept', 'oct', 'nov', 'déc'
-            ];
-            if (day == today) return 'aujourd\'hui';
-            if (isTomorrow) return 'demain';
-            if (isAfter) return 'après-demain';
-            return '${day.day} ${mois[day.month - 1]}';
-          }
-
-          Widget reminderChip(String value, String label) => ChoiceChip(
-                label: Text(label),
-                selected: reminder == value,
-                onSelected: (_) => setSheet(() => reminder = value),
-              );
-
-          final past = !scheduledAt().isAfter(now);
-
-          return Padding(
-            padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-                left: 20,
-                right: 20,
-                top: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Programmer le défi',
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text('🔥 $minutes min de « ${a.name} »',
-                    style: TextStyle(color: cs.onSurface.withOpacity(.7))),
-                const SizedBox(height: 16),
-                Text('Quand',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface.withOpacity(.8))),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  ChoiceChip(
-                    label: const Text('Aujourd\'hui'),
-                    selected: day == today,
-                    onSelected: (_) => setSheet(() {
-                      day = today;
-                      // Heure par défaut = dans 1 h, arrondie, pour rester future.
-                      final t = now.add(const Duration(hours: 1));
-                      time = TimeOfDay(hour: t.hour, minute: 0);
-                    }),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Demain matin'),
-                    selected: isTomorrow,
-                    onSelected: (_) => setSheet(() {
-                      day = tomorrow;
-                      time = const TimeOfDay(hour: 8, minute: 0);
-                    }),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Après-demain matin'),
-                    selected: isAfter,
-                    onSelected: (_) => setSheet(() {
-                      day = afterTomorrow;
-                      time = const TimeOfDay(hour: 8, minute: 0);
-                    }),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.calendar_month_rounded, size: 18),
-                    label: const Text('Autre…'),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: day,
-                        firstDate: today,
-                        lastDate: today.add(const Duration(days: 365)),
-                      );
-                      if (picked != null) {
-                        setSheet(() =>
-                            day = DateTime(picked.year, picked.month, picked.day));
-                      }
-                    },
-                  ),
-                ]),
-                const SizedBox(height: 12),
-                Row(children: [
-                  Icon(Icons.schedule_rounded,
-                      size: 18, color: cs.onSurface.withOpacity(.6)),
-                  const SizedBox(width: 8),
-                  Text('${dayLabel()} à ${time.format(ctx)}',
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () async {
-                      final t = await showTimePicker(
-                          context: ctx, initialTime: time);
-                      if (t != null) setSheet(() => time = t);
-                    },
-                    child: const Text('Modifier l\'heure'),
-                  ),
-                ]),
-                const SizedBox(height: 8),
-                Text('Rappel',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface.withOpacity(.8))),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  reminderChip('eve', 'La veille au soir'),
-                  reminderChip('h1', '1h avant'),
-                  reminderChip('m15', '15 min avant'),
-                  reminderChip('at', 'À l\'heure'),
-                ]),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: past ? null : () => Navigator.pop(ctx, true),
-                    icon: const Icon(Icons.notifications_active_rounded),
-                    label: Text(past ? 'Choisis un horaire futur' : 'Programmer'),
-                  ),
-                ),
-              ],
-            ),
-          );
-        });
-      },
-    );
-    if (confirmed != true) return;
-
-    final at = DateTime(day.year, day.month, day.day, time.hour, time.minute);
-    final ymd =
-        '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
-    final hhmm =
-        '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-
-    DateTime? remAt;
-    switch (reminder) {
-      case 'eve':
-        final eve = DateTime(day.year, day.month, day.day)
-            .subtract(const Duration(days: 1));
-        remAt = DateTime(eve.year, eve.month, eve.day, 20, 0);
-        break;
-      case 'h1':
-        remAt = at.subtract(const Duration(hours: 1));
-        break;
-      case 'm15':
-        remAt = at.subtract(const Duration(minutes: 15));
-        break;
-      case 'at':
-        remAt = null; // l'alarme à l'heure suffit
-        break;
-    }
-
-    final block = ScheduleBlock(
-      startTime: hhmm,
-      durationMin: minutes,
-      title: '🔥 Défi : ${a.name}',
-      category: a.isHabit ? 'routine' : 'personal',
-      activityId: a.id,
-      challenge: true,
-      reminders: remAt != null ? [remAt.toIso8601String()] : [],
-    );
-    await FirestoreSync().addScheduleBlock(ymd, block);
-
-    // Le défi remplace un bloc d'AUJOURD'HUI sur la même activité et part à
-    // une date FUTURE : changer de date = un report. Le bloc du jour passe en
-    // sauté « reporté » — la trace reste (barré, check-in, stats d'hygiène),
-    // le coach arrête de relancer, rien ne disparaît en silence.
-    final todayYmd0 = logic.livedTodayYmd;
-    if (ymd != todayYmd0) {
-      final sync = FirestoreSync();
-      final todaySched = await sync.fetchDailySchedule(todayYmd0);
-      for (final b in todaySched?.blocks ?? const <ScheduleBlock>[]) {
-        if (b.status != 'pending' || b.activityId != a.id || b.challenge) {
-          continue;
-        }
-        await sync.updateBlockStatus(todayYmd0, b.id, 'skipped');
-        await sync.updateBlockSkipReason(todayYmd0, b.id, 'reporte');
-      }
-    }
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
-        content: Text('🔥 Défi programmé ${_relativeDayLabel(day)} à $hhmm'),
-        duration: const Duration(seconds: 3),
-      ));
-    }
-  }
-
-  String _relativeDayLabel(DateTime day) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final diff = day.difference(today).inDays;
-    if (diff == 0) return 'aujourd\'hui';
-    if (diff == 1) return 'demain';
-    if (diff == 2) return 'après-demain';
-    return 'le ${day.day}/${day.month}';
-  }
 
   /// Lanceur d'activités (FAB) : `widgets/activity_launcher_sheet.dart`.
   Future<void> _showLaunchActivitySheet(BuildContext context, {LauncherGoal? goal}) {
@@ -5046,15 +4749,6 @@ class _AppRootState extends State<AppRoot>
       );
     }
 
-    // Refonte : si la nouvelle UI Soft Pop est activée, on rend la coquille
-    // dédiée (réversible via son onglet Réglages).
-    if (softpopShellEnabled.value) {
-      return SoftPopShell(
-        logic: logic,
-        onExitToClassic: () => setSoftpopShell(false),
-      );
-    }
-
     // (Le mode Manoir plein écran a été supprimé avec la couche jeu.)
 
     final filtersOn = logic.state.filters.isActive;
@@ -5512,224 +5206,7 @@ class _AppRootState extends State<AppRoot>
                   ),
                 ),
               ),
-              // (Les entrées « Manoir d'Ombrelune » ont été supprimées avec la
-              // couche jeu.)
-              // Affichage : Défis du moment (désactivé par défaut)
-              StatefulBuilder(
-                builder: (ctx, setLocal) => SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(Icons.star_outline),
-                  title: const Text('Défis du moment'),
-                  subtitle: const Text(
-                      'Section en tête de l\'onglet Projets (défis du donjon + priorités)'),
-                  value: logic.state.showTodayPriorities,
-                  onChanged: (v) {
-                    logic.state.showTodayPriorities = v;
-                    logic.onChange();
-                    setLocal(() {});
-                    setState(() {});
-                  },
-                ),
-              ),
-              // Gantt invisible : masquer l'onglet Projets — le coach porte
-              // les micro-actions dans Maintenant, le Gantt vit en coulisse.
-              StatefulBuilder(
-                builder: (ctx, setLocal) => SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(Icons.visibility_off_outlined),
-                  title: const Text('Masquer les projets Gantt'),
-                  subtitle: const Text(
-                      'Le Gantt reste en coulisse (coach, ORION) : blocs du jour, chrono et fiches tâche continuent de fonctionner. S\'applique aussi à l\'app web.'),
-                  value: logic.state.hideProjectsTab,
-                  onChanged: (v) {
-                    logic.state.hideProjectsTab = v;
-                    // « Actions » reste visible dans les deux modes ; seul
-                    // « Projets » disparaît quand le Gantt passe en coulisse.
-                    if (v && _tab == _Tab.projets) _tab = _Tab.actions;
-                    logic.onChange();
-                    // Pilote aussi la visibilité côté app web (flag Firestore).
-                    unawaited(_sync.setGanttVisible(!v));
-                    setLocal(() {});
-                    setState(() {});
-                  },
-                ),
-              ),
-              // Google Agenda natif : le programme suit dans l'agenda,
-              // sans passer par le connecteur Claude (OAuth côté serveur).
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_month_outlined),
-                title: const Text('Google Agenda'),
-                subtitle: const Text(
-                    'Programme synchronisé automatiquement dans ton agenda'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () => showGcalSettingsSheet(context, sync: _sync),
-              ),
-              // Automatiser avec Claude : tâches planifiées dans LE Claude de
-              // l'utilisateur (ouvre claude.ai/new?q=…, rien côté serveur).
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.auto_awesome_outlined),
-                title: const Text('Automatiser avec Claude'),
-                subtitle: const Text(
-                    'Préparer demain chaque soir, bilan du dimanche…'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () => showClaudeAutomationSheet(context, sync: _sync),
-              ),
-              // Sonnerie de l'alarme
-              StatefulBuilder(
-                builder: (ctx, setLocal) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.notifications_active_outlined),
-                  title: const Text('Sonnerie de l\'alarme'),
-                  subtitle: Text(ringtoneByKey(logic.state.alarmSound).label),
-                  trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () async {
-                    await showAlarmRingtoneSheet(context, logic);
-                    setLocal(() {});
-                    setState(() {});
-                  },
-                ),
-              ),
-              // Petits sons de l'interface (coche, +1, « Touché », rang) : réglage de l'appareil.
-              const UiSoundsSetting(),
-              AiConsentSetting(sync: _sync),
-              // Notifications — déplacé ici depuis le bas de l'onglet Stats.
-              // Programmation automatique : la routine Claude du matin lit ce
-              // réglage (data/meta.autoPlan) avant d'écrire le programme.
-              StreamBuilder<bool>(
-                stream: _sync.streamAutoPlan(),
-                builder: (ctx, snap) => SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(Icons.auto_mode_outlined),
-                  title: const Text('Programmation automatique'),
-                  subtitle: Text(snap.data == true
-                      ? 'Claude complète ton programme chaque matin vers 6 h'
-                      : 'Désactivée · tu planifies toi-même'),
-                  value: snap.data == true,
-                  onChanged: (v) => _sync.setAutoPlan(v),
-                ),
-              ),
-              // Mode du jour (lot 1 Modes et coups) : même feuille que la
-              // pilule de MAINTENANT.
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(modeIcon(logic.mode)),
-                title: const Text('Mode du jour'),
-                subtitle: Text('${modeDescription(logic.mode)} · repart en Normal demain'),
-                trailing: Text(kModeLabels[logic.mode]!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                onTap: () => showModeSheet(context, logic, badges: _badges),
-              ),
-              // Budget des minimums (Modes et coups lot 4) : 7 j = semaine
-              // calendaire, 14 j = quinzaine à départ fixe (concentrer plutôt qu'étaler).
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_view_week_outlined),
-                title: const Text('Budget des minimums'),
-                subtitle: Text(logic.budgetWindowDays == 14
-                    ? 'Sur 14 jours · pousser 3 jours puis lâcher 5 jours reste au rythme'
-                    : 'Sur la semaine · attendu = minimum × jours écoulés'),
-                trailing: Text(logic.budgetWindowDays == 14 ? '14 j' : '7 j', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                onTap: () async {
-                  final picked = await showModalBottomSheet<int>(
-                    context: context,
-                    showDragHandle: true,
-                    builder: (c) => SafeArea(
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                          child: Text('Budget des minimums de domaine', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                        ),
-                        ListTile(
-                          title: const Text('Sur la semaine · 7 j'),
-                          subtitle: const Text('Attendu chaque jour, remis à zéro le lundi'),
-                          trailing: logic.budgetWindowDays == 7 ? const Icon(Icons.check, size: 18) : null,
-                          onTap: () => Navigator.pop(c, 7),
-                        ),
-                        ListTile(
-                          title: const Text('Sur 14 jours · conseillé'),
-                          subtitle: const Text('Quinzaine à départ fixe : on peut concentrer, le repère « attendu aujourd\'hui » reste'),
-                          trailing: logic.budgetWindowDays == 14 ? const Icon(Icons.check, size: 18) : null,
-                          onTap: () => Navigator.pop(c, 14),
-                        ),
-                        const SizedBox(height: 8),
-                      ]),
-                    ),
-                  );
-                  if (picked == null) return;
-                  logic.budgetWindowDays = picked;
-                  logic.onChange();
-                  await _sync.setBudgetWindowDays(picked);
-                },
-              ),
-              // Élan (allègement 2026-10) : une fois par jour par défaut, à
-              // chaque moment sur demande.
-              StreamBuilder<Map<String, dynamic>>(
-                stream: _sync.streamMetaDoc(),
-                builder: (ctx, snap) {
-                  final all = snap.data?['elanPromptsAll'] == true;
-                  return SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    secondary: const Icon(Icons.mood_outlined),
-                    title: const Text('Élan : demander à chaque moment'),
-                    subtitle: Text(all
-                        ? 'Matin, après-midi et soir · trois pointages par jour'
-                        : 'Une fois par jour, au premier geste · « Ton élan, là ? »'),
-                    value: all,
-                    onChanged: (v) => _sync.setElanPromptsAll(v),
-                  );
-                },
-              ),
-              // Journée vécue des routines : avant cette heure, on est encore
-              // « hier » (compte, moment courant, reports). Travail de nuit →
-              // 8 h ou 10 h.
-              StreamBuilder<int>(
-                stream: _sync.streamDayStartMin(),
-                builder: (ctx, snap) {
-                  final v = snap.data ?? logic.dayStartMin;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.bedtime_outlined),
-                    title: const Text('La journée commence à'),
-                    subtitle: Text('${dayStartLabel(v)} · avant, les routines et les moments restent sur la veille'),
-                    trailing: Text(dayStartLabel(v),
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                    onTap: () async {
-                      final picked = await showModalBottomSheet<int>(
-                        context: ctx,
-                        showDragHandle: true,
-                        builder: (c) => SafeArea(
-                          child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 12), children: [
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                              child: Text('La journée commence à',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                            ),
-                            for (var h = 0; h <= 12; h++)
-                              ListTile(
-                                title: Text(h == 0 ? 'Minuit' : '$h h'),
-                                subtitle: h == 5 ? const Text('par défaut') : null,
-                                trailing: v == h * 60 ? const Icon(Icons.check, size: 18) : null,
-                                onTap: () => Navigator.pop(c, h * 60),
-                              ),
-                          ]),
-                        ),
-                      );
-                      if (picked == null) return;
-                      await _sync.setDayStartMin(picked);
-                    },
-                  );
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.wb_twilight_outlined),
-                title: const Text('Moments de la journée'),
-                subtitle: Text(logic.moments.map((m) => '${m.label} ${m.window}').join(' · '),
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () => showMomentsEditor(context, logic: logic, sync: _sync),
-              ),
+              // Rangés par sujet (2027-01-01) : une vingtaine de réglages à plat, plus personne ne s'y retrouvait.
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.extension_outlined),
@@ -5738,193 +5215,278 @@ class _AppRootState extends State<AppRoot>
                 trailing: const Icon(Icons.chevron_right, size: 18),
                 onTap: () => showModulesSheet(context, logic: logic),
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.notifications_outlined),
-                title: const Text('Notifications'),
-                subtitle: const Text(
-                    'Rappel quotidien, résumé du jour, streaks…'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _showNotificationsSheet(context);
-                },
-              ),
-              // Badges (lot 1, 2026-10) : aperçu du gabarit et du deck calculé
-              // sur les vraies données — pas encore d'onglet ni de signal.
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.military_tech_outlined),
-                title: const Text('Badges · aperçu'),
-                subtitle: const Text('Le deck calculé sur tes routines, journées, objectifs et actions'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () => Navigator.of(sheetCtx).push(MaterialPageRoute<void>(
-                    builder: (_) => BadgeGalleryScreen(logic: logic, sync: _sync, center: _badges))),
-              ),
-              // Siri & Raccourcis (iOS uniquement)
-              if (!kIsWeb && Platform.isIOS)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.mic_none_outlined),
-                  title: const Text('Siri & Raccourcis'),
-                  subtitle: const Text(
-                      'Cocher une routine et lire ton programme à la voix'),
-                  trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () async {
-                    await SiriService.refreshShortcuts();
-                    if (!sheetCtx.mounted) return;
-                    await showDialog<void>(
-                      context: sheetCtx,
-                      builder: (dctx) => AlertDialog(
-                        title: const Text('Siri & Raccourcis'),
-                        content: const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Dis à Siri :'),
-                            SizedBox(height: 8),
-                            Text('• « Quel est mon programme dans Productivitwo »'),
-                            Text('• « Quelle est ma tâche du jour dans Productivitwo »'),
-                            Text('• « Coche ma routine dans Productivitwo »'),
-                            SizedBox(height: 12),
-                            Text(
-                              'Tu peux aussi créer tes propres raccourcis dans l\'app Raccourcis.',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ],
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(dctx),
-                            child: const Text('Fermer'),
+              SettingsGroup(
+                id: 'day',
+                icon: Icons.wb_twilight_outlined,
+                title: 'Ma journée',
+                subtitle: 'Début de journée, moments, minimums',
+                children: [
+                // Journée vécue des routines : avant cette heure, on est encore
+                // « hier » (compte, moment courant, reports). Travail de nuit →
+                // 8 h ou 10 h.
+                StreamBuilder<int>(
+                  stream: _sync.streamDayStartMin(),
+                  builder: (ctx, snap) {
+                    final v = snap.data ?? logic.dayStartMin;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.bedtime_outlined),
+                      title: const Text('La journée commence à'),
+                      subtitle: Text('${dayStartLabel(v)} · avant, les routines et les moments restent sur la veille'),
+                      trailing: Text(dayStartLabel(v),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                      onTap: () async {
+                        final picked = await showModalBottomSheet<int>(
+                          context: ctx,
+                          showDragHandle: true,
+                          builder: (c) => SafeArea(
+                            child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 12), children: [
+                              const Padding(
+                                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                                child: Text('La journée commence à',
+                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                              ),
+                              for (var h = 0; h <= 12; h++)
+                                ListTile(
+                                  title: Text(h == 0 ? 'Minuit' : '$h h'),
+                                  subtitle: h == 5 ? const Text('par défaut') : null,
+                                  trailing: v == h * 60 ? const Icon(Icons.check, size: 18) : null,
+                                  onTap: () => Navigator.pop(c, h * 60),
+                                ),
+                            ]),
                           ),
-                          FilledButton(
-                            onPressed: () {
-                              Navigator.pop(dctx);
-                              launchUrl(Uri.parse('shortcuts://'));
-                            },
-                            child: const Text('Ouvrir Raccourcis'),
-                          ),
-                        ],
-                      ),
+                        );
+                        if (picked == null) return;
+                        await _sync.setDayStartMin(picked);
+                      },
                     );
                   },
                 ),
-              // Aperçu Soft Pop (design system de la refonte — preview)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('Aperçu Soft Pop'),
-                subtitle: const Text('Design system de la refonte (preview)'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SoftPopPreviewScreen(),
-                    ),
-                  );
-                },
-              ),
-              // Accueil Soft Pop branché sur les vraies données (aperçu)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.home_outlined),
-                title: const Text('Accueil Soft Pop · vraies données'),
-                subtitle:
-                    const Text('Tes routines réelles dans le nouveau design'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SoftPopHomeLiveScreen(logic: logic),
-                    ),
-                  );
-                },
-              ),
-              // Bascule : utiliser la nouvelle UI Soft Pop par défaut (réversible)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.auto_awesome_outlined),
-                title: const Text('Nouvelle UI Soft Pop par défaut'),
-                subtitle: const Text(
-                    'Lance l’app sur la nouvelle interface (retour possible depuis ses Réglages)'),
-                value: softpopShellEnabled.value,
-                onChanged: (v) {
-                  setSoftpopShell(v);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              // Compte
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_outline),
-                title: const Text('Compte'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  showModalBottomSheet(
-                    context: context,
-                    showDragHandle: true,
-                    builder: (_) => Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Compte',
-                              style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: Theme.of(context).colorScheme.onSurface)),
-                          const SizedBox(height: 12),
-                          // Connexion email proposée seulement si pas encore
-                          // connecté : une fois un compte lié, on n'affiche que
-                          // ce compte (pas d'option de connexion redondante).
-                          if (_sync.isAnonymous) ...[
-                            EmailSignInTile(
-                              sync: _sync,
-                              state: _state!,
-                              onDataChanged: () {
-                                Navigator.pop(context);
-                                _init();
-                              },
-                            ),
-                            const Divider(height: 24),
-                          ],
-                          AppleSignInTile(
-                            sync: _sync,
-                            state: _state!,
-                            onDataChanged: () {
-                              Navigator.pop(context);
-                              _init();
-                            },
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.wb_twilight_outlined),
+                  title: const Text('Moments de la journée'),
+                  subtitle: Text(logic.moments.map((m) => '${m.label} ${m.window}').join(' · '),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => showMomentsEditor(context, logic: logic, sync: _sync),
+                ),
+                // Budget des minimums (Modes et coups lot 4) : 7 j = semaine
+                // calendaire, 14 j = quinzaine à départ fixe (concentrer plutôt qu'étaler).
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_view_week_outlined),
+                  title: const Text('Budget des minimums'),
+                  subtitle: Text(logic.budgetWindowDays == 14
+                      ? 'Sur 14 jours · pousser 3 jours puis lâcher 5 jours reste au rythme'
+                      : 'Sur la semaine · attendu = minimum × jours écoulés'),
+                  trailing: Text(logic.budgetWindowDays == 14 ? '14 j' : '7 j', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  onTap: () async {
+                    final picked = await showModalBottomSheet<int>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (c) => SafeArea(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                            child: Text('Budget des minimums de domaine', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                           ),
-                        ],
+                          ListTile(
+                            title: const Text('Sur la semaine · 7 j'),
+                            subtitle: const Text('Attendu chaque jour, remis à zéro le lundi'),
+                            trailing: logic.budgetWindowDays == 7 ? const Icon(Icons.check, size: 18) : null,
+                            onTap: () => Navigator.pop(c, 7),
+                          ),
+                          ListTile(
+                            title: const Text('Sur 14 jours · conseillé'),
+                            subtitle: const Text('Quinzaine à départ fixe : on peut concentrer, le repère « attendu aujourd\'hui » reste'),
+                            trailing: logic.budgetWindowDays == 14 ? const Icon(Icons.check, size: 18) : null,
+                            onTap: () => Navigator.pop(c, 14),
+                          ),
+                          const SizedBox(height: 8),
+                        ]),
                       ),
-                    ),
-                  );
-                },
+                    );
+                    if (picked == null) return;
+                    logic.budgetWindowDays = picked;
+                    logic.onChange();
+                    await _sync.setBudgetWindowDays(picked);
+                  },
+                ),
+                // Élan (allègement 2026-10) : une fois par jour par défaut, à
+                // chaque moment sur demande.
+                StreamBuilder<Map<String, dynamic>>(
+                  stream: _sync.streamMetaDoc(),
+                  builder: (ctx, snap) {
+                    final all = snap.data?['elanPromptsAll'] == true;
+                    return SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.mood_outlined),
+                      title: const Text('Élan : demander à chaque moment'),
+                      subtitle: Text(all
+                          ? 'Matin, après-midi et soir · trois pointages par jour'
+                          : 'Une fois par jour, au premier geste · « Ton élan, là ? »'),
+                      value: all,
+                      onChanged: (v) => _sync.setElanPromptsAll(v),
+                    );
+                  },
+                ),
+                // Gantt invisible : masquer l'onglet Projets — le coach porte
+                // les micro-actions dans Maintenant, le Gantt vit en coulisse.
+                StatefulBuilder(
+                  builder: (ctx, setLocal) => SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.visibility_off_outlined),
+                    title: const Text('Masquer l\'onglet Projets'),
+                    subtitle: const Text(
+                        'Les projets continuent de vivre en coulisse, aussi sur le web'),
+                    value: logic.state.hideProjectsTab,
+                    onChanged: (v) {
+                      logic.state.hideProjectsTab = v;
+                      // « Actions » reste visible dans les deux modes ; seul
+                      // « Projets » disparaît quand le Gantt passe en coulisse.
+                      if (v && _tab == _Tab.projets) _tab = _Tab.actions;
+                      logic.onChange();
+                      // Pilote aussi la visibilité côté app web (flag Firestore).
+                      unawaited(_sync.setGanttVisible(!v));
+                      setLocal(() {});
+                      setState(() {});
+                    },
+                  ),
+                ),
+                ],
               ),
-              // Mes données — export/restauration/suppression (lot « Coffre »)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.inventory_2_outlined),
-                title: const Text('Mes données'),
-                subtitle:
-                    const Text('Sauvegarde, restauration, suppression'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => DataSettingsScreen(
-                      logic: logic,
-                      sync: _sync,
-                      store: store,
-                    ),
-                  ));
-                },
+              SettingsGroup(
+                id: 'sound',
+                icon: Icons.notifications_outlined,
+                title: 'Notifications et sons',
+                subtitle: 'Rappels, sonnerie, sons de l\'app',
+                children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: const Text('Notifications'),
+                  subtitle: const Text(
+                      'Rappel quotidien, résumé du jour, streaks…'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showNotificationsSheet(context);
+                  },
+                ),
+                // Sonnerie de l'alarme
+                StatefulBuilder(
+                  builder: (ctx, setLocal) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.notifications_active_outlined),
+                    title: const Text('Sonnerie de l\'alarme'),
+                    subtitle: Text(ringtoneByKey(logic.state.alarmSound).label),
+                    trailing: const Icon(Icons.chevron_right, size: 18),
+                    onTap: () async {
+                      await showAlarmRingtoneSheet(context, logic);
+                      setLocal(() {});
+                      setState(() {});
+                    },
+                  ),
+                ),
+                // Petits sons de l'interface (coche, +1, « Touché », rang) : réglage de l'appareil.
+                const UiSoundsSetting(),
+                ],
+              ),
+              SettingsGroup(
+                id: 'claude',
+                icon: Icons.auto_awesome_outlined,
+                title: 'Claude, agenda et Siri',
+                subtitle: 'Ce qui se branche à l\'app',
+                children: [
+                // Google Agenda natif : le programme suit dans l'agenda,
+                // sans passer par le connecteur Claude (OAuth côté serveur).
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_month_outlined),
+                  title: const Text('Google Agenda'),
+                  subtitle: const Text(
+                      'Programme synchronisé automatiquement dans ton agenda'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => showGcalSettingsSheet(context, sync: _sync),
+                ),
+                // Programmation automatique : la routine Claude du matin lit ce
+                // réglage (data/meta.autoPlan) avant d'écrire le programme.
+                StreamBuilder<bool>(
+                  stream: _sync.streamAutoPlan(),
+                  builder: (ctx, snap) => SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.auto_mode_outlined),
+                    title: const Text('Programmation automatique'),
+                    subtitle: Text(snap.data == true
+                        ? 'Claude complète ton programme chaque matin vers 6 h'
+                        : 'Désactivée · tu planifies toi-même'),
+                    value: snap.data == true,
+                    onChanged: (v) => _sync.setAutoPlan(v),
+                  ),
+                ),
+                // Automatiser avec Claude : tâches planifiées dans LE Claude de
+                // l'utilisateur (ouvre claude.ai/new?q=…, rien côté serveur).
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('Automatiser avec Claude'),
+                  subtitle: const Text(
+                      'Préparer demain chaque soir, bilan du dimanche…'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => showClaudeAutomationSheet(context, sync: _sync),
+                ),
+                AiConsentSetting(sync: _sync),
+                // Siri & Raccourcis (iOS uniquement)
+                if (!kIsWeb && Platform.isIOS)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.mic_none_outlined),
+                    title: const Text('Siri & Raccourcis'),
+                    subtitle: const Text(
+                        'Cocher une routine et lire ton programme à la voix'),
+                    trailing: const Icon(Icons.chevron_right, size: 18),
+                    onTap: () async {
+                      await SiriService.refreshShortcuts();
+                      if (!sheetCtx.mounted) return;
+                      await showDialog<void>(
+                        context: sheetCtx,
+                        builder: (dctx) => AlertDialog(
+                          title: const Text('Siri & Raccourcis'),
+                          content: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Dis à Siri :'),
+                              SizedBox(height: 8),
+                              Text('• « Quel est mon programme dans Productivitwo »'),
+                              Text('• « Quelle est ma tâche du jour dans Productivitwo »'),
+                              Text('• « Coche ma routine dans Productivitwo »'),
+                              SizedBox(height: 12),
+                              Text(
+                                'Tu peux aussi créer tes propres raccourcis dans l\'app Raccourcis.',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dctx),
+                              child: const Text('Fermer'),
+                            ),
+                            FilledButton(
+                              onPressed: () {
+                                Navigator.pop(dctx);
+                                launchUrl(Uri.parse('shortcuts://'));
+                              },
+                              child: const Text('Ouvrir Raccourcis'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
               // Mon coach — le coaché gère SON partage (consentement,
               // périmètre, révocation). Le rôle coach vit sur la console web.
@@ -5940,24 +5502,142 @@ class _AppRootState extends State<AppRoot>
                   _openCoachSpace();
                 },
               ),
-              // Confidentialité
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.privacy_tip_outlined),
-                title: const Text('Confidentialité'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const PrivacyPolicyScreen(),
-                  ));
-                },
+              SettingsGroup(
+                id: 'account',
+                icon: Icons.person_outline,
+                title: 'Compte et données',
+                subtitle: 'Connexion, sauvegarde, confidentialité',
+                children: [
+                // Compte
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('Compte'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    showModalBottomSheet(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (_) => Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Compte',
+                                style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: Theme.of(context).colorScheme.onSurface)),
+                            const SizedBox(height: 12),
+                            // Connexion email proposée seulement si pas encore
+                            // connecté : une fois un compte lié, on n'affiche que
+                            // ce compte (pas d'option de connexion redondante).
+                            if (_sync.isAnonymous) ...[
+                              EmailSignInTile(
+                                sync: _sync,
+                                state: _state!,
+                                onDataChanged: () {
+                                  Navigator.pop(context);
+                                  _init();
+                                },
+                              ),
+                              const Divider(height: 24),
+                            ],
+                            AppleSignInTile(
+                              sync: _sync,
+                              state: _state!,
+                              onDataChanged: () {
+                                Navigator.pop(context);
+                                _init();
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                // Mes données — export/restauration/suppression (lot « Coffre »)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: const Text('Mes données'),
+                  subtitle:
+                      const Text('Sauvegarde, restauration, suppression'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => DataSettingsScreen(
+                        logic: logic,
+                        sync: _sync,
+                        store: store,
+                      ),
+                    ));
+                  },
+                ),
+                // Confidentialité
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Confidentialité'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const PrivacyPolicyScreen(),
+                    ));
+                  },
+                ),
+                // Supprimer le compte — zone danger
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.delete_forever_outlined,
+                      color: Theme.of(context).colorScheme.error),
+                  title: Text(
+                    'Supprimer mon compte',
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetCtx);
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Supprimer mon compte'),
+                        content: const Text(
+                          'Ton compte et toutes tes données seront supprimés définitivement, '
+                          'et le lien avec ton coach coupé.\n\n'
+                          'Cette action est irréversible.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Annuler'),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Theme.of(context).colorScheme.error,
+                            ),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Supprimer définitivement'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirm == true) {
+                      if (context.mounted) await deleteAccountAndExit(context, _sync, store);
+                    }
+                  },
+                ),
+                ],
               ),
               // Suggérer une feature
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.lightbulb_outline),
-                title: const Text('Suggérer une feature'),
+                title: const Text('Proposer une idée'),
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   final uri = Uri(
@@ -5971,69 +5651,36 @@ class _AppRootState extends State<AppRoot>
                   launchUrl(uri);
                 },
               ),
-              // Données de démo
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.science_outlined),
-                title: const Text('Charger des données de démo'),
-                onTap: () async {
-                  Navigator.pop(sheetCtx);
-                  await _loadDemoData();
-                },
-              ),
-              // Console dev
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.terminal_outlined),
-                title: const Text('Console dev'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const DevConsoleScreen(),
-                  ));
-                },
-              ),
-              const Divider(height: 24),
-              // Supprimer le compte — zone danger
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.delete_forever_outlined,
-                    color: Theme.of(context).colorScheme.error),
-                title: Text(
-                  'Supprimer mon compte',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+              SettingsGroup(
+                id: 'advanced',
+                icon: Icons.terminal_outlined,
+                title: 'Avancé',
+                subtitle: 'Journal technique, démo',
+                children: [
+                // Console dev
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.terminal_outlined),
+                  title: const Text('Console dev'),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const DevConsoleScreen(),
+                    ));
+                  },
                 ),
-                onTap: () async {
-                  Navigator.pop(sheetCtx);
-                  final confirm = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Supprimer mon compte'),
-                      content: const Text(
-                        'Ton compte et toutes tes données seront supprimés définitivement, '
-                        'et le lien avec ton coach coupé.\n\n'
-                        'Cette action est irréversible.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('Annuler'),
-                        ),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Theme.of(context).colorScheme.error,
-                          ),
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('Supprimer définitivement'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirm == true) {
-                    if (context.mounted) await deleteAccountAndExit(context, _sync, store);
-                  }
-                },
+                // Données de démo
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.science_outlined),
+                  title: const Text('Charger des données de démo'),
+                  onTap: () async {
+                    Navigator.pop(sheetCtx);
+                    await _loadDemoData();
+                  },
+                ),
+                ],
               ),
             ],
           ),
@@ -6058,374 +5705,6 @@ class _AppRootState extends State<AppRoot>
   }
 
 
-
-  // ── Priorités du jour ──────────────────────────────────────────────────────
-
-  Widget _buildTodayPrioritiesSection(BuildContext context, ColorScheme cs) {
-    final today = DateTime.now();
-    final todayKey =
-        '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-
-    final List<({Project project, ProjectTask task})> todayTasks = [];
-    for (final project in _dashboardProjects) {
-      if (project.status == 'archived' || project.status == 'done') continue;
-      for (final task in project.tasks) {
-        if (task.todayFlag && task.status != 'skipped') {
-          todayTasks.add((project: project, task: task));
-        }
-      }
-    }
-
-    final todayActivities = logic.state.activities
-        .where((a) => a.isHabit && !a.deleted && a.todayFlag)
-        .toList();
-
-    final freeItems = logic.state.todayItems
-        .where((i) => i.date == todayKey)
-        .toList();
-
-    final total =
-        todayTasks.length + todayActivities.length + freeItems.length;
-
-    return Card(
-      elevation: 1,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Header ──────────────────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-            child: Row(
-              children: [
-                Icon(Icons.star_rounded, size: 14, color: Colors.amber.shade600),
-                const SizedBox(width: 6),
-                Text(
-                  'DÉFIS DU MOMENT',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1,
-                    color: cs.onSurface.withOpacity(.5),
-                  ),
-                ),
-                const Spacer(),
-                if (total > 0) ...[
-                  Text(
-                    '$total',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.amber.shade600,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                // Bouton + ajout rapide
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => _showAddTodayItemSheet(context),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(Icons.add_circle_outline,
-                        size: 18, color: cs.onSurface.withOpacity(.45)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: cs.outlineVariant.withOpacity(.3)),
-          // ── Items Gantt ──────────────────────────────────────────────────────
-          for (final entry in todayTasks)
-            _buildPriorityTaskTile(context, cs, entry.project, entry.task),
-          // ── Routines ────────────────────────────────────────────────────────
-          for (final activity in todayActivities)
-            _buildPriorityActivityTile(context, cs, activity, today),
-          // ── Items libres ─────────────────────────────────────────────────────
-          for (final item in freeItems)
-            _buildPriorityFreeTile(context, cs, item),
-          // ── État vide ────────────────────────────────────────────────────────
-          if (total == 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-              child: Text(
-                'Aucun défi pour le moment — appuie sur + pour en ajouter un',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: cs.onSurface.withOpacity(.35),
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ),
-          const SizedBox(height: 4),
-        ],
-      ),
-    );
-  }
-
-  void _showAddTodayItemSheet(BuildContext context) {
-    final ctrl = TextEditingController();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-              20, 8, 20, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Ajouter une priorité',
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: cs.onSurface)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: 'Faire…',
-                  hintStyle:
-                      TextStyle(color: cs.onSurface.withOpacity(.35)),
-                  filled: true,
-                  fillColor: cs.surfaceContainerHighest.withOpacity(.4),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
-                ),
-                onSubmitted: (v) {
-                  final text = v.trim();
-                  if (text.isEmpty) return;
-                  logic.addTodayItem(text);
-                  setState(() {});
-                  Navigator.pop(ctx);
-                },
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    final text = ctrl.text.trim();
-                    if (text.isEmpty) return;
-                    logic.addTodayItem(text);
-                    setState(() {});
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text('Ajouter'),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPriorityFreeTile(
-      BuildContext context, ColorScheme cs, TodayItem item) {
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-      leading: GestureDetector(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          logic.toggleTodayItem(item.id);
-          setState(() {});
-        },
-        child: Icon(
-          item.done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-          size: 20,
-          color: item.done
-              ? Colors.green.shade500
-              : cs.onSurface.withOpacity(.4),
-        ),
-      ),
-      title: Text(
-        item.text,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          decoration: item.done ? TextDecoration.lineThrough : null,
-          color: cs.onSurface.withOpacity(item.done ? .4 : .9),
-        ),
-      ),
-      trailing: IconButton(
-        icon: Icon(Icons.close, size: 16, color: cs.onSurface.withOpacity(.3)),
-        visualDensity: VisualDensity.compact,
-        onPressed: () {
-          logic.removeTodayItem(item.id);
-          setState(() {});
-        },
-      ),
-    );
-  }
-
-  Widget _buildPriorityTaskTile(
-      BuildContext context, ColorScheme cs, Project project, ProjectTask task) {
-    final isDone = task.status == 'done';
-
-    // 3 premières sous-actions non cochées, dans leur ordre actuel
-    final pendingActions = task.actions
-        .where((a) => !a.done)
-        .take(3)
-        .toList();
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── En-tête tâche ────────────────────────────────────────────────────
-        ListTile(
-          dense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-          leading: GestureDetector(
-            onTap: () async {
-              setState(() => task.status = isDone ? 'pending' : 'done');
-              await _sync.saveProjectTasks(project.id, project.tasks);
-            },
-            child: Icon(
-              isDone ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-              size: 20,
-              color: isDone ? Colors.green.shade500 : cs.onSurface.withOpacity(.4),
-            ),
-          ),
-          title: Text(
-            task.title,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              decoration: isDone ? TextDecoration.lineThrough : null,
-              color: cs.onSurface.withOpacity(isDone ? .4 : .9),
-            ),
-          ),
-          subtitle: Text(
-            project.title,
-            style: TextStyle(fontSize: 11, color: cs.onSurface.withOpacity(.4)),
-          ),
-          trailing: IconButton(
-            icon: const Icon(Icons.star_rounded, size: 18),
-            color: Colors.amber.shade600,
-            visualDensity: VisualDensity.compact,
-            onPressed: () async {
-              await _sync.toggleTaskTodayFlag(project.id, task.id, false);
-              setState(() {});
-            },
-          ),
-        ),
-        // ── Sous-actions (si tâche pas encore done et qu'il y en a) ─────────
-        if (!isDone && pendingActions.isNotEmpty)
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: pendingActions.length,
-            onReorder: (oldIdx, newIdx) {
-              setState(() {
-                // Retrouver les indices réels dans task.actions (parmi les non-done)
-                final pendingIndices = task.actions
-                    .asMap()
-                    .entries
-                    .where((e) => !e.value.done)
-                    .map((e) => e.key)
-                    .take(3)
-                    .toList();
-                if (newIdx > oldIdx) newIdx--;
-                final from = pendingIndices[oldIdx];
-                final to = pendingIndices[newIdx];
-                final item = task.actions.removeAt(from);
-                task.actions.insert(to, item);
-              });
-              _sync.saveProjectTasks(project.id, project.tasks);
-            },
-            itemBuilder: (ctx, i) {
-              final action = pendingActions[i];
-              return ListTile(
-                key: ValueKey(action.id),
-                dense: true,
-                minLeadingWidth: 0,
-                contentPadding: const EdgeInsets.only(left: 40, right: 8),
-                leading: ReorderableDragStartListener(
-                  index: i,
-                  child: Icon(Icons.drag_handle_rounded,
-                      size: 16, color: cs.onSurface.withOpacity(.25)),
-                ),
-                title: Text(
-                  action.title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: cs.onSurface.withOpacity(.75),
-                  ),
-                ),
-                trailing: GestureDetector(
-                  onTap: () async {
-                    setState(() {
-                      action.done = true;
-                      action.doneAt = DateTime.now();
-                    });
-                    await _sync.saveProjectTasks(project.id, project.tasks);
-                  },
-                  child: Icon(Icons.radio_button_unchecked,
-                      size: 16, color: cs.onSurface.withOpacity(.35)),
-                ),
-              );
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPriorityActivityTile(
-      BuildContext context, ColorScheme cs, Activity activity, DateTime today) {
-    final value = logic.habitValueOn(activity.id, today);
-    final isDone = value >= 1;
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-      leading: GestureDetector(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          logic.incHabitWithAssocEvent(activity.id, isDone ? -1 : 1, today);
-          logic.onChange();
-          setState(() {});
-        },
-        child: Icon(
-          isDone ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-          size: 20,
-          color: isDone ? Colors.green.shade500 : cs.onSurface.withOpacity(.4),
-        ),
-      ),
-      title: Text(
-        activity.name,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          decoration: isDone ? TextDecoration.lineThrough : null,
-          color: cs.onSurface.withOpacity(isDone ? .4 : .9),
-        ),
-      ),
-      trailing: IconButton(
-        icon: const Icon(Icons.star_rounded, size: 18),
-        color: Colors.amber.shade600,
-        visualDensity: VisualDensity.compact,
-        onPressed: () async {
-          logic.setActivityTodayFlag(activity.id, false);
-          await _sync.toggleActivityTodayFlag(activity.id, false);
-          setState(() {});
-        },
-      ),
-    );
-  }
 
   /// Onglet OBJECTIFS : pyramide Aujourd'hui / Cette semaine / 30 jours.
   /// Le tableau de bord est maintenant l'onglet « Stats » — l'icône en
@@ -7599,14 +6878,12 @@ class _WeekScoreChart extends StatefulWidget {
   final double target;
   final int todayIndex;
   final ColorScheme cs;
-  final void Function(int dayIndex)? onDayTap;
 
   const _WeekScoreChart({
     required this.scores,
     required this.target,
     required this.todayIndex,
     required this.cs,
-    this.onDayTap,
   });
 
   @override
@@ -7665,7 +6942,6 @@ class _WeekScoreChartState extends State<_WeekScoreChart> {
                             setState(() {
                               _selected = isSelected ? null : i;
                             });
-                            widget.onDayTap?.call(i);
                           },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2.5),

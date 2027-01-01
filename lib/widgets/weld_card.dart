@@ -223,8 +223,8 @@ Paint _line(Color c, double w) => Paint()
 Color _hot(double q) => Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q);
 
 /// Pièce par pièce : le contour de la prochaine en pointillé fin (jamais les suivantes : la carte ne se devine pas), celui de la pièce du jour qui se soude, puis ses couleurs.
-/// [v] = pièces posées ; sans [plan], même la prochaine reste cachée.
-void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0, bool big = false, bool plan = true}) {
+/// [v] = pièces posées ; sans [plan], même la prochaine reste cachée. [known] = pièces déjà dessinées une fois : leur pointillé reste.
+void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0, bool big = false, bool plan = true, int known = 0}) {
   final n = math.min(art.count, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
   final cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
   void image(int k, double alpha) {
@@ -239,6 +239,9 @@ void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0,
   if (force > 0 && n < art.count) art.image(n + 1, big: big);
   if (n >= art.count) return;
   image(n + 1, cool);
+  for (var k = n + 2; k <= math.min(known, art.count); k++) {
+    canvas.drawPath(art.plan(k), _line(_kPlan, 1.1));
+  }
 
   if (frac <= 0) {
     if (plan) canvas.drawPath(art.plan(n + 1), _line(_kPlan, 1.1));
@@ -298,12 +301,12 @@ void _sparks(Canvas canvas, Offset tip, double force) {
   }
 }
 
-/// Cuivre, argent, or : un cadre par étape finie.
-const _kFrames = [Color(0xFF3A4D43), Color(0xFFD9924F), Color(0xFFD3DEE6), Color(0xFFFFD257)];
-const kWeldFrameNames = ['', 'cadre cuivre', 'cadre argent', 'cadre or'];
+/// Fer, cuivre, argent, or : un cadre par palier atteint.
+const _kFrames = [Color(0xFF3A4D43), Color(0xFF7D8C99), Color(0xFFD9924F), Color(0xFFD3DEE6), Color(0xFFFFD257)];
+const kWeldFrameNames = ['', 'cadre fer', 'cadre cuivre', 'cadre argent', 'cadre or'];
 
-/// La carte : son cadre, la prochaine pièce en pointillé, ce qui est soudé après [at] jours tenus et, pendant la soudure ([arc] > 0), le
-/// métal qui rougit, le point lumineux et ses étincelles. La vue s'éloigne à chaque étape.
+/// La carte : son cadre, la prochaine pièce en pointillé, ce qui est soudé après [at] jours d'affilée et, pendant la soudure ([arc] > 0), le
+/// métal qui rougit, le point lumineux et ses étincelles. La vue s'éloigne à chaque palier.
 class WeldCardPainter extends CustomPainter {
   final WeldCard card;
   final double Function() at;
@@ -314,7 +317,7 @@ class WeldCardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 100);
-    final days = math.max(0.0, at()), won = kWeldStages.where((d) => days >= d).length, stage = card.stage;
+    final days = math.max(0.0, at()), won = kWeldStages.where((d) => days >= d || card.record >= d).length, stage = card.stage;
     final box = RRect.fromRectAndRadius(const Rect.fromLTWH(3, 3, 94, 134), const Radius.circular(10));
     canvas.drawRRect(
         box,
@@ -328,11 +331,10 @@ class WeldCardPainter extends CustomPainter {
       canvas
         ..translate(6, 26)
         ..scale(.88);
-      _strokes(canvas, math.min(1, days / kWeldStages.first));
+      _strokes(canvas, math.min(1, days / kWeldStages.first), known: card.record);
     } else {
       canvas.clipRRect(box);
-      // Une étape finie aujourd'hui se montre sans la suite.
-      _scene(canvas, math.max(0, weldPiecesAt(days) - kStagePieces.first), stage, big: size.width > 140, plan: days < card.goal);
+      _scene(canvas, days, stage, size.width > 140);
     }
     canvas.restore();
     canvas.drawRRect(
@@ -343,36 +345,30 @@ class WeldCardPainter extends CustomPainter {
           ..color = _kFrames[won]);
   }
 
-  void _scene(Canvas canvas, double v, int stage, {required bool big, required bool plan}) {
+  void _scene(Canvas canvas, double days, int stage, bool big) {
     final art = WeldPieces.of(kRoutineScenes[card.art?.id] ?? kRoutineScenes['feu'])!;
     if (stage == 1) {
+      // Le sujet seul, à la taille du dessin simple.
+      final at = art.base!, k = .88 / at.k;
+      canvas
+        ..translate(6 - at.x * k, 26 - at.y * k)
+        ..scale(k);
+    } else if (stage == 2) {
       canvas
         ..translate(-5, -13)
         ..scale(1.1);
     }
-    // Le dessin simple reste en filigrane tant que le nouveau sujet n'est pas entier.
-    final ghost = .34 * (1 - v / 7), at = art.base!;
-    if (ghost > 0) {
-      canvas
-        ..save()
-        ..translate(at.x, at.y)
-        ..scale(at.k)
-        ..saveLayer(const Rect.fromLTWH(-10, -10, 120, 120), Paint()..color = Color.fromRGBO(0, 0, 0, ghost));
-      _strokes(canvas, 1, quiet: true);
-      canvas
-        ..restore()
-        ..restore();
-    }
-    paintWeldPieces(canvas, art, v, force: arc(), big: big, plan: plan);
+    // Un palier atteint aujourd'hui se montre sans la suite.
+    paintWeldPieces(canvas, art, weldPiecesAt(days), force: arc(), big: big, plan: days < card.goal, known: weldPiecesAt(card.record.toDouble()).ceil());
   }
 
   /// Le dessin simple, trait par trait : celui du catalogue, sinon la flamme.
-  void _strokes(Canvas canvas, double full, {bool quiet = false}) {
+  void _strokes(Canvas canvas, double full, {int known = 0}) {
     final shapes = weldShapes(kRoutineSketches[card.art?.id]), done = full >= 1, parts = kStagePieces.first;
     final total = shapes.fold(0.0, (s, x) => s + x.length);
-    final reach = total * full, force = quiet ? 0.0 : arc();
+    final reach = total * full, force = arc();
     // Le pointillé s'arrête à la fin de la prochaine pièce.
-    final next = total * math.min(parts, (full * parts + 1e-6).floor() + 1) / parts;
+    final next = total * math.min(parts, math.max(known, (full * parts + 1e-6).floor() + 1)) / parts;
     final hot = total * .05;
     Offset? tip;
     var s = 0.0;
@@ -420,11 +416,11 @@ bool weldIsLive(WeldCard c, String? runningId) => runningId != null && c.weldedB
 /// que son contour.
 double _liveAt(WeldCard c, DateTime? since) {
   final min = DateTime.now().difference(since ?? DateTime.now()).inSeconds / 60;
-  return c.heldDays + (c.stage == 0 ? 1 : kPieceTrace) * (min / (c.onceMin ?? 20)).clamp(.06, .92);
+  return c.run + (c.stage == 0 ? 1 : kPieceTrace) * (min / (c.onceMin ?? 20)).clamp(.06, .92);
 }
 
-/// « 9 jours sur 21 », puis « 72 jours » une fois la carte complète.
-String weldCount(WeldCard c) => c.complete ? '${c.heldDays} jours' : '${c.heldDays} ${c.heldDays > 1 ? 'jours' : 'jour'} sur ${c.goal}';
+/// « 4 jours sur 7 », puis « 66 jours » une fois la carte complète.
+String weldCount(WeldCard c) => c.complete ? '${c.best} jours' : '${c.run} ${c.run > 1 ? 'jours' : 'jour'} sur ${c.goal}';
 
 String _stateOf(WeldCard c, bool live) => c.complete
     ? 'carte complète'
@@ -432,11 +428,13 @@ String _stateOf(WeldCard c, bool live) => c.complete
         ? 'la pièce se soude'
         : c.today && c.left == 0
             ? '${kWeldFrameNames[c.frames]} gagné'
-            : c.pieceLeft == 0
-                ? 'pièce posée'
-                : c.pieceLeft == 1
-                    ? (c.today ? 'demain, une pièce posée' : 'une pièce t’attend')
-                    : 'une pièce dans ${c.pieceLeft} jours';
+            : c.run < c.record
+                ? 'tu l’avais dessinée jusqu’à ${c.record}'
+                : c.pieceLeft == 0
+                    ? 'pièce posée'
+                    : c.pieceLeft == 1
+                        ? (c.today ? 'demain, une pièce posée' : 'une pièce t’attend')
+                        : 'une pièce dans ${c.pieceLeft} jours';
 
 /// Une carte en grand qui vit : la soudure du chrono continue sous les yeux, et la pièce se pose si le jour est tenu entre-temps.
 class LiveWeldCard extends StatefulWidget {
@@ -458,7 +456,7 @@ class _LiveWeldCardState extends State<LiveWeldCard> with TickerProviderStateMix
   @override
   void didUpdateWidget(LiveWeldCard old) {
     super.didUpdateWidget(old);
-    final gained = !old.card.today && widget.card.today && widget.card.heldDays == old.card.heldDays + 1;
+    final gained = widget.card.today && widget.card.run > old.card.run; // un jour rattrapé en rend plusieurs d'un coup
     if (gained && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) _gain.forward(from: 0);
   }
 
@@ -484,7 +482,7 @@ class _LiveWeldCardState extends State<LiveWeldCard> with TickerProviderStateMix
           size: Size(widget.width, widget.width * 1.4),
           painter: WeldCardPainter(
             card: c,
-            at: () => live ? _liveAt(c, widget.runningSince) : c.heldDays - (1 - Curves.easeInOut.transform(_gain.value)),
+            at: () => live ? _liveAt(c, widget.runningSince) : c.drawn - (1 - Curves.easeInOut.transform(_gain.value)),
             arc: () => live ? (still ? 0 : weldArc(reflectBeats())) : (_gain.isAnimating ? 1 : 0),
             repaint: Listenable.merge([_gain, _beat]),
           ),
@@ -553,7 +551,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
     final before = {for (final c in old.cards) c.id: c};
     for (final c in widget.cards) {
       final b = before[c.id];
-      if (b == null || b.today || !c.today || c.heldDays != b.heldDays + 1) continue;
+      if (b == null || !c.today || c.run <= b.run) continue;
       _held = c.id;
       _waiting = true;
     }
@@ -620,8 +618,8 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
         return _liveAt(c, widget.runningSince);
       }
       final gained = c.id == _held && c.today;
-      if (!gained) return c.heldDays.toDouble();
-      return c.heldDays - (_waiting ? 1 : 1 - Curves.easeInOut.transform(_weld));
+      if (!gained) return c.drawn.toDouble();
+      return c.drawn - (_waiting ? 1 : 1 - Curves.easeInOut.transform(_weld));
     }
 
     double arc() => live ? (still ? 0 : weldArc(reflectBeats())) : (c.id == _held && _gain.isAnimating && _weld < 1 ? 1 : 0);
