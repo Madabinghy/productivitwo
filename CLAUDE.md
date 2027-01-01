@@ -2161,6 +2161,16 @@ rond = fait (`confirmDone`, `setActionDone` + `patchActionOf` / `updateOwnAction
 (`showActionFocusScreen`, chrono = activité liée de l'action, sinon du projet, sinon la porteuse), glisser à droite = fait sans question,
 à gauche = viser demain (annulable). Plus de pastille « en retard » sur l'onglet Projets (retour user 2026-11-03) ; l'onglet Aujourd'hui porte un viseur (`Icons.gps_fixed`) au lieu du soleil ; la tuile Actions d'Aujourd'hui y mène.
 
+**Progresser et agir** (2027-01-01, demande user : « orienter vers la progression, l'action ») : en tête de Projets, le mur de la semaine
+(`WeekWallCard`, `widgets/project_progress_view.dart` ; logique pure `utils/project_progress.dart`) = 7 journées vécues, une brique par action faite
+(`doneAt`, rien de stocké), couleur du domaine ; une brique gagnée tombe sous les yeux une fois la page revenue au premier plan ; tap = « Ce que tu as
+fait ». Il ne montre JAMAIS de retard (les trois chiffres de synthèse, retirés en 2026-10, ne reviennent pas). Les briques d'un projet se
+remplissent en direct (`LiveBricks`) ; son état dit d'abord ce qui avance (« +3 en 7 jours », `projectStateChip`). La première action de POUR
+AUJOURD'HUI, et la prochaine action en tête du projet déplié, sont des `LeadActionCard` (« Commencer » = page focus). **Dernière action cochée = tâche
+finie** (`isFullyTicked`, jamais « Au fil de l'eau » ni une 🎯), toujours annulable ; les tâches déjà toutes cochées ont « Clôturer ». « Définir la
+prochaine action » et « Terminer le projet » sont des boutons sur la ligne. Bouton flottant = « Ajouter » (action ou projet) ; gestes rares du
+projet déplié derrière ⋯. Tests : `test/project_progress_test.dart`.
+
 ## Ma vie (2026-11-01, maquette validée « Onglet Ma vie »)
 
 Retour user : « une page avec des widgets de ce que je gère dans ma vie », comme Aujourd'hui pour ce que je fais maintenant.
@@ -3279,6 +3289,16 @@ flamme (routine sans dessin) se soude toujours trait par trait. Nouveau dessin =
 
 **Seule la prochaine pièce est en pointillés** (2027-01-01, demande user : voir tout le plan « spoile » la carte) : les pièces suivantes
 restent cachées, sur la tuile, la page de la carte et dans l'atelier (`paintWeldPieces`, et la flamme `_strokes`).
+
+**Une carte, trois étapes : 3, 21 et 66 jours** (2027-01-01, idée d'Emeric, maquette validée ; REMPLACE « 7 traits », « 7 pièces » et
+« finie n fois » partout ci-dessus et ci-dessous) : UNE carte par routine, qui compte TOUS les jours tenus (jamais remis à zéro, rien
+de stocké). 3 jours = l'ancien dessin simple, soudé trait par trait (cadre cuivre) ; 21 = le dessin élaboré et les objets autour (argent) ; 66 =
+la scène entière (or, « Carte complète »). Durées et nombre de pièces : `kWeldStages`, `kStagePieces` (`utils/weld_cards.dart`, seul endroit à
+changer) ; `weldPiecesAt(jours)` : une pièce de plusieurs jours soude son contour un peu chaque jour, ses couleurs au dernier. Le peintre
+(`WeldCardPainter`, `at` en JOURS) éloigne la vue à chaque étape et garde le dessin simple en filigrane tant que le nouveau sujet n'est pas
+entier. Dessins : `lib/catalog/routine_scenes.dart` (`kRoutineSketches`, `kRoutineScenes` : 23 pièces, cadre 100 × 140, `data-base` = place du
+sujet ; « feu » = routines sans dessin), fabriqués par script, ne pas retoucher à la main. `kRoutineDrawings` (100 × 100) ne sert plus qu'au
+catalogue et aux badges. La tuile propose la carte la plus près de finir son étape ; l'atelier sépare COMPLÈTES et EN COURS.
 
 **L'atelier** (2027-01-01, retour user : « je retrouve pas les autres images ») : toucher la carte de routine ouvre `showWorkshop`
 (`widgets/workshop_sheet.dart`), plus l'album directement : « Mes badges et mes séries » en tête (= l'album), puis CARTES FINIES (une carte finie une fois y

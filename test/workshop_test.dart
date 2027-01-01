@@ -19,16 +19,15 @@ import 'package:productivitwo_v1/widgets/workshop_sheet.dart';
 void main() {
   CatalogRoutine art(String id) => kRoutineCatalogSeed.firstWhere((c) => c.id == id);
 
-  test('l’atelier : finies, en cours, à découvrir ; un vrai dessin passe devant une flamme', () {
+  test('l’atelier : complètes, en cours, à découvrir ; la plus avancée d’abord', () {
     final w = weldWorkshop([
-      WeldCard(id: 'a', name: 'A', art: art('lecture'), heldDays: 9, today: false),
-      const WeldCard(id: 'b', name: 'B', heldDays: 40, today: false),
+      WeldCard(id: 'a', name: 'A', art: art('lecture'), heldDays: 66, today: false),
+      const WeldCard(id: 'b', name: 'B', heldDays: 90, today: false),
       WeldCard(id: 'c', name: 'C', art: art('pompes'), heldDays: 2, today: false),
-      const WeldCard(id: 'd', name: 'D', heldDays: 6, today: false),
+      const WeldCard(id: 'd', name: 'D', heldDays: 30, today: false),
     ], kRoutineCatalogSeed);
-    expect(w.finished.map((c) => c.id), ['a', 'b']);
-    expect(w.finished.map((c) => c.rounds), [1, 5]);
-    expect(w.building.map((c) => c.id), ['c', 'd']);
+    expect(w.finished.map((c) => c.id), ['b', 'a']);
+    expect(w.building.map((c) => c.id), ['d', 'c']);
     expect(w.toFind, hasLength(21));
   });
 
@@ -60,7 +59,7 @@ void main() {
     final opened = <String>[];
     final ids = ['lecture', 'pompes', 'boire-eau', 'planifier-journee'];
     final cards = [
-      for (final (i, id) in ids.indexed) WeldCard(id: id, name: art(id).name, art: art(id), heldDays: [23, 9, 4, 1][i], today: false),
+      for (final (i, id) in ids.indexed) WeldCard(id: id, name: art(id).name, art: art(id), heldDays: [70, 34, 9, 1][i], today: false),
       const WeldCard(id: 'x', name: 'Ranger le bureau avant de partir', heldDays: 5, today: true),
     ];
     Future<void> show(double scale) => t.pumpWidget(RepaintBoundary(
@@ -94,16 +93,16 @@ void main() {
 
     await show(1);
     await settle();
-    expect(find.text('CARTES FINIES · 2'), findsOneWidget);
-    expect(find.text('finie 3 fois'), findsOneWidget);
-    expect(find.text('EN COURS · 3'), findsOneWidget);
+    expect(find.text('CARTES COMPLÈTES · 1'), findsOneWidget);
+    expect(find.text('70 jours'), findsOneWidget);
+    expect(find.text('EN COURS · 4'), findsOneWidget);
     expect(find.text('Qui est-ce ?'), findsOneWidget);
     expect(find.text('14 pièces sur 25'), findsOneWidget);
     expect(find.textContaining('Encore 3 h 20 actives pour la pièce 15'), findsOneWidget);
     await shot('atelier');
     await t.tap(find.byKey(const ValueKey('workshop-lecture')));
     await settle();
-    expect(find.textContaining('la suivante : 2 sur 7'), findsOneWidget);
+    expect(find.text('70 jours tenus · carte complète'), findsOneWidget);
     await shot('atelier-grand');
     await t.tap(find.byKey(const Key('workshop-big')));
     await settle();
@@ -122,8 +121,8 @@ void main() {
   test('l’Udarnik a vingt-cinq pièces, chacune avec un contour', () {
     final w = WeldPieces.of(kUdarnikDrawing)!;
     expect((w.count, w.height), (25, 128));
-    for (final (i, l) in w.contours.indexed) {
-      expect(l, isNotEmpty, reason: 'pièce ${i + 1}');
+    for (var n = 1; n <= w.count; n++) {
+      expect(w.contours(n), isNotEmpty, reason: 'pièce $n');
     }
     expect(udarnikTitle(24), 'Qui est-ce ?');
     expect(udarnikTitle(25), 'L’Udarnik');

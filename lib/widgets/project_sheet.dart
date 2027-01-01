@@ -11,6 +11,10 @@ import 'package:productivitwo_v1/widgets/offensive_screen.dart' show showOffensi
 import 'package:productivitwo_v1/widgets/activity_picker.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/project_health.dart' show nextAction;
+import 'package:productivitwo_v1/utils/project_progress.dart';
+import 'package:productivitwo_v1/widgets/action_focus_screen.dart' show showActionFocusScreen;
+import 'package:productivitwo_v1/widgets/project_progress_view.dart' show LeadActionCard;
 import 'package:productivitwo_v1/utils/checklist_logic.dart' show setActionDone, setChecklistItem;
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/palier_colors.dart' show kPalierCoral;
@@ -571,44 +575,21 @@ class _ProjectSheetState extends State<_ProjectSheet> {
                           ],
                         ),
                       ),
-                      IconButton(
-                        icon: Icon(
-                          _project.status == 'done'
-                              ? Icons.check_circle
-                              : Icons.check_circle_outline,
-                          size: 20,
-                          color: _project.status == 'done'
-                              ? Colors.green
-                              : (_allTasksDone
-                                  ? Colors.green.withOpacity(.7)
-                                  : cs.onSurface.withOpacity(.25)),
-                        ),
-                        tooltip: _project.status == 'done'
-                            ? 'Rouvrir le projet'
-                            : 'Terminer le projet',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _toggleComplete(context),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          _project.status == 'archived'
-                              ? Icons.unarchive_outlined
-                              : Icons.archive_outlined,
-                          size: 20,
-                          color: cs.onSurface.withOpacity(.4),
-                        ),
-                        tooltip: _project.status == 'archived'
-                            ? 'Réactiver le projet'
-                            : 'Mettre en veille',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _toggleArchive(context, cs),
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.delete_outline,
-                            size: 20, color: cs.error.withOpacity(.5)),
-                        tooltip: 'Supprimer le projet',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _deleteProject,
+                      // Gestes rares derrière ⋯ (2027-01) : l'en-tête garde le projet et la fermeture.
+                      PopupMenuButton<String>(
+                        key: const ValueKey('project-more'),
+                        tooltip: 'Gérer le projet',
+                        icon: Icon(Icons.more_horiz_rounded, size: 22, color: cs.onSurface.withOpacity(.6)),
+                        onSelected: (v) => switch (v) {
+                          'done' => _toggleComplete(context),
+                          'archive' => _toggleArchive(context, cs),
+                          _ => _deleteProject(),
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'done', child: Text(_project.status == 'done' ? 'Rouvrir le projet' : 'Terminer le projet')),
+                          PopupMenuItem(value: 'archive', child: Text(_project.status == 'archived' ? 'Réactiver le projet' : 'Mettre en veille')),
+                          PopupMenuItem(value: 'delete', child: Text('Supprimer le projet', style: TextStyle(color: cs.error))),
+                        ],
                       ),
                       IconButton(
                         icon: const Icon(Icons.close_outlined, size: 20),
@@ -647,12 +628,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
                       highlight: _expandedIndex(wall),
                       onBrick: (i) => _focusBrick(wall, i),
                       pickerTitle: 'Tâches · ${_project.title}'),
-                  if (behindLabel(wall) == null && wall.total > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text('Touche une brique pour déplier sa tâche',
-                          style: TextStyle(fontSize: 11.5, color: cs.onSurface.withOpacity(.45))),
-                    ),
                   if (behindLabel(wall) != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
@@ -678,6 +653,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
                 controller: _scrollCtrl,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
+                  ..._lead(running),
                   if (done > 0) _doneToggle(cs, done),
                   // Phases dans l'ordre, puis tâches sans phase
                   for (final phase in _project.phases) ...[
@@ -934,8 +910,75 @@ class _ProjectSheetState extends State<_ProjectSheet> {
 
   Future<void> _setActionDone(TaskAction a, bool done) async {
     if (done && !await confirmDone(context, title: a.title)) return;
+    final task = taskOfAction(_project, a);
     setState(() => setActionDone(a, done));
     await _sync.patchActionOf(_project, a);
+    // Dernière action cochée = la tâche est finie (2027-01) ; annulable.
+    if (done && task != null && isFullyTicked(task)) await _finishTask(task);
+  }
+
+  Future<void> _finishTask(ProjectTask task) async {
+    final before = task.status;
+    setState(() => task.status = 'done');
+    await _sync.patchTaskFields(_project.id, task, const ['status']);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
+      content: Text(advanceLine(task.actions.last, project: _project, task: task, finished: true)),
+      action: SnackBarAction(
+        label: 'Garder ouverte',
+        onPressed: () {
+          task.status = before;
+          _sync.patchTaskFields(_project.id, task, const ['status']);
+          if (mounted) setState(() {});
+        },
+      ),
+    ));
+  }
+
+  /// La prochaine action en tête du projet, avec son bouton ; tout est fait = terminer le projet. Rien quand on
+  /// arrive sur une tâche précise.
+  List<Widget> _lead(({Set<String> taskIds, Set<String> actionIds}) running) {
+    final logic = widget.logic;
+    if (logic == null || _project.status != 'active' || widget.targetTaskId != null) return const [];
+    if (_allTasksDone) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: FilledButton.icon(
+            key: const ValueKey('project-finish'),
+            onPressed: () => _toggleComplete(context),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Tout est fait · Terminer le projet'),
+          ),
+        ),
+      ];
+    }
+    final n = nextAction(_project);
+    if (n == null) return const [];
+    final chronoId = n.action.linkedActivityId ?? _project.linkedActivityId;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: LeadActionCard(
+          title: n.action.title,
+          sub: shortTaskTitle(n.task),
+          running: running.actionIds.contains(n.action.id),
+          onDone: () => _setActionDone(n.action, true),
+          onStart: () async {
+            await showActionFocusScreen(context,
+                logic: logic,
+                action: n.action,
+                project: _project,
+                task: n.task,
+                chronoActivity: widget.activities.where((a) => a.id == chronoId && !a.deleted).firstOrNull,
+                sync: _sync);
+            if (!mounted) return;
+            setState(() {});
+            if (isFullyTicked(n.task)) await _finishTask(n.task);
+          },
+        ),
+      ),
+    ];
   }
 
   /// Ajout en place depuis la tâche dépliée (2026-11-02, retour user) :

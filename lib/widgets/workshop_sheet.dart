@@ -8,8 +8,7 @@ import 'package:productivitwo_v1/widgets/weld_card.dart';
 
 const _copper = Color(0xFFFFB45C);
 
-/// L'atelier (2027-01-01) : toutes les cartes de routine. Une carte finie une fois y reste entière, même si la suivante a
-/// commencé ; les dessins du catalogue sans routine n'en montrent que la première pièce, en pointillé. Toucher une carte = la voir en grand.
+/// L'atelier (2027-01-01) : toutes les cartes de routine. Les dessins du catalogue sans routine n'en montrent que la première pièce, en pointillé. Toucher une carte = la voir en grand.
 Future<void> showWorkshop(BuildContext context,
     {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, Widget? Function()? story, Widget? Function()? udarnik, ({String id, DateTime since})? Function()? running, void Function(WeldCard card)? onCard, VoidCallback? onBadges, VoidCallback? onCatalog}) {
   return showFiche<void>(context,
@@ -49,20 +48,18 @@ class WorkshopView extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final w = weldWorkshop(cards, CatalogArt.all);
-    String times(int n) => n == 1 ? 'finie 1 fois' : 'finie $n fois';
     Widget title(String t) => SliverToBoxAdapter(child: FicheTitle(t));
     Widget grid(List<Widget> items) => SliverGrid(
           gridDelegate: _CardGrid(MediaQuery.textScalerOf(context).scale(1)),
           delegate: SliverChildListDelegate(items),
         );
-    Widget own(WeldCard c, {required bool whole}) => _Card(
+    Widget own(WeldCard c) => _Card(
           key: ValueKey('workshop-${c.id}'),
           card: c,
-          whole: whole,
-          line: whole ? times(c.rounds) : '${c.done} sur $kWeldStrokes',
-          onTap: () => onCard != null && (!whole || weldIsLive(c, runningId))
+          line: weldCount(c),
+          onTap: () => onCard != null && (!c.complete || weldIsLive(c, runningId))
               ? onCard!(c)
-              : _enlarge(context, c, whole: whole, line: whole ? '${times(c.rounds)}${c.finished ? '' : ' · la suivante : ${c.done} sur $kWeldStrokes'}' : '${c.done} pièces sur $kWeldStrokes'),
+              : showBigCard(context, _face(c, 270), c.name, c.complete ? '${weldCount(c)} tenus · carte complète' : weldCount(c)),
         );
     return CustomScrollView(controller: scroll, slivers: [
       SliverPadding(
@@ -70,7 +67,7 @@ class WorkshopView extends StatelessWidget {
         sliver: SliverMainAxisGroup(slivers: [
           SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const FicheHeader(title: 'L’atelier', kpi: 'Un jour tenu = une pièce. Sept pièces = une carte finie.'),
+              FicheHeader(title: 'L’atelier', kpi: 'Chaque jour tenu soude la carte : ${kWeldStages[0]} jours, ${kWeldStages[1]} jours, puis la scène entière à ${kWeldStages[2]}.'),
               if (story != null) Padding(padding: const EdgeInsets.only(top: 12), child: story),
               if (udarnik != null) Padding(padding: const EdgeInsets.only(top: 12), child: udarnik),
               if (onBadges != null)
@@ -92,8 +89,8 @@ class WorkshopView extends StatelessWidget {
                 ),
             ]),
           ),
-          if (w.finished.isNotEmpty) ...[title('CARTES FINIES · ${w.finished.length}'), grid([for (final c in w.finished) own(c, whole: true)])],
-          if (w.building.isNotEmpty) ...[title('EN COURS · ${w.building.length}'), grid([for (final c in w.building) own(c, whole: false)])],
+          if (w.finished.isNotEmpty) ...[title('CARTES COMPLÈTES · ${w.finished.length}'), grid([for (final c in w.finished) own(c)])],
+          if (w.building.isNotEmpty) ...[title('EN COURS · ${w.building.length}'), grid([for (final c in w.building) own(c)])],
           if (onCatalog != null && w.toFind.isNotEmpty) ...[
             title('À DÉCOUVRIR DANS LE CATALOGUE · ${w.toFind.length}'),
             grid([
@@ -105,20 +102,17 @@ class WorkshopView extends StatelessWidget {
       ),
     ]);
   }
-
-  void _enlarge(BuildContext context, WeldCard c, {required bool whole, required String line}) => showBigCard(context, _face(c, whole, 270), c.name, line);
 }
 
-Widget _face(WeldCard c, bool whole, double width) => RepaintBoundary(
-      child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => whole ? 1 : c.done / kWeldStrokes, arc: () => 0)),
+Widget _face(WeldCard c, double width) => RepaintBoundary(
+      child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => c.heldDays.toDouble(), arc: () => 0)),
     );
 
 class _Card extends StatelessWidget {
   final WeldCard card;
-  final bool whole;
   final String line;
   final VoidCallback onTap;
-  const _Card({super.key, required this.card, this.whole = false, required this.line, required this.onTap});
+  const _Card({super.key, required this.card, required this.line, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -132,10 +126,10 @@ class _Card extends StatelessWidget {
         onTap: onTap,
         child: LayoutBuilder(
           builder: (_, box) => Column(children: [
-            _face(card, whole, box.maxWidth),
+            _face(card, box.maxWidth),
             const SizedBox(height: 5),
             Text(card.name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w700, color: cs.onSurface)),
-            Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.25, color: whole ? _copper : cs.onSurface.withValues(alpha: .6))),
+            Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.25, color: card.complete ? _copper : cs.onSurface.withValues(alpha: .6))),
           ]),
         ),
       ),

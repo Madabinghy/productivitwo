@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
-import 'package:productivitwo_v1/utils/actions_logic.dart' show focusToday, isFolderProject, clientRoots, inClient, rootProjectOf, kFlowTaskId;
+import 'package:productivitwo_v1/utils/actions_logic.dart' show flowTaskOf, focusToday, isFolderProject, clientRoots, inClient, rootProjectOf, kFlowTaskId;
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/palier_colors.dart';
 import 'package:productivitwo_v1/utils/coups.dart' show coupProjectIds;
@@ -14,7 +14,6 @@ import 'package:productivitwo_v1/utils/progress_bricks.dart';
 import 'package:productivitwo_v1/utils/project_moment.dart';
 import 'package:productivitwo_v1/widgets/moment_item.dart';
 import 'package:productivitwo_v1/widgets/new_project_sheet.dart';
-import 'package:productivitwo_v1/widgets/progress_bricks.dart';
 import 'package:productivitwo_v1/widgets/project_fiche_sheet.dart';
 import 'package:productivitwo_v1/widgets/project_sheet.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart' show kBSurface, kBLine;
@@ -34,6 +33,13 @@ import 'package:productivitwo_v1/widgets/work_sessions_section.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/offensive_screen.dart' show kOffensiveAccent, showOffensiveScreen;
 import 'package:productivitwo_v1/ui_sounds.dart';
+import 'package:productivitwo_v1/app_font.dart';
+import 'package:productivitwo_v1/utils/default_estimate.dart' show defaultEstimateFor;
+import 'package:productivitwo_v1/utils/lived_day.dart' show kDefaultDayStartMin;
+import 'package:productivitwo_v1/utils/project_health.dart' show ganttOrder;
+import 'package:productivitwo_v1/utils/project_progress.dart';
+import 'package:productivitwo_v1/widgets/next_actions_section.dart' show showCreateActionOrProjectSheet;
+import 'package:productivitwo_v1/widgets/project_progress_view.dart';
 
 /// Onglet Projets « une carte, une fiche » (2026-10, handoff
 /// `docs/specs/une-carte-une-fiche-2026-10/README.md`, lot 1) : en haut la
@@ -89,10 +95,8 @@ class _GoalsViewState extends State<GoalsView> {
   static const _kClientKey = 'projects_client_filter';
   Set<String> _domainFilter = {};
   String? _clientFilter;
-  /// Aide « Touche une brique… » affichée jusqu'au premier tap (retour user 2026-10).
-  static const _kHintKey = 'bricks_hint_seen';
-  bool _hintSeen = true;
-  ProjectMoment? _firstLive;
+  /// Actions faites par projet sur 7 jours (le mur de la semaine), recalculé à chaque dessin.
+  Map<String, int> _doneWeek = const {};
   // 3 onglets (2026-11-01) : les actions vivent ici.
   StreamSubscription<List<CaptureItem>>? _captureSub;
   List<CaptureItem> _pendingCaptures = const [];
@@ -146,7 +150,6 @@ class _GoalsViewState extends State<GoalsView> {
       setState(() {
         if (v != null) _folded = v.toSet();
         if (d != null) _domainFilter = d.toSet();
-        _hintSeen = prefs.getBool(_kHintKey) ?? false;
         _clientFilter = c;
         if (prefs.getString(_kSideKey) == kSideWork) _side = ProjectSide.work;
       });
@@ -242,6 +245,25 @@ class _GoalsViewState extends State<GoalsView> {
 
   void _newProject() => showNewProjectSheet(context, domains: domains, onCreated: () {}, sync: _sync, activities: widget.activities);
 
+  /// « Ajouter » : une action ou un projet (la même feuille que dans Organisation).
+  void _add() {
+    final logic = widget.logic;
+    if (logic == null) return _newProject();
+    showCreateActionOrProjectSheet(context, logic: logic, sync: _sync, onCreated: () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Le mur de la semaine du côté affiché, filtres compris ; les actions sans projet restent côté Mes projets.
+  List<WallDay> _weekWall(DateTime now) => weekWall(
+        _projects.where(_passes),
+        _clientFilter == null && (!_split || _side == ProjectSide.own)
+            ? widget.activities.where((a) => _domainFilter.isEmpty || _domainFilter.contains(a.domainId))
+            : const <Activity>[],
+        now,
+        dayStartMin: widget.logic?.dayStartMin ?? kDefaultDayStartMin,
+      );
+
   // ── UI ──────────────────────────────────────────────────────────────────────
 
   @override
@@ -272,7 +294,8 @@ class _GoalsViewState extends State<GoalsView> {
     final running = runningTargets(widget.sessions);
     BrickRow rowOf(Project p) => projectBricks(p, now, runningTaskIds: running.taskIds, runningActionIds: running.actionIds);
     final liveRows = {for (final m in live) m.project.id: rowOf(m.project)};
-    _firstLive = live.firstOrNull;
+    final wall = _weekWall(now);
+    _doneWeek = doneByProject(wall);
 
     return Scaffold(
       appBar: AppBar(
@@ -303,7 +326,14 @@ class _GoalsViewState extends State<GoalsView> {
                     sessionCount: sessions.length,
                     onChanged: _setSide,
                   ),
-                ..._actionsTop(cs, now),
+                WeekWallCard(
+                  key: ValueKey('wall-${_side.name}'),
+                  wall: wall,
+                  domains: domains,
+                  domainOf: _domainOf,
+                  onTap: () => showWeekDone(context, wall, domains, domainOf: _domainOf),
+                ),
+                ..._actionsTop(cs, now, running.actionIds, lead: !work || sessions.isEmpty),
                 if (work) ..._workTop(cs, now, sessions),
                 if (empty)
                   Padding(
@@ -339,11 +369,10 @@ class _GoalsViewState extends State<GoalsView> {
               ],
             ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newProject,
-        icon: const Icon(Icons.auto_awesome, size: 18),
-        label: const Text('Nouveau projet'),
-        backgroundColor: Colors.deepPurple.shade500,
-        foregroundColor: Colors.white,
+        key: const ValueKey('projects-add'),
+        onPressed: _add,
+        icon: const Icon(Icons.add_rounded, size: 20),
+        label: const Text('Ajouter'),
       ),
     );
   }
@@ -504,14 +533,13 @@ class _GoalsViewState extends State<GoalsView> {
       final steps = n.action.checklist.isEmpty ? '' : ' · ${n.action.checklist.where((c) => c.done).length} / ${n.action.checklist.length} étapes';
       foot = '${n.action.title}$steps';
       footIcon = Icons.play_arrow_rounded;
-    } else if (row.total > 0 && row.done == row.total) {
-      foot = 'Tout est fait · Terminer le projet';
-      footIcon = Icons.check_rounded;
     } else {
-      foot = 'Définir la prochaine action';
-      footIcon = Icons.add;
+      foot = '';
+      footIcon = null;
     }
-    final chip = m.upcoming ? 'à venir' : (m.plan.delta == 0 ? 'à jour' : '${m.deltaLabel.split(' ').first} sur le plan');
+    final allDone = !m.upcoming && row.total > 0 && row.done == row.total && m.next == null;
+    final state = projectStateChip(doneThisWeek: _doneWeek[p.id] ?? 0, planDelta: m.plan.delta);
+    final ticked = m.upcoming ? const <ProjectTask>[] : fullyTickedTasks(p);
     return Material(
         color: dark ? kBSurface : cs.surface,
         borderRadius: BorderRadius.circular(14),
@@ -545,7 +573,7 @@ class _GoalsViewState extends State<GoalsView> {
                 Text('${row.done} / ${row.total}',
                     style: TextStyle(fontSize: 12, color: text3, fontFeatures: const [FontFeature.tabularFigures()])),
                 const SizedBox(width: 8),
-                StateChip(chip, color: m.upcoming ? kPalierMuted : st),
+                StateChip(m.upcoming ? 'à venir' : state.label, color: m.upcoming ? kPalierMuted : (state.late ? st : kPalierGreen)),
               ]),
               if (m.rootTitle != null)
                 Padding(
@@ -557,22 +585,18 @@ class _GoalsViewState extends State<GoalsView> {
               // Retour user 2026-10 : la ligne entière ouvre le bloc, les briques ne
               // sont plus un geste à part (elles le restent dans le bloc ouvert).
               const SizedBox(height: 6),
-              ProgressBricks(row: row),
+              LiveBricks(row: row),
               const SizedBox(height: 6),
-              if (!_hintSeen && m == _firstLive)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(children: [
-                    Icon(Icons.touch_app_outlined, size: 13, color: cs.primary),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text('Touche la ligne pour l\'ouvrir ici',
-                          style: TextStyle(fontSize: 11.5, color: cs.primary, fontWeight: FontWeight.w600)),
-                    ),
-                  ]),
-                ),
+              // Des tâches entièrement cochées restent ouvertes : un geste les passe en faites.
+              if (ticked.isNotEmpty)
+                _rowButton(Icons.done_all_rounded, ticked.length == 1 ? 'Clôturer « ${shortTaskTitle(ticked.first)} »' : 'Clôturer ${ticked.length} tâches toutes cochées',
+                    () => _closeTicked(p, ticked)),
               if (m.next != null && !m.upcoming && !row.hasRunning && widget.logic != null && !_inToday.contains(m.next!.action.id))
                 _nextActionRow(cs, m)
+              else if (allDone)
+                _rowButton(Icons.check_rounded, 'Terminer le projet', () => _finishProject(p), filled: true)
+              else if (m.next == null && !m.upcoming && !row.hasRunning && ticked.isEmpty)
+                _rowButton(Icons.add_rounded, 'Définir la prochaine action', () => _defineNext(p))
               else
               Row(children: [
                 Icon(footIcon, size: 14, color: s != null && m.sessionSoon ? cs.primary : text3),
@@ -602,30 +626,117 @@ class _GoalsViewState extends State<GoalsView> {
     if (confirm && !await confirmDone(context, title: a.title)) return;
     if (!confirm) UiSounds.play(UiSound.check);
     setActionDone(a, true);
-    if (project != null) {
-      unawaited(_sync.patchActionOf(project, a));
-    } else if (owner != null) {
-      unawaited(_sync.updateOwnActions(owner.id, owner.ownActions));
+    final task = project == null ? null : taskOfAction(project, a);
+    // Dernière action cochée = la tâche est finie (2027-01) ; « Annuler » rend les deux.
+    final before = task?.status;
+    final finished = task != null && isFullyTicked(task);
+    if (finished) task.status = 'done';
+    Future<void> save() async {
+      if (project != null) {
+        await _sync.patchActionOf(project, a);
+        if (finished) await _sync.patchTaskFields(project.id, task, const ['status']);
+      } else if (owner != null) {
+        await _sync.updateOwnActions(owner.id, owner.ownActions);
+      }
     }
+
+    unawaited(save());
     widget.logic?.onChange();
     if (!mounted) return;
     setState(() {});
-    ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
-      content: Text('« ${a.title} » faite'),
-      action: SnackBarAction(
-        label: 'Annuler',
-        onPressed: () {
-          setActionDone(a, false);
-          if (project != null) {
-            unawaited(_sync.patchActionOf(project, a));
-          } else if (owner != null) {
-            unawaited(_sync.updateOwnActions(owner.id, owner.ownActions));
-          }
-          widget.logic?.onChange();
-          if (mounted) setState(() {});
-        },
+    _say(advanceLine(a, project: project, task: task, finished: finished), () {
+      setActionDone(a, false);
+      if (finished) task.status = before!;
+      unawaited(save());
+      widget.logic?.onChange();
+    });
+  }
+
+  void _say(String text, VoidCallback undo) => ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
+        content: Text(text),
+        action: SnackBarAction(
+          label: 'Annuler',
+          onPressed: () {
+            undo();
+            if (mounted) setState(() {});
+          },
+        ),
+      ));
+
+  /// Un geste direct au pied d'un projet, à la place d'une phrase qui n'en était pas un.
+  Widget _rowButton(IconData icon, String label, VoidCallback onTap, {bool filled = false}) {
+    final child = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final style = ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      minimumSize: const WidgetStatePropertyAll(Size.fromHeight(38)),
+      textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: kAppFont, fontSize: 13, fontWeight: FontWeight.w700)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 2),
+      child: filled
+          ? FilledButton.icon(onPressed: onTap, style: style, icon: Icon(icon, size: 18), label: child)
+          : OutlinedButton.icon(onPressed: onTap, style: style, icon: Icon(icon, size: 18), label: child),
+    );
+  }
+
+  Future<void> _closeTicked(Project p, List<ProjectTask> tasks) async {
+    final before = {for (final t in tasks) t.id: t.status};
+    Future<void> save() async {
+      for (final t in tasks) {
+        await _sync.patchTaskFields(p.id, t, const ['status']);
+      }
+    }
+
+    UiSounds.play(UiSound.check);
+    setState(() {
+      for (final t in tasks) {
+        t.status = 'done';
+      }
+    });
+    unawaited(save());
+    _say(tasks.length == 1 ? 'Tâche finie : ${shortTaskTitle(tasks.first)}' : '${tasks.length} tâches finies', () {
+      for (final t in tasks) {
+        t.status = before[t.id]!;
+      }
+      unawaited(save());
+    });
+  }
+
+  Future<void> _finishProject(Project p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Terminer le projet ?'),
+        content: Text('« ${p.title} » : tout est fait. Il passe dans Terminés.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Terminer')),
+        ],
       ),
-    ));
+    );
+    if (ok != true || !mounted) return;
+    UiSounds.play(UiSound.check);
+    setState(() => p.status = 'done');
+    unawaited(_sync.saveProject(p));
+    _say('« ${p.title} » terminé', () {
+      p.status = 'active';
+      unawaited(_sync.saveProject(p));
+    });
+  }
+
+  /// La prochaine action en une ligne, posée dans la première tâche ouverte du plan (sinon « Au fil de l'eau »).
+  Future<void> _defineNext(Project p) async {
+    final task = ganttOrder(p).where((t) => t.id != kFlowTaskId && t.status != 'done' && t.status != 'skipped').firstOrNull;
+    final title = await showDialog<String>(context: context, builder: (_) => _NextActionDialog(taskTitle: task == null ? null : shortTaskTitle(task)));
+    if (title == null || title.trim().isEmpty || !mounted) return;
+    final a = TaskAction(title: title.trim(), estimatedMin: defaultEstimateFor(title.trim()));
+    final target = task ?? flowTaskOf(p);
+    setState(() => target.actions.add(a));
+    unawaited(_sync.saveProjectTasks(p.id, p.tasks));
+    _say('Prochaine action posée', () {
+      target.actions.removeWhere((x) => x.id == a.id);
+      unawaited(_sync.saveProjectTasks(p.id, p.tasks));
+    });
   }
 
   Future<void> _aimTomorrow(TaskAction a, {Project? project, Activity? owner}) async {
@@ -662,7 +773,9 @@ class _GoalsViewState extends State<GoalsView> {
     if (logic == null) return;
     final chrono = _activityById(a.linkedActivityId) ?? _activityById(project?.linkedActivityId) ?? owner;
     await showActionFocusScreen(context, logic: logic, action: a, project: project, task: task, ownerActivity: owner, chronoActivity: chrono, sync: _sync);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (project != null && task != null && isFullyTicked(task)) await _closeTicked(project, [task]);
   }
 
   void _openAllActions() {
@@ -689,7 +802,7 @@ class _GoalsViewState extends State<GoalsView> {
 
   /// Une ligne d'action : rond = fait (confirmation), tap = page focus,
   /// glisser à droite = fait (annulable), à gauche = viser demain.
-  Widget _actionLine(ColorScheme cs, TaskAction a, String sub, {Project? project, ProjectTask? task, Activity? owner, String? chip, Color? chipColor}) {
+  Widget _actionLine(ColorScheme cs, TaskAction a, String sub, {Project? project, ProjectTask? task, Activity? owner, String? chip, Color? chipColor, bool lead = false, bool running = false}) {
     final dark = cs.brightness == Brightness.dark;
     final text3 = cs.onSurface.withValues(alpha: .55);
     return Padding(
@@ -716,7 +829,17 @@ class _GoalsViewState extends State<GoalsView> {
           decoration: BoxDecoration(color: const Color(0xFF3A321B), borderRadius: BorderRadius.circular(12)),
           child: const Text('☀ Viser demain', style: TextStyle(color: Color(0xFFF2C14E), fontWeight: FontWeight.w800)),
         ),
-        child: Material(
+        child: lead
+            ? LeadActionCard(
+                title: a.title,
+                sub: sub,
+                chip: chip,
+                chipColor: chipColor,
+                running: running,
+                onStart: () => _focus(a, project: project, task: task, owner: owner),
+                onDone: () => _done(a, project: project, owner: owner),
+              )
+            : Material(
           color: dark ? kBSurface : cs.surface,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
@@ -793,7 +916,7 @@ class _GoalsViewState extends State<GoalsView> {
   }
 
   /// Bandeau des captures, puis POUR AUJOURD'HUI (5 au plus).
-  List<Widget> _actionsTop(ColorScheme cs, DateTime now) {
+  List<Widget> _actionsTop(ColorScheme cs, DateTime now, Set<String> runningActions, {required bool lead}) {
     final logic = widget.logic;
     if (logic == null) return const [];
     final today = focusToday(now);
@@ -841,6 +964,8 @@ class _GoalsViewState extends State<GoalsView> {
             owner: x.owner,
             chip: _reasonLabel(x.reason),
             chipColor: _reasonColor(x.reason),
+            lead: lead && x == shown.first,
+            running: runningActions.contains(x.action.id),
           ),
         if (list.length > _kTodayMax)
           Align(
@@ -966,4 +1091,38 @@ class _GoalsViewState extends State<GoalsView> {
       ),
     );
   }
+}
+
+class _NextActionDialog extends StatefulWidget {
+  final String? taskTitle;
+  const _NextActionDialog({this.taskTitle});
+  @override
+  State<_NextActionDialog> createState() => _NextActionDialogState();
+}
+
+class _NextActionDialogState extends State<_NextActionDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: const Text('La prochaine action ?'),
+        content: TextField(
+          controller: _ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(hintText: 'Un verbe, une chose', helperText: widget.taskTitle == null ? null : 'dans « ${widget.taskTitle} »', helperMaxLines: 2),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, _ctrl.text), child: const Text('Ajouter')),
+        ],
+      );
 }
