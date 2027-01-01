@@ -21,14 +21,21 @@ class WeldCard {
   /// Activité chronométrée liée, et minutes d'une fois (le point de soudure avance à ce rythme).
   final String? linkedId;
   final int? onceMin;
-  const WeldCard({required this.id, required this.name, this.art, required this.heldDays, required this.today, this.linkedId, this.onceMin});
+
+  /// Une routine de la semaine ou du mois n'attend personne aujourd'hui : la tuile ne la propose pas d'elle-même.
+  final bool daily;
+  const WeldCard({required this.id, required this.name, this.art, required this.heldDays, required this.today, this.linkedId, this.onceMin, this.daily = true});
 
   /// Pièces soudées : une carte finie aujourd'hui reste entière jusqu'à demain.
   int get done => today && heldDays % kWeldStrokes == 0 ? kWeldStrokes : heldDays % kWeldStrokes;
   bool get finished => done == kWeldStrokes;
+
+  /// Combien de fois la carte a été finie : elle reste alors entière dans l'atelier.
+  int get rounds => heldDays ~/ kWeldStrokes;
 }
 
-/// Les cartes des routines quotidiennes vivantes, jugées sur la journée vécue.
+/// Les cartes des routines vivantes, jugées sur la journée vécue. Une routine quotidienne gagne une pièce par jour tenu, les
+/// autres par jour où elles sont faites.
 List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTime now,
     {int dayStartMin = kDefaultDayStartMin, CatalogRoutine? Function(Activity a)? artOf}) {
   final byId = <String, List<HabitHit>>{};
@@ -38,9 +45,12 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
   final today = ymdOf(livedDate(now, dayStartMin));
   return [
     for (final a in activities)
-      if (!a.deleted && a.isHabit && a.habitFreq == HabitFreq.daily)
+      if (!a.deleted && a.isHabit)
         () {
-          final held = routineReachedDays(a, byId[a.id] ?? const [], dayStartMin: dayStartMin, now: now);
+          final mine = byId[a.id] ?? const <HabitHit>[], daily = a.habitFreq == HabitFreq.daily;
+          final held = daily
+              ? routineReachedDays(a, mine, dayStartMin: dayStartMin, now: now)
+              : {for (final h in mine) if (!h.ts.isAfter(now)) ymdOf(livedDate(h.ts, dayStartMin))};
           return WeldCard(
             id: a.id,
             name: a.name,
@@ -49,6 +59,7 @@ List<WeldCard> weldCards(List<Activity> activities, List<HabitHit> hits, DateTim
             today: held.contains(today),
             linkedId: a.linkedActivityId,
             onceMin: a.onceMin,
+            daily: daily,
           );
         }(),
   ];
@@ -67,7 +78,26 @@ WeldCard? pickWeldCard(List<WeldCard> cards, {String? runningId, String? heldId}
 
   return (runningId == null ? null : best(cards.where((c) => c.linkedId == runningId && !c.today))) ??
       cards.where((c) => c.id == heldId && c.today).firstOrNull ??
-      best(cards.where((c) => !c.today && c.art != null)) ??
-      best(cards.where((c) => !c.today)) ??
+      best(cards.where((c) => c.daily && !c.today && c.art != null)) ??
+      best(cards.where((c) => c.daily && !c.today)) ??
+      best(cards.where((c) => c.daily)) ??
       best(cards);
+}
+
+/// L'atelier : les cartes déjà finies une fois (la plus soudée d'abord), celles en cours, et les dessins du catalogue qu'aucune
+/// routine ne soude encore. Les vrais dessins passent devant les flammes.
+({List<WeldCard> finished, List<WeldCard> building, List<CatalogRoutine> toFind}) weldWorkshop(List<WeldCard> cards, List<CatalogRoutine> catalog) {
+  int order(WeldCard a, WeldCard b) {
+    final d = (a.art == null ? 1 : 0) - (b.art == null ? 1 : 0);
+    if (d != 0) return d;
+    final n = b.rounds != a.rounds ? b.rounds - a.rounds : b.done - a.done;
+    return n != 0 ? n : a.name.compareTo(b.name);
+  }
+
+  final used = {for (final c in cards) c.art?.id};
+  return (
+    finished: cards.where((c) => c.rounds > 0).toList()..sort(order),
+    building: cards.where((c) => c.rounds == 0).toList()..sort(order),
+    toFind: [for (final r in catalog) if (!used.contains(r.id)) r],
+  );
 }

@@ -169,35 +169,35 @@ class WeldPieces {
   /// Le dessin quand [n] pièces sont posées.
   String svgUpTo(int n) => '$_head${[for (final (j, xml) in _groups) if (j <= n) xml].join()}</svg>';
 
-  static const _px = 256;
-  static final _images = <(WeldPieces, int), ui.Image?>{};
+  // En petit, tout l'atelier tient en mémoire (256 Ko l'image) ; en grand, une seule carte à la fois.
+  static const _small = 256, _big = 768;
+  static final _images = {_small: <(WeldPieces, int), ui.Image?>{}, _big: <(WeldPieces, int), ui.Image?>{}};
 
   /// Prévient les cartes à l'écran qu'une image est prête.
   static final ready = ValueNotifier(0);
 
   /// Les [n] premières pièces en couleurs, prêtes à poser sur la carte ; null tant que l'image se prépare.
-  ui.Image? image(int n) {
-    final key = (this, n);
-    if (_images.containsKey(key)) return _images[key];
-    // Quelques cartes suffisent : une seule se soude à la fois.
-    if (_images.length >= 8) _images.remove(_images.keys.first);
-    _images[key] = null;
-    _bake(n).then((img) {
-      if (!_images.containsKey(key)) return;
-      _images[key] = img;
+  ui.Image? image(int n, {bool big = false}) {
+    final key = (this, n), px = big ? _big : _small, cache = _images[px]!;
+    if (cache.containsKey(key)) return cache[key];
+    if (cache.length >= (big ? 2 : 80)) cache.remove(cache.keys.first);
+    cache[key] = null;
+    _bake(n, px).then((img) {
+      if (!cache.containsKey(key)) return;
+      cache[key] = img;
       ready.value++;
     }, onError: (_) {});
     return null;
   }
 
-  Future<ui.Image> _bake(int n) async {
+  Future<ui.Image> _bake(int n, int px) async {
     final info = await vg.loadPicture(SvgStringLoader(svgUpTo(n)), null);
     final rec = ui.PictureRecorder();
     Canvas(rec)
-      ..scale(_px / 100)
+      ..scale(px / 100)
       ..drawPicture(info.picture);
     final pic = rec.endRecording();
-    final img = await pic.toImage(_px, _px);
+    final img = await pic.toImage(px, px);
     pic.dispose();
     info.picture.dispose();
     return img;
@@ -210,12 +210,16 @@ class WeldCardPainter extends CustomPainter {
   final WeldCard card;
   final double Function() at;
   final double Function() arc;
+
+  /// Carte agrandie : son image est préparée plus finement.
+  bool _big = false;
   WeldCardPainter({required this.card, required this.at, required this.arc, Listenable? repaint})
       : super(repaint: Listenable.merge([repaint, WeldPieces.ready]));
 
   @override
   void paint(Canvas canvas, Size size) {
     final z = size.width / 100;
+    _big = size.width > 140;
     canvas.scale(z);
     final full = at().clamp(0.0, 1.0), done = full >= 1;
     final box = RRect.fromRectAndRadius(const Rect.fromLTWH(3, 3, 94, 134), const Radius.circular(10));
@@ -258,7 +262,7 @@ class WeldCardPainter extends CustomPainter {
     final v = full * kWeldStrokes, n = math.min(kWeldStrokes, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
     final force = arc(), cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
     void image(int k, double alpha) {
-      final img = k == 0 ? null : art.image(k);
+      final img = k == 0 ? null : art.image(k, big: _big);
       if (img == null || alpha <= 0) return;
       canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), const Rect.fromLTWH(0, 0, 100, 100),
           Paint()..color = Color.fromRGBO(0, 0, 0, alpha)..filterQuality = FilterQuality.medium);
@@ -266,7 +270,7 @@ class WeldCardPainter extends CustomPainter {
 
     image(n, 1);
     // La suite se prépare pendant que le contour se soude.
-    if (force > 0 && n < kWeldStrokes) art.image(n + 1);
+    if (force > 0 && n < kWeldStrokes) art.image(n + 1, big: _big);
     if (n >= kWeldStrokes) return;
     image(n + 1, cool);
 
@@ -466,7 +470,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
                 : 'la ${nth(c.done + 1)} t’attend';
     return Semantics(
       button: true,
-      label: 'Badges · ${c.name}, ${c.done} pièces sur $kWeldStrokes, $state · ${widget.note}',
+      label: 'Atelier · ${c.name}, ${c.done} pièces sur $kWeldStrokes, $state · ${widget.note}',
       excludeSemantics: true,
       child: Material(
         color: kBSurface,
