@@ -9,7 +9,7 @@ import 'package:productivitwo_v1/widgets/weld_card.dart';
 const _copper = Color(0xFFFFB45C);
 
 /// L'atelier (2027-01-01) : toutes les cartes de routine. Une carte finie une fois y reste entière, même si la suivante a
-/// commencé ; les dessins du catalogue sans routine attendent en pointillé. Toucher une carte = la voir en grand.
+/// commencé ; les dessins du catalogue sans routine n'en montrent que la première pièce, en pointillé. Toucher une carte = la voir en grand.
 Future<void> showWorkshop(BuildContext context,
     {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, Widget? Function()? udarnik, ({String id, DateTime since})? Function()? running, void Function(WeldCard card)? onCard, VoidCallback? onBadges, VoidCallback? onCatalog}) {
   return showFiche<void>(context,
