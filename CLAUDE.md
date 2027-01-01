@@ -3230,6 +3230,16 @@ détente), la pointe soude le bout de la partie en cours : point lumineux, étin
 (`reflectBeats`, 2,4 s, sur l'horloge des images) : la soudure part quand la lumière touche le bout de la partie (`kWeldFrom`). Rien tant que
 l'aiguille bouge, ni animations coupées. Boucle sans fin : `pump`, jamais `pumpAndSettle`, dans un test où un chrono actif tourne.
 
+**La carte de routine qui se soude** (2027-01-01, maquette validée « Accueil soudure », étape 1 sur 3 ; mobile) : REMPLACE la tuile Badges
+d'Aujourd'hui (tap = l'album, comme avant) et, avec le mode du moment, passe EN TÊTE de la grille, juste sous la carte des 7 jours
+(`DashboardTiles.weld`, `WeldCardTile`, `widgets/weld_card.dart`). Un jour tenu = un trait, 7 traits = carte finie (cadre cuivre) jusqu'à demain,
+puis la suivante ; un jour manqué n'enlève rien ; rien de stocké (`utils/weld_cards.dart`, routines quotidiennes). Une seule carte à la fois
+(`pickWeldCard`) : chrono sur l'activité liée (le point avance sur le trait du jour, au battement des barres), trait qui vient d'être gagné
+(se soude sous les yeux, attend le retour d'une feuille), sinon la plus avancée encore à tenir. Dessin = catalogue, même sans lien si le nom est
+le même (`CatalogArt.drawingFor`), sinon la flamme ; un nouveau dessin du catalogue n'utilise que path, circle, ellipse, rect (`weldShapes`). Sans
+routine quotidienne = l'ancienne tuile. À venir : dessin surprise (heures actives cumulées, 10 / 25 / 50 h, jamais perdues), puis l'Udarnik
+(25 pièces, une par rang). On écrit « Udarnik ». Tests : `test/weld_cards_test.dart` (un chrono en cours : `pump`, jamais `pumpAndSettle`).
+
 **La liste des 25 rangs** (2026-12-30, demande user) : à côté de « 7 JOURS · RANG n SUR 25 », un trophée doré (`rank-tile-pill`) porte le nombre
 de rangs découverts ; toucher le titre ou le trophée ouvre `showHoursRankSheet(ranksOnly: true)` : les lignes de l'échelle SEULES, du sommet au
 plancher (une grille de trois par ligne a été essayée puis retirée, décision user). L'échelle avec la semaine et le calendrier reste derrière

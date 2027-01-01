@@ -22,6 +22,8 @@ class DashboardTiles extends StatelessWidget {
   final Widget? hero;
   /// Le mode du moment : la dernière tuile de la grille (mobile).
   final Widget? modeTile;
+  /// La carte de routine qui se soude, à la place de la tuile Badges (mobile) : avec le mode, juste sous [hero].
+  final Widget? weld;
   final DashTile? actions;
   final DashTile? projects;
   final VoidCallback? onProgram;
@@ -51,6 +53,7 @@ class DashboardTiles extends StatelessWidget {
     this.onPerfect,
     this.hero,
     this.modeTile,
+    this.weld,
     this.onActions,
     this.onProjects,
   });
@@ -66,7 +69,7 @@ class DashboardTiles extends StatelessWidget {
       if (perfect != null) (perfect!, onPerfect),
       if (actions != null) (actions!, onActions),
       if (objectives != null) (objectives!, onObjectives),
-      if (badges != null) (badges!, onBadges),
+      if (badges != null && weld == null) (badges!, onBadges),
     ];
     if (row) {
       final all = <(DashTile, VoidCallback?, int)>[
@@ -84,8 +87,10 @@ class DashboardTiles extends StatelessWidget {
       );
     }
     final cells = <Widget>[
+      if (weld != null) weld!,
+      if (weld != null && modeTile != null) modeTile!,
       for (final t in tiles) _Tile(tile: t.$1, onTap: t.$2),
-      if (modeTile != null) modeTile!,
+      if (weld == null && modeTile != null) modeTile!,
     ];
     final rows = <Widget>[
       if (hero != null) hero!,
