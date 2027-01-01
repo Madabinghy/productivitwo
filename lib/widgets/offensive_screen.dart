@@ -1,3 +1,5 @@
+import 'package:productivitwo_v1/utils/projects_in_progress.dart' show splitOwn;
+import 'package:productivitwo_v1/utils/project_progress.dart' show doneByProject, weekWall;
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
@@ -147,8 +149,15 @@ class _OffensiveScreenState extends State<OffensiveScreen> {
     final now = DateTime.now();
     final parole = logic.paroles[logic.livedTodayYmd]?.ids.toSet() ?? const <String>{};
     final program = {for (final b in logic.todayBlocks) if (b.status == 'pending') ...b.targetActionIds};
+    final own = splitOwn(rankProjectMoments(logic.currentProjects, logic.state.sessions, now), logic.projectFocus, logic.projectSides,
+        all: logic.currentProjects, doneWeek: doneByProject(weekWall(logic.currentProjects, const [], now, dayStartMin: logic.dayStartMin)));
     final list = todayActions(
-        projects: logic.currentProjects, activities: logic.state.activities, today: focusToday(now), paroleIds: parole, programActionIds: program);
+        projects: logic.currentProjects,
+        activities: logic.state.activities,
+        today: focusToday(now),
+        paroleIds: parole,
+        programActionIds: program,
+        noLateFrom: {for (final m in own.waiting) m.project.id});
     final only = widget.onlyProjectIds;
     if (only == null) return list;
     return [for (final x in list) if (x.project == null ? widget.withLoose : only.contains(x.project!.id)) x];

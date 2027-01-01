@@ -23,7 +23,9 @@ class WeekWallCard extends StatefulWidget {
   final List<Domain> domains;
   final String? Function(Project p)? domainOf;
   final VoidCallback onTap;
-  const WeekWallCard({super.key, required this.wall, required this.domains, required this.onTap, this.domainOf});
+  /// « 9 h 30 de Rénovation » : ce qui est fait au chrono sans être coché.
+  final String? spent;
+  const WeekWallCard({super.key, required this.wall, required this.domains, required this.onTap, this.domainOf, this.spent});
 
   @override
   State<WeekWallCard> createState() => _WeekWallCardState();
@@ -113,6 +115,11 @@ class _WeekWallCardState extends State<WeekWallCard> with SingleTickerProviderSt
                 if (today > 0)
                   Text('+$today aujourd\'hui', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: kPalierGreen)),
               ]),
+              if (widget.spent != null) ...[
+                const SizedBox(height: 8),
+                Text(widget.spent!, key: const ValueKey('week-spent'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1.25)),
+                Text('Le temps passé compte aussi, pas seulement les coches', style: TextStyle(fontSize: 12.5, color: text3)),
+              ],
               const SizedBox(height: 10),
               SizedBox(
                 height: 62,

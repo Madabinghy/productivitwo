@@ -72,7 +72,10 @@ class WorkSessionsSection extends StatefulWidget {
   /// Le dernier jour de la fenêtre (le dimanche de la semaine prochaine).
   final DateTime? until;
   final ValueChanged<WorkSession> onOpen;
-  const WorkSessionsSection({super.key, required this.sessions, required this.onOpen, this.past = const [], this.until});
+  const WorkSessionsSection({super.key, required this.sessions, required this.onOpen, this.past = const [], this.until, this.onClose});
+
+  /// Ouvre la clôture des séances passées (toutes, ou celles qu'on choisit).
+  final VoidCallback? onClose;
 
   @override
   State<WorkSessionsSection> createState() => _WorkSessionsSectionState();
@@ -189,6 +192,11 @@ class _WorkSessionsSectionState extends State<WorkSessionsSection> {
             ]),
           ),
         ),
+        if (_pastOpen && widget.onClose != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton(key: const ValueKey('work-close-past'), onPressed: widget.onClose, child: const Text('Les clôturer')),
+          ),
         if (_pastOpen) for (final s in past) row(s),
       ],
     ]);

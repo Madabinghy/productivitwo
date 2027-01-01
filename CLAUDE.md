@@ -2213,6 +2213,14 @@ finie** (`isFullyTicked`, jamais « Au fil de l'eau » ni une 🎯), toujours an
 prochaine action » et « Terminer le projet » sont des boutons sur la ligne. Bouton flottant = « Ajouter » (action ou projet) ; gestes rares du
 projet déplié derrière ⋯. Tests : `test/project_progress_test.dart`.
 
+**Un projet en cours à la fois** (2027-01-01, maquette validée ; retour user : du mal à avancer) : côté « Mes projets », UN projet en grand
+(`CurrentProjectCard`) avec une PETITE action pour démarrer (`starterActions`), puis « Aussi en cours » (3 au plus, `kMaxInProgress`), « Prochains
+projets » (« Démarrer », jamais de retard affiché) et la semaine en bas, avec le temps passé (`projectTime`, hors sommeil et repas). Choix dans
+`data/meta.projectFocus` (`ProjectFocus`, pur `utils/projects_in_progress.dart` ; sans choix, le projet qui a le plus avancé). Un projet qui attend
+ne met pas ses retards dans POUR AUJOURD'HUI ni dans le Deep work (`splitOwn`, `noLateFrom`). **« Reprendre mes projets »** (jamais « Repartir » :
+mot mal compris) : dates dépassées, un projet à la fois (je le reprends = dates décalées, `restartDates` · plus tard · terminé), puis séances passées
+à clôturer sans cocher leurs actions ; tout s'annule. « Mon travail » garde son calendrier. Tests : `test/projects_in_progress_test.dart`.
+
 ## Ma vie (2026-11-01, maquette validée « Onglet Ma vie »)
 
 Retour user : « une page avec des widgets de ce que je gère dans ma vie », comme Aujourd'hui pour ce que je fais maintenant.
