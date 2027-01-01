@@ -23,7 +23,12 @@ void main() {
     expect(activityDrawingOf('Course à pied'), 'courir');
     expect(activityDrawingOf('Interventions'), 'interventions');
     expect(activityDrawingOf('Louanges'), 'louanges');
-    expect(activityDrawingOf('Courses'), isNull);
+    expect(activityDrawingOf('Courses'), 'courses');
+    expect(activityDrawingOf('Bain de mer'), 'bain-de-mer');
+    expect(activityDrawingOf('Musculation'), 'musculation');
+    expect(activityDrawingOf('Échecs'), 'echecs');
+    expect(activityDrawingOf('Stratégie'), 'strategie');
+    expect(activityDrawingOf('Guitare'), isNull);
     expect(activityDrawingOf('Préparation'), 'preparation');
     expect(activityDrawingOf('Obligations'), 'obligations');
     expect(activityDrawingOf('Études'), 'etudes');
@@ -41,7 +46,7 @@ void main() {
     expect(activityDrawingOf('Rangement'), 'rangement');
     expect(activityDrawingOf('Rénovation maison'), 'renovation');
     expect(activityDrawingOf('Productivitwo'), 'productivitwo');
-    expect(kActivityScenes.keys.toSet(), {'courir', 'renovation', 'productivitwo', 'interventions', 'kingdom', 'motivation', 'louanges', 'contenu', 'preparation', 'obligations', 'etudes', 'soins', 'cuisiner', 'reseau', 'mangas', 'sorties', 'exterieur', 'vaisselle', 'gds', 'nettoyer', 'lecture', 'gestion', 'rangement'});
+    expect(kActivityScenes.keys.toSet(), {'courir', 'renovation', 'productivitwo', 'interventions', 'kingdom', 'motivation', 'louanges', 'contenu', 'preparation', 'obligations', 'etudes', 'soins', 'cuisiner', 'reseau', 'mangas', 'sorties', 'exterieur', 'vaisselle', 'gds', 'nettoyer', 'lecture', 'gestion', 'rangement', 'courses', 'bain-de-mer', 'musculation', 'echecs', 'strategie'});
   });
 
   test('paliers : 7 pièces à 10 h, 14 à 25, 23 à 50, puis plus rien', () {
