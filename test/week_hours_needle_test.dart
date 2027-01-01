@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart';
+import 'package:productivitwo_v1/widgets/weld.dart';
 
 /// L'aiguille met [kNeedleTravel] à rejoindre un nouveau total, et fait un tour entier
 /// ([kNeedleSpin]) quand on change de mode (demande user 2026-11-21).
@@ -20,7 +21,7 @@ void main() {
       );
 
   double needleOf(WidgetTester t) {
-    final paint = t.widget<CustomPaint>(find.descendant(of: find.byType(WeekHoursGauge), matching: find.byType(CustomPaint)));
+    final paint = t.widget<CustomPaint>(find.descendant(of: find.byType(WeekHoursGauge), matching: find.byType(CustomPaint)).first);
     return (paint.painter as dynamic).needleAt as double;
   }
 
@@ -83,7 +84,7 @@ void main() {
   testWidgets('une seconde jauge ouverte en cours de route reprend la MÊME aiguille (tuile puis feuille)', (t) async {
     List<double> needles() => [
           for (final p in t.widgetList<CustomPaint>(find.descendant(of: find.byType(WeekHoursGauge), matching: find.byType(CustomPaint))))
-            (p.painter as dynamic).needleAt as double,
+            if (p.painter is! WeldPainter) (p.painter as dynamic).needleAt as double,
         ];
     Future<void> both(WeekHours h, {required bool sheet}) => t.pumpWidget(MaterialApp(
             home: Scaffold(
@@ -147,6 +148,10 @@ void main() {
     expect(t.binding.hasScheduledFrame, isTrue);
     await t.pump(kNeedleTravel ~/ 2);
     expect(needleOf(t), closeTo(high, 1e-9));
+    // Arrivée, la pointe soude (`weld.dart`) ; onglet caché, plus rien ne tourne.
+    await t.pump();
+    expect(t.binding.hasScheduledFrame, isTrue);
+    await tab(working, shown: false);
     await t.pump();
     expect(t.binding.hasScheduledFrame, isFalse);
   });

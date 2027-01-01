@@ -15,6 +15,7 @@ import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart' show InfoDot;
 import 'package:productivitwo_v1/widgets/rank_plan_sheet.dart';
+import 'package:productivitwo_v1/widgets/weld.dart';
 
 /// Les 168 dernières heures en compteur (maquette validée 2026-11-11) : carte en tête d'Organisation, feuille en grand au tap.
 /// Redessiné le 2026-11-18 (maquette « Couleurs de la jauge », choix user) : palette plus vive, temps libre en tirets,
@@ -138,6 +139,14 @@ class HoursNeedle {
 
   static bool get moving => _start != null && _t < 1;
 
+  /// Depuis combien de secondes elle est posée ; null = elle bouge encore.
+  static double? get restingFor {
+    final s = _start;
+    if (s == null) return double.infinity;
+    final d = (_clock - s - (_spin ? kNeedleSpin : kNeedleTravel)).inMicroseconds / 1e6;
+    return d < 0 ? null : d;
+  }
+
   /// Où est l'aiguille en ce moment.
   static double get angle {
     final t = _t;
@@ -226,13 +235,25 @@ class _Bell extends ChangeNotifier {
   void ring() => notifyListeners();
 }
 
-class _WeekHoursGaugeState extends State<WeekHoursGauge> with SingleTickerProviderStateMixin {
+class _WeekHoursGaugeState extends State<WeekHoursGauge> with TickerProviderStateMixin {
   // Le battement de CETTE jauge : coupé quand son onglet est caché, il ne sert qu'à redessiner pendant le trajet.
   late final Ticker _beat;
   late GaugeLayout _layout = gaugeLayout(widget.h);
   bool _attached = false;
 
   double get _target => _layout.needleAt;
+  // La soudure a son battement à elle : elle ne redessine que sa couche, jamais le cadran.
+  final _spark = _Bell();
+  late final Ticker _welder = createTicker((_) => _spark.ring());
+
+  /// La pointe soude pendant un chrono d'heures actives (choix user 2027-01-01) ; ni le sommeil ni la détente.
+  bool get _welds => isActiveKind(widget.h.nowKind) && !_still;
+
+  void _syncWeld() {
+    if (_welds && !_welder.isActive) _welder.start();
+    if (!_welds && _welder.isActive) _welder.stop();
+  }
+
   bool get _still => MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
   @override
@@ -252,6 +273,7 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with SingleTickerProvid
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncWeld();
     if (_attached) return;
     _attached = true;
     HoursNeedle._attach(_target, widget.h.nowKind, still: _still);
@@ -263,12 +285,15 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with SingleTickerProvid
     super.didUpdateWidget(old);
     _layout = gaugeLayout(widget.h);
     HoursNeedle.aim(_target, kind: widget.h.nowKind, still: _still);
+    _syncWeld();
   }
 
   @override
   void dispose() {
     HoursNeedle._moves.removeListener(_follow);
     _beat.dispose();
+    _welder.dispose();
+    _spark.dispose();
     if (_attached) HoursNeedle._detach();
     super.dispose();
   }
@@ -276,17 +301,38 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return CustomPaint(
-      size: Size(widget.size, widget.size * .76),
+    final size = Size(widget.size, widget.size * .76);
+    final dial = CustomPaint(
+      size: size,
       painter: _GaugePainter(widget.h, _layout,
           track: cs.onSurface.withValues(alpha: .09), needle: cs.onSurface, hole: cs.surface),
     );
+    if (!_welds) return dial;
+    final part = _layout.arcs.where((a) => a.kind == widget.h.nowKind);
+    return Stack(children: [
+      RepaintBoundary(child: dial),
+      RepaintBoundary(
+        child: CustomPaint(
+          key: const ValueKey('hours-weld'),
+          size: size,
+          painter: WeldPainter(
+            angle: _target,
+            restingFor: () => HoursNeedle.restingFor,
+            part: part.isEmpty ? 0 : part.first.len,
+            radius: kGaugeRadius,
+            stroke: kGaugeStroke,
+            centerY: kGaugeCenterY,
+            beat: _spark,
+          ),
+        ),
+      ),
+    ]);
   }
 }
 
 /// Le cadran, en parts de sa largeur : rayon et épaisseur de la bande, longueur de l'aiguille. La pointe s'arrête juste
 /// avant la bande, liséré compris (2026-12-31, demande user : « pointe sur la jauge sans dépasser »).
-const kGaugeRadius = .358, kGaugeStroke = .067, kNeedleLength = kGaugeRadius - kGaugeStroke / 2 - .014;
+const kGaugeRadius = .358, kGaugeStroke = .067, kNeedleLength = kGaugeRadius - kGaugeStroke / 2 - .014, kGaugeCenterY = .467;
 
 class _GaugePainter extends CustomPainter {
   final WeekHours h;
@@ -307,7 +353,7 @@ class _GaugePainter extends CustomPainter {
     final w = size.width;
     final stroke = w * kGaugeStroke;
     final r = w * kGaugeRadius;
-    final c = Offset(w / 2, w * .467);
+    final c = Offset(w / 2, w * kGaugeCenterY);
     final rect = Rect.fromCircle(center: c, radius: r);
     Offset at(double radius, double a) => c + Offset(math.cos(a), math.sin(a)) * radius;
     Paint band(Color col) => Paint()
