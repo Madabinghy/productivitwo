@@ -23,33 +23,41 @@ void main() {
       [for (final d in daysAgo) HabitHit(id: '$id$d', habitId: id, ts: now.subtract(Duration(days: d)))];
   CatalogRoutine art(String id) => kRoutineCatalogSeed.firstWhere((c) => c.id == id);
 
-  test('trois étapes, 3, 21 et 66 jours : chaque jour tenu compte, un jour manqué n\'enlève rien', () {
-    WeldCard one(Iterable<int> days) => weldCards([routine('l', 'Lecture')], held('l', days), now, artOf: CatalogArt.drawingFor).single;
-    WeldCard n(int held, {bool today = false}) => WeldCard(id: 'l', name: 'Lecture', heldDays: held, today: today);
-    expect((one([]).stage, one([]).goal, one([]).frames), (0, 3, 0));
-    expect(one([1, 9, 20]).art?.id, 'lecture');
-    // L'étape finie aujourd'hui reste affichée, la suivante commence demain.
-    expect((n(3, today: true).stage, n(3, today: true).frames, n(3).stage, n(3).goal), (0, 1, 1, 21));
-    expect((n(21, today: true).stage, n(21).stage, n(21).goal), (1, 2, 66));
-    expect((n(66, today: true).complete, n(65).complete, n(90).stage, n(90).left), (true, false, 2, 0));
-    expect((weldEnds.length, weldEnds[2], weldEnds[16], weldEnds.last), (26, 3, 21, 66));
-    expect([for (var i = 1; i < weldEnds.length; i++) weldEnds[i] > weldEnds[i - 1]], everyElement(isTrue));
-    // Une pièce de cinq jours : son contour avance chaque jour, elle est posée au cinquième.
+  test('quatre paliers de jours d\'affilée ; un jour manqué remet la série à zéro, le palier atteint reste', () {
+    WeldCard one(Iterable<int> days, {Set<String> frozen = const {}, Set<String> fixed = const {}}) =>
+        weldCards([routine('l', 'Lecture')], held('l', days), now, artOf: CatalogArt.drawingFor, frozenOf: (_) => frozen, bridgedOf: (_) => fixed).single;
+    WeldCard n(int run, {int? record, bool today = false}) => WeldCard(id: 'l', name: 'Lecture', run: run, record: record, today: today);
+    expect((one([]).stage, one([]).goal, one([]).frames, one([]).art?.id), (0, 3, 0, 'lecture'));
+    // Trois jours tenus puis un quatrième : quatre pièces sur sept.
+    expect((one([0, 1, 2, 3]).run, one([0, 1, 2, 3]).record, one([0, 1, 2, 3]).goal), (4, 3, 7));
+    // Un jour manqué (hier) : la série repart, le palier et le record restent.
+    final back = one([0, 2, 3, 4, 5]);
+    expect((back.run, back.record, back.goal, back.frames), (1, 4, 7, 1));
+    expect((one([2, 3, 4, 5]).run, one([2, 3, 4, 5]).drawn), (0, 0));
+    // Un jour rattrapé rend toute la série, un jour gelé ne casse rien.
+    expect(one([0, 2, 3, 4, 5], fixed: {'2026-12-31'}).run, 6);
+    expect(one([0, 2, 3, 4, 5], frozen: {'2026-12-31'}).run, 5);
+    // Le palier atteint aujourd'hui reste affiché, le suivant commence demain.
+    expect((n(3, today: true).stage, n(3, today: true).frames, n(3).stage), (0, 1, 1));
+    expect((n(21, today: true).goal, n(21).goal), (21, 66));
+    // Une carte complète le reste.
+    expect((n(66, today: true).complete, n(65).complete, n(2, record: 66).complete, n(2, record: 66).drawn), (true, false, true, 66));
+    expect((weldEnds.length, weldEnds[6], weldEnds[13], weldEnds.last), (23, 7, 21, 66));
     expect((n(21).pieceLeft, n(25).pieceLeft, n(26, today: true).pieceLeft), (5, 1, 0));
-    expect(weldPiecesAt(26), 18);
-    expect(weldPiecesAt(23), closeTo(17 + 2 / 5 * kPieceTrace, 1e-9));
+    expect((weldPiecesAt(4), weldPiecesAt(26)), (4, 15));
+    expect(weldPiecesAt(23), closeTo(14 + 2 / 5 * kPieceTrace, 1e-9));
     var last = -1.0;
     for (var d = 0.0; d <= 67; d += .05) {
       final v = weldPiecesAt(d);
       expect(v, greaterThanOrEqualTo(last), reason: '$d');
       last = v;
     }
-    expect(last, 26);
+    expect(last, 23);
   });
 
-  test('la carte montrée : le chrono, puis la pièce gagnée, puis la plus près de finir son étape', () {
+  test('la carte montrée : le chrono, puis la pièce gagnée, puis la plus près de son palier', () {
     WeldCard c(String id, int n, {bool today = false, String? link, bool drawn = true}) =>
-        WeldCard(id: id, name: id, art: drawn ? art('lecture') : null, heldDays: n, today: today, linkedId: link);
+        WeldCard(id: id, name: id, art: drawn ? art('lecture') : null, run: n, today: today, linkedId: link);
     final l = [c('a', 5), c('b', 20), c('c', 2, today: true), c('d', 30, link: 'lire'), c('e', 20, drawn: false), c('z', 80)];
     expect(pickWeldCard(l)!.id, 'b');
     expect(pickWeldCard(l, heldId: 'c')!.id, 'c');
@@ -67,7 +75,7 @@ void main() {
     }
     for (final MapEntry(:key, :value) in kRoutineScenes.entries) {
       final w = WeldPieces.of(value)!;
-      expect((w.count, w.height), (kStagePieces[1] + kStagePieces[2], 140), reason: key);
+      expect((w.count, w.height), (weldEnds.length, 140), reason: key);
       expect(w.base, isNotNull, reason: key);
       for (var n = 1; n <= w.count; n++) {
         expect(w.contours(n), isNotEmpty, reason: '$key pièce $n');
@@ -82,22 +90,22 @@ void main() {
   });
 
   testWidgets('planche de toutes les cartes', (t) async {
-    t.view.physicalSize = const Size(1740, 420);
+    t.view.physicalSize = const Size(1740, 810);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final dir = Platform.environment['SHOT_DIR'], key = GlobalKey(), ids = kRoutineScenes.keys.toList();
-    for (var from = 0; from < (dir == null ? 4 : ids.length); from += 4) {
+    for (var from = 0; from < (dir == null ? 6 : ids.length); from += 6) {
       await t.pumpWidget(Directionality(
         textDirection: TextDirection.ltr,
         child: RepaintBoundary(
           key: key,
           child: Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final id in ids.skip(from).take(4))
-              for (final (d, today) in const [(2, false), (3, true), (6, false), (21, true), (38, false), (66, true)])
+            for (final id in ids.skip(from).take(6))
+              for (final (d, record, today) in const [(1, 1, false), (3, 2, true), (4, 4, false), (7, 6, true), (2, 15, false), (21, 20, true), (5, 40, false), (66, 65, true)])
                 CustomPaint(
                     size: const Size(138, 193),
                     painter: WeldCardPainter(
-                        card: WeldCard(id: id, name: id, art: kRoutineCatalogSeed.where((c) => c.id == id).firstOrNull, heldDays: d, today: today), at: () => d.toDouble(), arc: () => 0)),
+                        card: WeldCard(id: id, name: id, art: kRoutineCatalogSeed.where((c) => c.id == id).firstOrNull, run: d, record: record, today: today), at: () => d.toDouble(), arc: () => 0)),
           ]),
         ),
       ));
@@ -166,8 +174,8 @@ void main() {
       });
     }
 
-    WeldCard lecture(int n, {bool today = false}) => WeldCard(id: 'l', name: 'Lecture', art: art('lecture'), heldDays: n, today: today, linkedId: 'lire', onceMin: 20);
-    final other = WeldCard(id: 'b', name: 'Planifier ma journée', art: art('planifier-journee'), heldDays: 4, today: false);
+    WeldCard lecture(int n, {bool today = false}) => WeldCard(id: 'l', name: 'Lecture', art: art('lecture'), run: n, today: today, linkedId: 'lire', onceMin: 20);
+    final other = WeldCard(id: 'b', name: 'Planifier ma journée', art: art('planifier-journee'), run: 8, today: false);
     await show([lecture(12), other]);
     expect(find.text('12 jours sur 21'), findsOneWidget);
     expect(find.text('BADGES'), findsNothing);
@@ -188,7 +196,7 @@ void main() {
     // Une fois vue, elle laisse sa place à la prochaine carte à tenir.
     await t.pumpAndSettle();
     expect(find.text('Lecture'), findsNothing);
-    expect(find.text('4 jours sur 21'), findsOneWidget);
+    expect(find.text('8 jours sur 21'), findsOneWidget);
     expect(t.hasRunningAnimations, isFalse);
 
     // Le chrono de l'activité liée : le point avance sur la pièce du jour, tant qu'il tourne.
