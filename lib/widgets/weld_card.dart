@@ -178,7 +178,7 @@ class WeldPieces {
   String svgUpTo(int n) => '$_head${[for (final (j, xml) in _groups) if (j <= n) xml].join()}</svg>';
 
   // En petit, tout l'atelier tient en mémoire (360 Ko l'image) ; en grand, une seule carte à la fois.
-  static const _small = 256, _big = 768;
+  static const _small = 256, _big = 1280;
   static final _images = {_small: <(WeldPieces, int), ui.Image?>{}, _big: <(WeldPieces, int), ui.Image?>{}};
 
   /// Prévient les cartes à l'écran qu'une image est prête.
@@ -445,7 +445,10 @@ class LiveWeldCard extends StatefulWidget {
   final String? runningId;
   final DateTime? runningSince;
   final double width;
-  const LiveWeldCard({super.key, required this.card, this.runningId, this.runningSince, required this.width});
+
+  /// Toucher le dessin : le voir en plus grand.
+  final VoidCallback? onTap;
+  const LiveWeldCard({super.key, required this.card, this.runningId, this.runningSince, required this.width, this.onTap});
 
   @override
   State<LiveWeldCard> createState() => _LiveWeldCardState();
@@ -496,14 +499,23 @@ class _LiveWeldCardState extends State<LiveWeldCard> with TickerProviderStateMix
       _loop.stop();
     }
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      RepaintBoundary(
-        child: CustomPaint(
-          size: Size(widget.width, widget.width * 1.4),
-          painter: WeldCardPainter(
-            card: c,
-            at: () => _shown(widget),
-            arc: () => live ? (still ? 0 : weldArc(reflectBeats())) : (_gain.isAnimating ? 1 : 0),
-            repaint: Listenable.merge([_gain, _beat]),
+      Semantics(
+        button: widget.onTap != null,
+        label: widget.onTap == null ? null : 'Voir la carte en grand',
+        child: GestureDetector(
+          key: const Key('weld-big-art'),
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size(widget.width, widget.width * 1.4),
+              painter: WeldCardPainter(
+                card: c,
+                at: () => _shown(widget),
+                arc: () => live ? (still ? 0 : weldArc(reflectBeats())) : (_gain.isAnimating ? 1 : 0),
+                repaint: Listenable.merge([_gain, _beat]),
+              ),
+            ),
           ),
         ),
       ),
