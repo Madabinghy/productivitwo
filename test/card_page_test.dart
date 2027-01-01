@@ -146,6 +146,18 @@ void main() {
     expect(find.textContaining('Arrêter · encore 2'), findsOneWidget);
     expect(find.byKey(const Key('card-postpone')), findsNothing);
     await shot(t, 'page-chrono');
+    // Toucher le dessin : la même soudure sur tout l'écran, et le chrono continue.
+    final small = t.getSize(find.byKey(const Key('weld-big-art'))).width;
+    await t.tap(find.byKey(const Key('weld-big-art')));
+    await settle(t, 30);
+    final big = find.descendant(of: find.byKey(const Key('card-zoom')), matching: find.byKey(const Key('weld-big-art')));
+    expect(t.getSize(big).width, greaterThan(small * 1.6));
+    expect(find.textContaining('la pièce se soude'), findsOneWidget);
+    await shot(t, 'page-zoom');
+    await t.tap(big);
+    await settle(t);
+    expect(find.byKey(const Key('card-zoom')), findsNothing);
+    expect(running(), isNotNull);
     await t.tap(find.byKey(const Key('card-done')));
     await settle(t, 40);
     expect(running(), isNull);
@@ -213,6 +225,9 @@ void main() {
   testWidgets('petit écran, nom long et grand texte : rien ne déborde', (t) async {
     await open(t, 'lecture', size: const Size(360, 640), name: 'Ranger le bureau et préparer les affaires de demain');
     await shot(t, 'page-petit');
+    await t.tap(find.byKey(const Key('weld-big-art')));
+    await settle(t);
+    expect(t.takeException(), isNull);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await open(t, 'pompes', size: const Size(360, 640), scale: 1.4);

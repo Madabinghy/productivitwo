@@ -360,7 +360,7 @@ class _CardPageState extends State<CardPage> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              LiveWeldCard(card: card, runningId: r?.id, runningSince: r?.since, width: w),
+              LiveWeldCard(card: card, runningId: r?.id, runningSince: r?.since, width: w, onTap: () => _zoom(card.id)),
               const SizedBox(height: 12),
               _numbers(a),
               const SizedBox(height: 8),
@@ -372,6 +372,46 @@ class _CardPageState extends State<CardPage> {
       );
     });
   }
+
+  /// La carte sur tout l'écran : la soudure y continue, deux doigts pour s'approcher, toucher pour revenir.
+  void _zoom(String id) => Navigator.of(context).push(PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 240),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child)),
+        pageBuilder: (ctx, _, __) => Material(
+          key: const Key('card-zoom'),
+          color: _cBg,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(ctx).pop(),
+            child: Stack(children: [
+              Positioned.fill(
+                child: InteractiveViewer(
+                  maxScale: 5,
+                  child: SafeArea(
+                    child: LayoutBuilder(builder: (ctx, box) {
+                      final texts = MediaQuery.textScalerOf(ctx).scale(84) + 24;
+                      return Center(
+                        child: ListenableBuilder(
+                          listenable: logic.listenable,
+                          builder: (_, __) {
+                            final card = widget.cards().where((c) => c.id == id).firstOrNull, r = widget.running();
+                            if (card == null) return const SizedBox();
+                            return LiveWeldCard(
+                                card: card, runningId: r?.id, runningSince: r?.since, width: ((box.maxHeight - texts) / 1.4).clamp(112.0, box.maxWidth - 24));
+                          },
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: IconButton(tooltip: 'Fermer', onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.close_rounded, size: 28, color: kBText2)),
+              ),
+            ]),
+          ),
+        ),
+      ));
 
   /// Routine rattrapable : un jour raté des sept derniers se rattrape en en faisant plus aujourd'hui, et rend son dessin à la carte.
   Widget? _catchUp(Activity a) {

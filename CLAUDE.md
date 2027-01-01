@@ -3365,6 +3365,10 @@ en plusieurs fois sans chrono propose « +10 » (`cardStep`). « Repousser » é
 `routinePushedByYmd`, `nowDoneByYmd`) ; dans la tuile, une carte repoussée passe après les autres (`laterCards`), une carte écartée n'y revient pas
 (`pickWeldCard(skip:, later:)`). Tests : `test/card_page_test.dart`.
 
+**Toucher le dessin = la carte sur tout l'écran** (2027-01-01, demande d'Emeric : voir le détail de ce qui se soude) : sur la page d'une carte,
+`_zoom` (`card_page.dart`, `card-zoom`) montre la même `LiveWeldCard` en pleine largeur, la soudure du chrono continue ; deux doigts pour
+s'approcher (×5), toucher pour revenir. Images des pièces en grand : 1280 px de large.
+
 **L'Udarnik des rangs** (2027-01-01, maquette validée, étape 2 sur 3 ; mobile) : un rang = une pièce du même dessin (25 pièces, des bottes au regard, `lib/catalog/udarnik_drawing.dart`,
 fabriqué par script, ne pas retoucher à la main). Il suit le rang : une pièce peut repartir, figé pendant Le minimum, rien de stocké. Jamais de plan
 ni d'annonce de la suite ; il s'appelle « Qui est-ce ? » tant que le rang 25 n'a pas été atteint (`udarnikTitle`). Trois endroits seulement (`widgets/udarnik_view.dart`) : en
