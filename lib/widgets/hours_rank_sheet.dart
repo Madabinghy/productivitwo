@@ -10,6 +10,7 @@ import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader
 import 'package:productivitwo_v1/widgets/info_dot.dart';
 import 'package:productivitwo_v1/widgets/rank_history.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show kHoursActive, kHoursLoss, kRankGold;
+import 'package:productivitwo_v1/widgets/udarnik_view.dart' show UdarnikView;
 
 /// Les rangs de la jauge des 7 jours (maquette validée 2026-12-09) : la liste des 25 rangs,
 /// l'échelle complète (les noms pas encore atteints sont cachés) et la carte du sommet.
@@ -263,6 +264,7 @@ class _SummitCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final mute = cs.onSurface.withValues(alpha: .6);
     final top = logic.hoursRankTop;
+    final now = hoursRankNow(logic, h);
     final got = rankUnlocked(kRankMax, top);
     final (best, bestAt) = bestActiveWindow(sessions: logic.state.sessions, activities: logic.state.activities, leisureIds: leisureActivityIds, now: DateTime.now());
     final bestLevel = rankLevelOf(best);
@@ -288,12 +290,7 @@ class _SummitCard extends StatelessWidget {
           gradient: const RadialGradient(center: Alignment(0, -1), radius: 1.25, colors: [Color(0xFF8A161B), Color(0xFF3E0C11), Color(0xFF1C090C)], stops: [0, .58, 1]),
         ),
         child: Column(children: [
-          Container(
-            width: 104,
-            height: 104,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF5C0F14), border: Border.all(color: kRankGold, width: 2.5)),
-            child: Icon(got ? Icons.star_rounded : Icons.lock_outline_rounded, size: got ? 72 : 44, color: kRankGold),
-          ),
+          UdarnikView(level: now.rank.level, from: now.rank.isMax ? kRankMax - 1 : null, width: 190),
           const SizedBox(height: 14),
           const Text('LE SOMMET · 100 HEURES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: kRankGold)),
           const SizedBox(height: 6),
@@ -304,7 +301,7 @@ class _SummitCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
               got
-                  ? 'En URSS, un oudarnik était un « travailleur de choc » : celui qui dépassait la norme et qu\'on donnait en exemple à tout l\'atelier.'
+                  ? 'En URSS, un udarnik était un « travailleur de choc » : celui qui dépassait la norme et qu\'on donnait en exemple à tout l\'atelier.'
                   : 'Son nom se découvre en l\'atteignant.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13.5, height: 1.45, color: Color(0xFFF4DAD3))),

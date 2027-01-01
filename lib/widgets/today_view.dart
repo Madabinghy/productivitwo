@@ -79,6 +79,7 @@ import 'package:productivitwo_v1/catalog/catalog_art.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/widgets/weld_card.dart';
 import 'package:productivitwo_v1/widgets/workshop_sheet.dart';
+import 'package:productivitwo_v1/widgets/udarnik_view.dart';
 import 'package:productivitwo_v1/widgets/routine_catalog_screen.dart' show showRoutineCatalog;
 import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
@@ -94,7 +95,7 @@ import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
-import 'package:productivitwo_v1/hours_rank_now.dart' show sleepAheadNow, weekHoursNow, weekPriorityNow;
+import 'package:productivitwo_v1/hours_rank_now.dart' show hoursRankNow, sleepAheadNow, weekHoursNow, weekPriorityNow;
 import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
@@ -1254,13 +1255,17 @@ class TodayViewState extends State<TodayView> {
   /// Le rang de la jauge (2026-12-09) : retient le plus haut atteint (les noms au-dessus restent cachés) et annonce
   /// « Promu » / « Rétrogradé » une fois par changement, avec son petit son (2026-12-16). Rien pendant Le minimum : le
   /// rang y est figé.
+  int? _rankFound;
   void _noteRank(WeekHours h) {
     final logic = widget.logic;
     if (!logic.metaLoaded || !HoursRankStore.loaded || logic.minimumNow != null) return;
     final level = rankLevelOf(h.activeMin);
-    final discovered = logic.noteHoursRank(level);
+    if (logic.noteHoursRank(level)) _rankFound = level;
     final seen = HoursRankStore.seen;
     if (seen == level) return;
+    // Un rang gagné soude sa pièce : il attend qu'on soit revenu sur la page.
+    if (seen != null && level > seen && !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final discovered = _rankFound == level;
     HoursRankStore.save(level);
     if (seen == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1268,6 +1273,15 @@ class TodayViewState extends State<TodayView> {
       UiSounds.play(rankChangeSound(from: seen, to: level));
       if (discovered && level >= kRankMax) {
         showSummitCard(context, logic, h);
+        return;
+      }
+      if (level > seen) {
+        showRankPiece(context,
+            from: seen,
+            to: level,
+            top: logic.hoursRankTop,
+            line: rankChangeLine(from: seen, to: level, activeMin: h.activeMin, discovered: discovered),
+            onSee: () => showWeekHoursSheet(context, logic));
         return;
       }
       ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
@@ -1500,6 +1514,12 @@ class TodayViewState extends State<TodayView> {
       listenable: widget.logic.listenable,
       cards: () => _weldNow(DateTime.now()),
       badgesNote: note,
+      udarnik: !_on(AppModule.analysis)
+          ? null
+          : () {
+              final r = hoursRankNow(widget.logic, weekHoursNow(widget.logic, DateTime.now()));
+              return UdarnikRow(rank: r.rank, top: r.top, frozen: r.frozen);
+            },
       onBadges: widget.badges == null ? null : _openBadges,
       onCatalog: sync == null ? null : () => showRoutineCatalog(context, logic: widget.logic, sync: sync),
     );

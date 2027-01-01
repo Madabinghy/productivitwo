@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout
 import 'package:productivitwo_v1/catalog/catalog_art.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart';
+import 'package:productivitwo_v1/widgets/udarnik_view.dart';
 import 'package:productivitwo_v1/widgets/weld_card.dart';
 
 const _copper = Color(0xFFFFB45C);
@@ -10,20 +11,23 @@ const _copper = Color(0xFFFFB45C);
 /// L'atelier (2027-01-01) : toutes les cartes de routine. Une carte finie une fois y reste entière, même si la suivante a
 /// commencé ; les dessins du catalogue sans routine attendent en pointillé. Toucher une carte = la voir en grand.
 Future<void> showWorkshop(BuildContext context,
-    {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, VoidCallback? onBadges, VoidCallback? onCatalog}) {
+    {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, Widget? Function()? udarnik, VoidCallback? onBadges, VoidCallback? onCatalog}) {
   return showFiche<void>(context,
       builder: (ctx, scroll) => ListenableBuilder(
             listenable: listenable,
-            builder: (ctx, _) => WorkshopView(cards: cards(), badgesNote: badgesNote, onBadges: onBadges, onCatalog: onCatalog, scroll: scroll),
+            builder: (ctx, _) => WorkshopView(cards: cards(), badgesNote: badgesNote, udarnik: udarnik?.call(), onBadges: onBadges, onCatalog: onCatalog, scroll: scroll),
           ));
 }
 
 class WorkshopView extends StatelessWidget {
   final List<WeldCard> cards;
   final String badgesNote;
+
+  /// L'Udarnik des rangs ([UdarnikRow]), null sans la jauge des 7 jours.
+  final Widget? udarnik;
   final VoidCallback? onBadges, onCatalog;
   final ScrollController? scroll;
-  const WorkshopView({super.key, required this.cards, required this.badgesNote, this.onBadges, this.onCatalog, this.scroll});
+  const WorkshopView({super.key, required this.cards, required this.badgesNote, this.udarnik, this.onBadges, this.onCatalog, this.scroll});
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +53,7 @@ class WorkshopView extends StatelessWidget {
           SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const FicheHeader(title: 'L’atelier', kpi: 'Un jour tenu = une pièce. Sept pièces = une carte finie.'),
+              if (udarnik != null) Padding(padding: const EdgeInsets.only(top: 12), child: udarnik),
               if (onBadges != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -82,30 +87,7 @@ class WorkshopView extends StatelessWidget {
     ]);
   }
 
-  void _enlarge(BuildContext context, WeldCard c, {required bool whole, required String line}) => showDialog<void>(
-        context: context,
-        barrierColor: const Color(0xDD060B09),
-        builder: (ctx) => GestureDetector(
-          key: const Key('workshop-big'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(ctx).pop(),
-          child: Center(
-            child: Material(
-              color: Colors.transparent,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  _face(c, whole, 270),
-                  const SizedBox(height: 16),
-                  SizedBox(width: 300, child: Text(c.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Colors.white))),
-                  const SizedBox(height: 4),
-                  Text(line, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _copper)),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      );
+  void _enlarge(BuildContext context, WeldCard c, {required bool whole, required String line}) => showBigCard(context, _face(c, whole, 270), c.name, line);
 }
 
 Widget _face(WeldCard c, bool whole, double width) => RepaintBoundary(

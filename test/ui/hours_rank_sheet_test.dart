@@ -47,7 +47,7 @@ void main() {
     expect(text(t, 'summit-name'), '? ? ? ? ? ? ?');
     expect(text(t, 'summit-got'), 'pas encore');
     expect(find.text('100 h actives en 7 jours'), findsOneWidget);
-    expect(find.textContaining('oudarnik'), findsNothing);
+    expect(find.textContaining('udarnik'), findsNothing);
     expect(t.takeException(), isNull);
   });
 

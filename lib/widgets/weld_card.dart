@@ -119,17 +119,21 @@ Path _dashed(Iterable<Path> paths) {
   return out;
 }
 
-/// Un dessin du catalogue, découpé en [kWeldStrokes] pièces (`<g data-j="1">` … une par jour tenu).
+/// Un dessin découpé en pièces (`<g data-j="1">` …) : [kWeldStrokes] pour une carte de routine, 25 pour l'Udarnik des rangs.
 class WeldPieces {
   final String _head;
   final List<(int, String)> _groups;
+
+  /// Hauteur du dessin pour 100 de large.
+  final double height;
+  int get count => contours.length;
 
   /// Les contours à souder de chaque pièce (`data-weld`), dans l'ordre.
   final List<List<Path>> contours;
 
   /// Les mêmes en pointillé : le plan de la pièce à venir.
   late final plan = [for (final l in contours) _dashed(l)];
-  WeldPieces._(this._head, this._groups, this.contours);
+  WeldPieces._(this._head, this._groups, this.height, this.contours);
 
   static final _all = <String, WeldPieces?>{};
 
@@ -137,14 +141,16 @@ class WeldPieces {
   static WeldPieces? of(String? svg) => svg == null ? null : _all.putIfAbsent(svg, () => _parse(svg));
 
   static WeldPieces? _parse(String svg) {
-    final cuts = [for (final m in RegExp(r'<g data-j="(\d)">').allMatches(svg)) (m.start, int.parse(m[1]!))];
+    final cuts = [for (final m in RegExp(r'<g data-j="(\d+)">').allMatches(svg)) (m.start, int.parse(m[1]!))];
     if (cuts.isEmpty) return null;
     final end = svg.lastIndexOf('</svg>');
     final groups = [
       for (var i = 0; i < cuts.length; i++) (cuts[i].$2, svg.substring(cuts[i].$1, i + 1 < cuts.length ? cuts[i + 1].$1 : end)),
     ];
-    return WeldPieces._(svg.substring(0, cuts.first.$1), groups, [
-      for (var n = 1; n <= kWeldStrokes; n++) [for (final (j, xml) in groups) if (j == n) ..._contours(xml)],
+    final count = cuts.fold(0, (m, c) => math.max(m, c.$2));
+    final height = double.tryParse(RegExp(r'viewBox="0 0 100 (\d+)"').firstMatch(svg)?[1] ?? '') ?? 100;
+    return WeldPieces._(svg.substring(0, cuts.first.$1), groups, height, [
+      for (var n = 1; n <= count; n++) [for (final (j, xml) in groups) if (j == n) ..._contours(xml)],
     ]);
   }
 
@@ -197,10 +203,96 @@ class WeldPieces {
       ..scale(px / 100)
       ..drawPicture(info.picture);
     final pic = rec.endRecording();
-    final img = await pic.toImage(px, px);
+    final img = await pic.toImage(px, (px * height / 100).round());
     pic.dispose();
     info.picture.dispose();
     return img;
+  }
+}
+
+Paint _line(Color c, double w) => Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round
+  ..strokeWidth = w
+  ..color = c;
+
+/// La queue de soudure derrière le point, du blanc au rouge.
+Color _hot(double q) => Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q);
+
+/// Pièce par pièce : le plan en pointillé fin, le contour de la pièce du jour qui se soude, puis ses couleurs.
+/// [v] = pièces posées ; sans [plan], la suite ne se devine pas.
+void paintWeldPieces(Canvas canvas, WeldPieces art, double v, {double force = 0, bool big = false, bool plan = true}) {
+  final n = math.min(art.count, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
+  final cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
+  void image(int k, double alpha) {
+    final img = k == 0 ? null : art.image(k, big: big);
+    if (img == null || alpha <= 0) return;
+    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromLTWH(0, 0, 100, art.height),
+        Paint()..color = Color.fromRGBO(0, 0, 0, alpha)..filterQuality = FilterQuality.medium);
+  }
+
+  image(n, 1);
+  // La suite se prépare pendant que le contour se soude.
+  if (force > 0 && n < art.count) art.image(n + 1, big: big);
+  if (n >= art.count) return;
+  image(n + 1, cool);
+
+  for (var k = n + (frac > 0 ? 1 : 0); plan && k < art.count; k++) {
+    canvas.drawPath(art.plan[k], _line(_kPlan, 1.1));
+  }
+  if (frac <= 0) return;
+
+  final metrics = [for (final p in art.contours[n]) ...p.computeMetrics()];
+  final total = metrics.fold(0.0, (s, m) => s + m.length), reach = total * math.min(1.0, frac / kPieceTrace), hot = math.min(40.0, total * .3);
+  Offset? tip;
+  var s = 0.0;
+  for (final m in metrics) {
+    final to = reach - s;
+    if (plan && to < m.length) canvas.drawPath(_dashed([m.extractPath(math.max(0, to), m.length)]), _line(_kPlan, 1.1));
+    if (to > 0) {
+      canvas.drawPath(m.extractPath(0, math.min(to, m.length)), _line(Color.lerp(const Color(0xFFFFC98A), const Color(0x00FF7A2A), cool)!, 2.6));
+      if (force > 0 && cool <= 0 && to - hot < m.length) {
+        const parts = 8;
+        for (var i = 0; i < parts; i++) {
+          final a = to - hot * (i + 1) / parts, b = to - hot * i / parts;
+          if (b <= 0 || a >= m.length) continue;
+          canvas.drawPath(m.extractPath(math.max(0, a), math.min(b, m.length)), _line(_hot(1 - i / parts), 3.6));
+        }
+      }
+    }
+    if (tip == null && to >= 0 && to <= m.length) tip = m.getTangentForOffset(to)?.position;
+    s += m.length;
+  }
+  if (tip != null && force > 0 && cool <= 0) _sparks(canvas, tip, force);
+}
+
+void _sparks(Canvas canvas, Offset tip, double force) {
+  // Chaque étincelle naît à une heure fixe de l'horloge des images : rien à retenir d'une image à l'autre.
+  const gap = 22;
+  final ms = SchedulerBinding.instance.currentSystemFrameTimeStamp.inMilliseconds;
+  for (var k = ms ~/ gap - 24; k <= ms ~/ gap; k++) {
+    final r = math.Random(k), life = .2 + r.nextDouble() * .32, age = (ms - k * gap) / 1000;
+    if (age < 0 || age >= life) continue;
+    final q = 1 - age / life, a = r.nextDouble() * 2 * math.pi, speed = 30 + r.nextDouble() * 70;
+    final v = Offset(math.cos(a) * speed, math.sin(a) * speed - 20);
+    final p = tip + v * age + Offset(0, 130 * age * age);
+    canvas.drawLine(
+        p,
+        p - (v + Offset(0, 260 * age)) * .05,
+        Paint()
+          ..color = Color.fromRGBO(255, (120 + 130 * q).round(), (40 + 190 * q * q).round(), q * force)
+          ..strokeWidth = 1 + 1.4 * q
+          ..strokeCap = StrokeCap.round
+          ..blendMode = BlendMode.plus);
+  }
+  for (final (size, c, a) in const [(20.0, Color(0xFFFF9632), .45), (10.0, Color(0xFFFFD68C), .85), (4.5, Colors.white, 1.0)]) {
+    canvas.drawCircle(
+        tip,
+        size,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = ui.Gradient.radial(tip, size, [c.withValues(alpha: a * force), c.withValues(alpha: 0)]));
   }
 }
 
@@ -242,65 +334,9 @@ class WeldCardPainter extends CustomPainter {
     if (pieces == null) {
       _strokes(canvas, full, done);
     } else {
-      _pieces(canvas, pieces, full);
+      paintWeldPieces(canvas, pieces, full * kWeldStrokes, force: arc(), big: _big);
     }
     canvas.restore();
-  }
-
-  static Paint _line(Color c, double w) => Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..strokeWidth = w
-    ..color = c;
-
-  /// La queue de soudure derrière le point, du blanc au rouge.
-  static Color _hot(double q) => Color.fromRGBO(255, (110 + 135 * q * q).round(), (20 + 210 * q * q * q).round(), q);
-
-  /// Pièce par pièce : le plan en pointillé fin, le contour de la pièce du jour qui se soude, puis ses couleurs.
-  void _pieces(Canvas canvas, WeldPieces art, double full) {
-    final v = full * kWeldStrokes, n = math.min(kWeldStrokes, (v + 1e-6).floor()), frac = math.max(0.0, v - n);
-    final force = arc(), cool = ((frac - kPieceTrace) / (1 - kPieceTrace)).clamp(0.0, 1.0);
-    void image(int k, double alpha) {
-      final img = k == 0 ? null : art.image(k, big: _big);
-      if (img == null || alpha <= 0) return;
-      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), const Rect.fromLTWH(0, 0, 100, 100),
-          Paint()..color = Color.fromRGBO(0, 0, 0, alpha)..filterQuality = FilterQuality.medium);
-    }
-
-    image(n, 1);
-    // La suite se prépare pendant que le contour se soude.
-    if (force > 0 && n < kWeldStrokes) art.image(n + 1, big: _big);
-    if (n >= kWeldStrokes) return;
-    image(n + 1, cool);
-
-    for (var k = n + (frac > 0 ? 1 : 0); k < kWeldStrokes; k++) {
-      canvas.drawPath(art.plan[k], _line(_kPlan, 1.1));
-    }
-    if (frac <= 0) return;
-
-    final metrics = [for (final p in art.contours[n]) ...p.computeMetrics()];
-    final total = metrics.fold(0.0, (s, m) => s + m.length), reach = total * math.min(1.0, frac / kPieceTrace), hot = math.min(40.0, total * .3);
-    Offset? tip;
-    var s = 0.0;
-    for (final m in metrics) {
-      final to = reach - s;
-      if (to < m.length) canvas.drawPath(_dashed([m.extractPath(math.max(0, to), m.length)]), _line(_kPlan, 1.1));
-      if (to > 0) {
-        canvas.drawPath(m.extractPath(0, math.min(to, m.length)), _line(Color.lerp(const Color(0xFFFFC98A), const Color(0x00FF7A2A), cool)!, 2.6));
-        if (force > 0 && cool <= 0 && to - hot < m.length) {
-          const parts = 8;
-          for (var i = 0; i < parts; i++) {
-            final a = to - hot * (i + 1) / parts, b = to - hot * i / parts;
-            if (b <= 0 || a >= m.length) continue;
-            canvas.drawPath(m.extractPath(math.max(0, a), math.min(b, m.length)), _line(_hot(1 - i / parts), 3.6));
-          }
-        }
-      }
-      if (tip == null && to >= 0 && to <= m.length) tip = m.getTangentForOffset(to)?.position;
-      s += m.length;
-    }
-    if (tip != null && force > 0 && cool <= 0) _sparks(canvas, tip, force);
   }
 
   /// Trait par trait : la flamme d'une routine sans dessin.
@@ -337,35 +373,6 @@ class WeldCardPainter extends CustomPainter {
       }
     }
     if (tip != null && force > 0) _sparks(canvas, tip, force);
-  }
-
-  void _sparks(Canvas canvas, Offset tip, double force) {
-    // Chaque étincelle naît à une heure fixe de l'horloge des images : rien à retenir d'une image à l'autre.
-    const gap = 22;
-    final ms = SchedulerBinding.instance.currentSystemFrameTimeStamp.inMilliseconds;
-    for (var k = ms ~/ gap - 24; k <= ms ~/ gap; k++) {
-      final r = math.Random(k), life = .2 + r.nextDouble() * .32, age = (ms - k * gap) / 1000;
-      if (age < 0 || age >= life) continue;
-      final q = 1 - age / life, a = r.nextDouble() * 2 * math.pi, speed = 30 + r.nextDouble() * 70;
-      final v = Offset(math.cos(a) * speed, math.sin(a) * speed - 20);
-      final p = tip + v * age + Offset(0, 130 * age * age);
-      canvas.drawLine(
-          p,
-          p - (v + Offset(0, 260 * age)) * .05,
-          Paint()
-            ..color = Color.fromRGBO(255, (120 + 130 * q).round(), (40 + 190 * q * q).round(), q * force)
-            ..strokeWidth = 1 + 1.4 * q
-            ..strokeCap = StrokeCap.round
-            ..blendMode = BlendMode.plus);
-    }
-    for (final (size, c, a) in const [(20.0, Color(0xFFFF9632), .45), (10.0, Color(0xFFFFD68C), .85), (4.5, Colors.white, 1.0)]) {
-      canvas.drawCircle(
-          tip,
-          size,
-          Paint()
-            ..blendMode = BlendMode.plus
-            ..shader = ui.Gradient.radial(tip, size, [c.withValues(alpha: a * force), c.withValues(alpha: 0)]));
-    }
   }
 
   @override
