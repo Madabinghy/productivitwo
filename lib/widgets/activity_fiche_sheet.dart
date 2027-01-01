@@ -1,3 +1,5 @@
+import 'package:productivitwo_v1/utils/activity_cards.dart';
+import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:productivitwo_v1/widgets/freeze_sheet.dart';
 import 'package:productivitwo_v1/widgets/gains_section.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
@@ -317,6 +319,11 @@ class _ActivityFicheState extends State<_ActivityFiche> {
         FicheTitle(days == 14 ? 'SUR 14 JOURS' : 'CETTE SEMAINE',
             trailing: a.goalMin > 0 ? FicheDelta('$pctInt % de l\'attendu', color: palierColor(pctInt)) : FicheDelta(fmtMin(doneWin), color: cs.onSurface.withValues(alpha: .6))),
         _weekBox(cs, now, start, days, idx, doneWin, expected, total, pctInt),
+
+        if (activityCardOf(a, widget.logic.state.sessions) case final c?) ...[
+          const FicheTitle('SA CARTE'),
+          ActivityCardRow(card: c),
+        ],
 
         // ── Tendance (2026-10 : au-dessus des engagements, toujours visible) ──
         const FicheTitle('TENDANCE · 12 SEMAINES'),

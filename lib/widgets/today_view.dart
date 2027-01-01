@@ -2,6 +2,7 @@ import 'package:productivitwo_v1/gamification_flags.dart';
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:math' as math;
 import 'package:productivitwo_v1/now_choice_now.dart';
+import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/now_choice.dart';
 import 'package:productivitwo_v1/widgets/now_choice_line.dart';
@@ -1642,6 +1643,7 @@ class TodayViewState extends State<TodayView> {
       context,
       listenable: widget.logic.listenable,
       cards: () => _weldNow(DateTime.now()),
+      activities: () => activityCards(widget.logic.state.activeActivities, widget.logic.state.sessions, DateTime.now()),
       badgesNote: note,
       running: _weldRunning,
       onCard: _openCard,

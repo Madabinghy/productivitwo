@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:productivitwo_v1/utils/activity_cards.dart';
+import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout, SliverGridRegularTileLayout;
 import 'package:productivitwo_v1/catalog/catalog_art.dart';
 import 'package:productivitwo_v1/utils/weld_cards.dart';
@@ -10,12 +12,13 @@ const _copper = Color(0xFFFFB45C);
 
 /// L'atelier (2027-01-01) : toutes les cartes de routine. Les dessins du catalogue sans routine n'en montrent que la première pièce, en pointillé. Toucher une carte = la voir en grand.
 Future<void> showWorkshop(BuildContext context,
-    {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, Widget? Function()? story, Widget? Function()? udarnik, ({String id, DateTime since})? Function()? running, void Function(WeldCard card)? onCard, VoidCallback? onBadges, VoidCallback? onCatalog}) {
+    {required Listenable listenable, required List<WeldCard> Function() cards, List<ActivityCard> Function()? activities, required String badgesNote, Widget? Function()? story, Widget? Function()? udarnik, ({String id, DateTime since})? Function()? running, void Function(WeldCard card)? onCard, VoidCallback? onBadges, VoidCallback? onCatalog}) {
   return showFiche<void>(context,
       builder: (ctx, scroll) => ListenableBuilder(
             listenable: listenable,
             builder: (ctx, _) => WorkshopView(
                 cards: cards(),
+                activities: activities?.call() ?? const [],
                 badgesNote: badgesNote,
                 story: story?.call(),
                 udarnik: udarnik?.call(),
@@ -42,7 +45,10 @@ class WorkshopView extends StatelessWidget {
   final void Function(WeldCard card)? onCard;
   final VoidCallback? onBadges, onCatalog;
   final ScrollController? scroll;
-  const WorkshopView({super.key, required this.cards, required this.badgesNote, this.story, this.udarnik, this.runningId, this.onCard, this.onBadges, this.onCatalog, this.scroll});
+
+  /// Une carte par activité, soudée par ses heures de chrono.
+  final List<ActivityCard> activities;
+  const WorkshopView({super.key, required this.cards, this.activities = const [], required this.badgesNote, this.story, this.udarnik, this.runningId, this.onCard, this.onBadges, this.onCatalog, this.scroll});
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +95,12 @@ class WorkshopView extends StatelessWidget {
                 ),
             ]),
           ),
+          if (activities.isNotEmpty) ...[
+            title('MES ACTIVITÉS · ${activities.length}'),
+            const SliverToBoxAdapter(child: FicheNote('Les heures de chrono soudent ces cartes : 10, 25, puis 50 h. Rien ne se perd.')),
+            const SliverToBoxAdapter(child: SizedBox(height: 10)),
+            grid([for (final c in activities) _activity(context, c)]),
+          ],
           if (w.finished.isNotEmpty) ...[title('CARTES COMPLÈTES · ${w.finished.length}'), grid([for (final c in w.finished) own(c)])],
           if (w.building.isNotEmpty) ...[title('EN COURS · ${w.building.length}'), grid([for (final c in w.building) own(c)])],
           if (onCatalog != null && w.toFind.isNotEmpty) ...[
@@ -108,6 +120,18 @@ Widget _face(WeldCard c, double width) => RepaintBoundary(
       child: CustomPaint(size: Size(width, width * 1.4), painter: WeldCardPainter(card: c, at: () => c.weldedDays, arc: () => 0)),
     );
 
+Widget _activity(BuildContext context, ActivityCard c) {
+  final h = c.hoursAt(DateTime.now());
+  return _CardTile(
+    key: ValueKey('workshop-act-${c.id}'),
+    face: (w) => ActivityCardView(card: c, width: w),
+    name: c.name,
+    line: activityCount(h),
+    complete: activityStagesWon(h) == kActivityStages.length,
+    onTap: () => showActivityCard(context, c),
+  );
+}
+
 class _Card extends StatelessWidget {
   final WeldCard card;
   final String line;
@@ -116,20 +140,33 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _CardTile(face: (w) => _face(card, w), name: card.name, line: line, complete: card.complete, onTap: onTap);
+  }
+}
+
+class _CardTile extends StatelessWidget {
+  final Widget Function(double width) face;
+  final String name, line;
+  final bool complete;
+  final VoidCallback onTap;
+  const _CardTile({super.key, required this.face, required this.name, required this.line, required this.complete, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: '${card.name}, $line',
+      label: '${name}, $line',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: LayoutBuilder(
           builder: (_, box) => Column(children: [
-            _face(card, box.maxWidth),
+            face(box.maxWidth),
             const SizedBox(height: 5),
-            Text(card.name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w700, color: cs.onSurface)),
-            Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.25, color: card.complete ? _copper : cs.onSurface.withValues(alpha: .6))),
+            Text(name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w700, color: cs.onSurface)),
+            Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.25, color: complete ? _copper : cs.onSurface.withValues(alpha: .6))),
           ]),
         ),
       ),
