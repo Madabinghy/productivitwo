@@ -41,7 +41,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Préparation'), findsOneWidget);
     expect(find.text('Chrono'), findsOneWidget);
-    // La tendance est en tête (sous CETTE SEMAINE), toujours visible.
+    // La carte soudée par les heures, puis la tendance juste dessous.
+    expect(find.text('SA CARTE'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.textContaining('TENDANCE · 12 SEMAINES'), findsOneWidget);
     // Fait défiler jusqu'en bas (DERNIERS CHRONOS apparaît) et déplie Déroulés et Réglages.
     var sawSessions = false;
