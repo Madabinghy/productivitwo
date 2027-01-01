@@ -926,6 +926,15 @@ generatedBy:"auto")`** (garde tout l'existant, remplit les trous — `fillAgains
 changements de projets par `propose_change`. `generatedBy:"auto"` ⇒ « planifiée automatiquement » dans
 l'en-tête d'Aujourd'hui (web). Le prompt de la routine est versionné dans le handoff : le modifier là d'abord.
 
+## Envoi des données visible (2027-01-01)
+
+Constat : un téléphone n'envoyait plus rien depuis deux jours et rien ne le disait (`pushDeltas` avalait toute erreur). Un envoi n'est
+réussi que confirmé par le serveur (`waitForPendingWrites`). `SyncHealth` (`lib/sync_health.dart`, gardé sur l'appareil ; textes purs
+`utils/sync_state.dart`) retient le dernier envoi confirmé, le début de l'attente et l'erreur. Menu ⋯ : « Données envoyées · 14:32 » / « Envoi en
+attente » / « Données non envoyées » ; bandeau `SyncBanner` après 10 min de refus ou 3 h sans réponse (jamais pour une coupure courte) ; feuille
+`showSyncSheet` (`widgets/sync_status.dart`) : compte, erreur, « Envoyer maintenant » (`retryPush`), sauvegarde, journal. Ne jamais remettre un
+`catch` vide sur un envoi. Tests : `test/sync_status_test.dart`.
+
 ## Écritures ciblées des projets (2026-10)
 
 Cocher une action / une étape, cocher une tâche, changer ses dates ou son estimation depuis le WEB n'écrit plus
