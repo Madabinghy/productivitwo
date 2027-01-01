@@ -11,6 +11,7 @@ import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart' show kBLine, kBSurface, kBText, kBText2, kBText3;
 import 'package:productivitwo_v1/widgets/active_sides_view.dart';
+import 'package:productivitwo_v1/widgets/calm_gauge.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader, FicheTitle;
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart' show InfoDot;
@@ -245,9 +246,13 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with TickerProviderStat
   /// La pointe soude pendant un chrono d'heures actives (choix user 2027-01-01) ; ni le sommeil ni la détente.
   bool get _welds => isActiveKind(widget.h.nowKind) && !_still;
 
+  /// Un effet calme dans la bande : bulles pendant le sommeil, lampe à lave pendant la détente (choix user 2027-01-01).
+  bool get _calm => (widget.h.nowKind == HoursKind.sleep || widget.h.nowKind == HoursKind.leisure) && !_still;
+
   void _syncWeld() {
-    if (_welds && !_welder.isActive) _welder.start();
-    if (!_welds && _welder.isActive) _welder.stop();
+    final on = _welds || _calm;
+    if (on && !_welder.isActive) _welder.start();
+    if (!on && _welder.isActive) _welder.stop();
   }
 
   bool get _still => MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -303,8 +308,31 @@ class _WeekHoursGaugeState extends State<WeekHoursGauge> with TickerProviderStat
       painter: _GaugePainter(widget.h, _layout,
           track: cs.onSurface.withValues(alpha: .09), needle: cs.onSurface, hole: cs.surface),
     );
-    if (!_welds) return dial;
     final part = _layout.arcs.where((a) => a.kind == widget.h.nowKind);
+    if (_calm && part.isNotEmpty) {
+      return Stack(children: [
+        RepaintBoundary(child: dial),
+        RepaintBoundary(
+          child: CustomPaint(
+            key: const ValueKey('hours-calm'),
+            size: size,
+            painter: CalmPainter(
+              bubbles: widget.h.nowKind == HoursKind.sleep,
+              color: hoursKindColor(widget.h.nowKind, widget.h),
+              start: part.first.start,
+              len: part.first.len,
+              cap: identical(part.first, _layout.arcs.first),
+              restingFor: () => HoursNeedle.restingFor,
+              radius: kGaugeRadius,
+              stroke: kGaugeStroke,
+              centerY: kGaugeCenterY,
+              beat: _spark,
+            ),
+          ),
+        ),
+      ]);
+    }
+    if (!_welds) return dial;
     return Stack(children: [
       RepaintBoundary(child: dial),
       RepaintBoundary(
@@ -352,6 +380,10 @@ class _GaugePainter extends CustomPainter {
     final c = Offset(w / 2, w * kGaugeCenterY);
     final rect = Rect.fromCircle(center: c, radius: r);
     Offset at(double radius, double a) => c + Offset(math.cos(a), math.sin(a)) * radius;
+    // Pendant le sommeil, tout le reste du cadran baisse sa lumière.
+    final asleep = h.nowKind == HoursKind.sleep;
+    Color dim(Color col) => asleep ? Color.alphaBlend(col.withValues(alpha: .42), hole) : col;
+    final ink = asleep ? needle.withValues(alpha: .6) : needle;
     Paint band(Color col) => Paint()
       ..color = col
       ..style = PaintingStyle.stroke
@@ -365,7 +397,7 @@ class _GaugePainter extends CustomPainter {
           at(r + stroke / 2 + w * .015, a),
           at(r + stroke / 2 + w * (edge ? .042 : .032), a),
           Paint()
-            ..color = needle.withValues(alpha: edge ? .7 : .35)
+            ..color = needle.withValues(alpha: (edge ? .7 : .35) * (asleep ? .5 : 1))
             ..strokeWidth = math.max(1, w * .008));
     }
     canvas.drawArc(rect, _start, _sweep, false, band(track)..strokeCap = StrokeCap.round);
@@ -373,7 +405,7 @@ class _GaugePainter extends CustomPainter {
     Paint glow(Color col) => band(col.withValues(alpha: .45))..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * .55);
     var first = true;
     for (final arc in g.arcs) {
-      final col = hoursKindColor(arc.kind, h);
+      final own = hoursKindColor(arc.kind, h), col = arc.kind == h.nowKind ? own : dim(own);
       // Le morceau en cours s'éclaire.
       if (h.nowKind == arc.kind) canvas.drawArc(rect, arc.start, arc.len, false, glow(col));
       if (first) {
@@ -398,7 +430,7 @@ class _GaugePainter extends CustomPainter {
 
     // Le temps libre : des tirets, des cases à remplir.
     const dash = 4.3 * _deg, space = 3.4 * _deg;
-    final free = band(kHoursFree.withValues(alpha: .85));
+    final free = band(kHoursFree.withValues(alpha: asleep ? .38 : .85));
     for (var d = g.trackedEnd + _deg; d < end - .002; d += dash + space) {
       canvas.drawArc(rect, d, math.min(dash, end - d), false, free);
     }
@@ -449,7 +481,7 @@ class _GaugePainter extends CustomPainter {
       canvas.drawPath(
           blade,
           Paint()
-            ..color = needle
+            ..color = ink
             ..style = PaintingStyle.stroke
             ..strokeJoin = StrokeJoin.round
             ..strokeWidth = math.max(1.5, w * .012));
@@ -460,7 +492,7 @@ class _GaugePainter extends CustomPainter {
         c,
         w * .042,
         Paint()
-          ..color = idle ? lit : needle
+          ..color = idle ? lit : ink
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1.8, w * .015));
     canvas.drawCircle(c, w * .018, Paint()..color = lit);

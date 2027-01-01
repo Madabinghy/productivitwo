@@ -3312,6 +3312,11 @@ détente), la pointe soude le bout de la partie en cours : point lumineux, étin
 (`reflectBeats`, 2,4 s, sur l'horloge des images) : la soudure part quand la lumière touche le bout de la partie (`kWeldFrom`). Rien tant que
 l'aiguille bouge, ni animations coupées. Boucle sans fin : `pump`, jamais `pumpAndSettle`, dans un test où un chrono actif tourne.
 
+**Bulles et lampe à lave** (2027-01-01, maquette validée, demande user : « directement dans la jauge ») : pendant un chrono de SOMMEIL, des bulles
+remontent la partie sommeil et le reste du cadran baisse sa lumière ; pendant la DÉTENTE, des gouttes de lumière dérivent dans la partie détente
+(`CalmPainter`, `widgets/calm_gauge.dart`, couche `hours-calm`, à la couleur de la partie). Jamais d'étincelles là, rien sans chrono, ni tant que
+l'aiguille bouge, ni animations coupées. Boucle sans fin aussi : `pump`, jamais `pumpAndSettle`, dans un test où un chrono de sommeil ou de détente tourne.
+
 **La carte de routine qui se soude** (2027-01-01, maquette validée « Accueil soudure », étape 1 sur 3 ; mobile) : REMPLACE la tuile Badges
 d'Aujourd'hui (tap = l'album, comme avant) et, avec le mode du moment, passe EN TÊTE de la grille, juste sous la carte des 7 jours
 (`DashboardTiles.weld`, `WeldCardTile`, `widgets/weld_card.dart`). Un jour tenu = un trait, 7 traits = carte finie (cadre cuivre) jusqu'à demain,

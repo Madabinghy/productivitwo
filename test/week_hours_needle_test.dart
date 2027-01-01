@@ -206,14 +206,15 @@ void main() {
     await t.pump(kNeedleSpin ~/ 10);
     expect(needleOf(t), closeTo(on, 1e-9));
     expect(HoursNeedle.ping, isNull);
-    await t.pump();
-    expect(t.binding.hasScheduledFrame, isFalse);
 
     // Le chrono de détente s'arrête : un tour encore (bien plus court que la minute du vert), puis « si rien ».
     await show(t, idle);
     await t.pump();
     await t.pump(kNeedleSpin);
     expect(needleOf(t), closeTo(low, 1e-9));
+    // Plus rien ne tourne : plus aucun battement (la lampe à lave s'arrête avec le chrono).
+    await t.pump();
+    expect(t.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('le tour fait au moins 360° quelle que soit la place d\'arrivée', (t) async {
