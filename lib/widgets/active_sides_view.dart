@@ -248,25 +248,37 @@ Widget _part(String key, String label, HoursKind kind, int min, WeekHours h, Val
 /// la feuille des 7 jours.
 class RestBar extends StatelessWidget {
   final WeekHours h;
-  const RestBar({super.key, required this.h});
+
+  /// La détente gagnée, à droite de la ligne ; 0 = rien.
+  final int reserve;
+  const RestBar({super.key, required this.h, this.reserve = 0});
 
   @override
   Widget build(BuildContext context) {
     final got = h.sleepMin + h.leisureMin;
     const cells = kRestHoursMin ~/ kRankStepMin;
     return _Running(on: h.nowKind == HoursKind.sleep || h.nowKind == HoursKind.leisure, builder: (context, t) => Semantics(
-      label: 'Sommeil et détente ${spanExact(got)} sur 68 h · sommeil ${spanExact(h.sleepMin)} · détente ${spanExact(h.leisureMin)}',
+      label: 'Sommeil et détente ${spanExact(got)} sur 68 h · sommeil ${spanExact(h.sleepMin)} · détente ${spanExact(h.leisureMin)}${reserve > 0 ? ' · ${spanExact(reserve)} de détente en réserve' : ''}',
       child: ExcludeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text.rich(
-              TextSpan(text: 'Sommeil et détente ', children: [TextSpan(text: spanExact(got), style: const TextStyle(fontWeight: FontWeight.w800))]),
-              maxLines: 1,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+          Row(children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text.rich(
+                  TextSpan(text: 'Sommeil et détente ', children: [TextSpan(text: spanExact(got), style: const TextStyle(fontWeight: FontWeight.w800))]),
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
-          ),
+            if (reserve > 0) ...[
+              const SizedBox(width: 10),
+              Text('${spanExact(reserve)} en réserve',
+                  key: const ValueKey('rest-reserve'), maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: hoursKindInk(HoursKind.leisure, h))),
+            ],
+          ]),
           const SizedBox(height: 7),
           Row(children: [
             Expanded(
@@ -312,106 +324,18 @@ class _RestPainter extends CustomPainter {
   bool shouldRepaint(covariant _RestPainter o) => o.sleep != sleep || o.leisure != leisure || o.sleepCol != sleepCol || o.leisureCol != leisureCol || o.running != running || o.t != t;
 }
 
-/// L'objectif du moment en court, à la place de la date en haut d'Aujourd'hui (demande user 2026-12-30) :
-/// « −8 h 13 actives », puis en petit ce que le chrono en cours y fait et la détente gagnée. Toucher = l'objectif en entier, avec sa raison.
-class WeekPriorityTitle extends StatelessWidget {
-  final WeekHours h;
-  final WeekPriority priority;
-
-  /// Ouvre la feuille de l'objectif et ses activités ; null = l'objectif en entier seul.
-  final VoidCallback? onTap;
-  const WeekPriorityTitle({super.key, required this.h, required this.priority, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    // Les heures actives mêlent deux parties : pas la couleur d'une seule.
-    final ink = priority.kind == HoursKind.active
-        ? cs.onSurface
-        : cs.brightness == Brightness.dark ? hoursKindInk(priority.kind, h) : hoursKindColor(priority.kind, h);
-    final running = priority.running(h);
-    return Semantics(
-      button: true,
-      label: '${priority.title}. ${priority.why}${running == null ? '' : ' ${running.$1} ${running.$2}.'}${priority.reserve > 0 ? ' ${priority.reserveLabel}.' : ''}',
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap ?? () => showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), child: WeekPriorityLine(h: h, priority: priority))),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(priority.held ? Icons.check_circle_rounded : Icons.flag_rounded, size: 24, color: ink),
-                const SizedBox(width: 6),
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: priority.shortTime, style: TextStyle(color: cs.onSurface)),
-                    TextSpan(text: ' ${priority.shortPart}', style: TextStyle(color: ink)),
-                  ]),
-                  maxLines: 1,
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.3),
-                ),
-              ]),
-            ),
-            if (running != null) _RunningLine(h: h, name: running.$1, says: running.$2, indent: 4),
-            if (priority.reserve > 0) _ReserveLine(h: h, priority: priority, indent: 4),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Pendant un chrono qui fait baisser l'objectif : « Louange compte · bien-être » (demande user 2027-01-01).
-class _RunningLine extends StatelessWidget {
-  final WeekHours h;
-  final String name, says;
-  final double indent;
-  const _RunningLine({required this.h, required this.name, required this.says, this.indent = 0});
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7));
-    return Padding(
-      padding: EdgeInsets.only(left: indent, top: 2),
-      child: FittedBox(
-        key: const ValueKey('week-priority-running'),
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox(
-            width: 16,
-            child: Center(child: Container(width: 9, height: 9, decoration: BoxDecoration(color: hoursKindColor(h.nowKind, h), shape: BoxShape.circle))),
-          ),
-          const SizedBox(width: 10),
-          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 150), child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
-          Text(' $says', maxLines: 1, style: style),
-        ]),
-      ),
-    );
-  }
-}
-
 /// La détente gagnée, discrète : « 4 h de détente en réserve » (un droit, jamais l'objectif).
 class _ReserveLine extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
-  final double indent;
-  const _ReserveLine({required this.h, required this.priority, this.indent = 0});
+  const _ReserveLine({required this.h, required this.priority});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ink = cs.brightness == Brightness.dark ? hoursKindInk(HoursKind.leisure, h) : hoursKindColor(HoursKind.leisure, h);
     return Padding(
-      padding: EdgeInsets.only(left: indent, top: 2),
+      padding: const EdgeInsets.only(top: 2),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
@@ -428,33 +352,36 @@ class _ReserveLine extends StatelessWidget {
   }
 }
 
-/// L'objectif du moment en entier : ce qu'il faut faire grandir, et pourquoi.
+/// En tête de la liste ouverte depuis le haut d'Aujourd'hui : ce qu'elle range, et la détente en réserve avec son calcul.
+/// Pas de rang ici : il se lit sur la barre des heures actives (essai 2027-01-01).
 class WeekPriorityLine extends StatelessWidget {
   final WeekHours h;
   final WeekPriority priority;
   const WeekPriorityLine({super.key, required this.h, required this.priority});
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Container(width: 14, height: 14, decoration: BoxDecoration(color: priority.kind == HoursKind.active ? Theme.of(context).colorScheme.onSurface : hoursKindColor(priority.kind, h), shape: BoxShape.circle)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(priority.title, key: const ValueKey('week-priority-title'), style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.25)),
-            const SizedBox(height: 2),
-            Text(priority.why,
-                key: const ValueKey('week-priority-why'),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7))),
-            if (priority.reserve > 0) ...[
-              const SizedBox(height: 4),
-              _ReserveLine(h: h, priority: priority),
-              Text(priority.reserveWhy,
-                  key: const ValueKey('week-priority-reserve-why'),
-                  style: TextStyle(fontSize: 12.5, height: 1.35, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .6))),
-            ],
-          ]),
-        ),
-      ]);
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final (title, why) = switch (priority.kind) {
+      HoursKind.well => ('Du temps pour toi', 'Ton bien-être passe avant : la détente l’a rattrapé.'),
+      HoursKind.leisure => ('Tout est couvert, profite', 'Chaque activité tient son minimum sur 7 jours.'),
+      _ => ('À faire maintenant', 'Ton programme d’abord, puis ce qui manque le plus sur 7 jours.'),
+    };
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, key: const ValueKey('week-priority-title'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.25)),
+      const SizedBox(height: 2),
+      Text(why,
+          key: const ValueKey('week-priority-why'),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.35, color: cs.onSurface.withValues(alpha: .7))),
+      if (priority.reserve > 0) ...[
+        const SizedBox(height: 4),
+        _ReserveLine(h: h, priority: priority),
+        Text(priority.reserveWhy,
+            key: const ValueKey('week-priority-reserve-why'),
+            style: TextStyle(fontSize: 12.5, height: 1.35, color: cs.onSurface.withValues(alpha: .6))),
+      ],
+    ]);
+  }
 }
 
 /// « Ce qui compte pour toi » : chaque domaine d'un côté ou de l'autre.

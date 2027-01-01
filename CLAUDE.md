@@ -3238,6 +3238,13 @@ bien-être, donc l'objectif du rang dit « −3 h 34 actives » (en blanc, pas l
 « de bien-être » reste quand la détente l'a rattrapé. Pendant un chrono qui le fait baisser, en petit : « Louange compte · bien-être »
 (`running`, `week-priority-running`). L'app ne choisit pas entre projets et bien-être ; ni sommeil ni détente n'ont d'objectif chiffré.
 
+**Quoi faire maintenant** (2027-01-01, maquette validée, À L'ESSAI ; retour user : le temps jusqu'au rang suivant faisait doublon avec la barre et « ne dit
+pas sur quoi passer du temps ») : REMPLACE l'objectif affiché en haut d'Aujourd'hui. Une activité, une durée, une raison (`NowChoiceLine`, `now-line` ; choix
+pur `chooseNow`, `utils/now_choice.dart` ; état `nowChoiceNow`, `lib/now_choice_now.dart`) : le programme (en cours ou dans 10 min) → une activité de
+bien-être si la détente l'a rattrapé → la plus en manque sur 7 jours (minimum seulement, pas celles prévues plus tard) → la détente, tout est couvert. Rond =
+lancer pour cette durée (l'alarme sonne au bout, le chrono continue), ou arrêter ; texte = les suivantes (`ActivityLauncher(goal:)`). Le rang ne se lit
+plus que sur la carte des 7 jours ; la détente en réserve est à droite de « Sommeil et détente » (`RestBar(reserve:)`, `rest-reserve`).
+
 **L'aiguille qui soude** (2027-01-01, maquette validée « Le cordon ») : pendant un chrono d'heures ACTIVES (projets, bien-être ; jamais sommeil ni
 détente), la pointe soude le bout de la partie en cours : point lumineux, étincelles, l'anneau rougit puis reprend sa couleur
 (`WeldPainter`, `widgets/weld.dart`, couche à part `hours-weld` : le cadran n'est pas redessiné). MÊME battement que le reflet des barres

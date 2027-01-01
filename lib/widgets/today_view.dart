@@ -1,6 +1,10 @@
 import 'package:productivitwo_v1/gamification_flags.dart';
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'package:productivitwo_v1/widgets/active_sides_view.dart';
+import 'dart:math' as math;
+import 'package:productivitwo_v1/now_choice_now.dart';
+import 'package:productivitwo_v1/utils/block_colors.dart';
+import 'package:productivitwo_v1/utils/now_choice.dart';
+import 'package:productivitwo_v1/widgets/now_choice_line.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
 import 'package:productivitwo_v1/widgets/undo_snack.dart' show ClosingSnackBar;
 import 'dart:async';
@@ -98,7 +102,7 @@ import 'package:productivitwo_v1/utils/week_hours.dart';
 import 'package:productivitwo_v1/hours_rank_now.dart' show hoursRankNow, sleepAheadNow, weekHoursNow, weekPriorityNow;
 import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
-import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, showWeekHoursSheet;
+import 'package:productivitwo_v1/widgets/week_hours_card.dart' show WeekHoursHero, hoursKindColor, showWeekHoursSheet;
 import 'package:productivitwo_v1/utils/module_journey.dart';
 import 'package:productivitwo_v1/widgets/coach_messages.dart';
 import 'package:productivitwo_v1/widgets/coach_step_card.dart';
@@ -998,7 +1002,59 @@ class TodayViewState extends State<TodayView> {
     );
   }
 
-  /// En-tête : l'objectif du moment (sinon « Lundi 28 ») et le mode du jour sur une ligne (le compte des blocs est sur la tuile Programme).
+  /// UNE chose à faire maintenant, sa durée et sa raison ; pendant un chrono, où il en est. Le rang reste sur sa barre.
+  Widget _nowLine(ColorScheme cs, WeekHours h, WeekPriority goal, DateTime now) {
+    final logic = widget.logic, st = widget.logic.state;
+    VoidCallback? open(HoursKind kind) => widget.onOpenGoal == null
+        ? null
+        : () => widget.onOpenGoal!(h, WeekPriority(kind, goal.minutes, rank: goal.rank, level: goal.level, reserve: goal.reserve, reserveWhy: goal.reserveWhy));
+    final a = logic.runningActivity();
+    final s = a == null ? null : st.sessions.where((x) => !x.deleted && x.endAt == null && x.activityId == a.id).lastOrNull;
+    if (a != null && s != null) {
+      final ends = widget.countdownEndsAt, total = widget.countdownTotalSec;
+      final timed = ends != null && total != null && ends.isAfter(now);
+      return NowChoiceLine(
+        key: const ValueKey('now-line'),
+        running: NowRunning(
+          name: a.name,
+          doneMin: math.max(0, now.difference(s.startAt).inMinutes),
+          since: '${s.startAt.hour}:${s.startAt.minute.toString().padLeft(2, '0')}',
+          leftMin: timed ? (ends.difference(now).inSeconds + 59) ~/ 60 : null,
+          totalMin: timed ? total ~/ 60 : null,
+        ),
+        color: domainColor(a.domainId, st.activeDomains) ?? cs.primary,
+        onRound: widget.onStopTimer,
+        onOpen: open(goal.kind == HoursKind.well ? HoursKind.well : HoursKind.active),
+      );
+    }
+    final c = nowChoiceNow(logic, goal, now: now);
+    final launch = widget.onNowLaunch ?? widget.onLaunch;
+    final Color? color = switch (c.kind) {
+      NowKind.block => blockDomainColor(c.block!, activities: st.activities, projects: logic.currentProjects, domains: st.activeDomains),
+      NowKind.free => c.minutes > 0 ? hoursKindColor(HoursKind.leisure, h) : null,
+      _ => domainColor(c.activity!.domainId, st.activeDomains),
+    };
+    final VoidCallback? start = nothingToStart(c)
+        ? null
+        : startsTimed(c) && widget.onStartTimed != null
+            ? () => widget.onStartTimed!(c.activity!, c.minutes)
+            : c.block != null && launch != null
+                ? () => launch(c.block!)
+                : null;
+    return NowChoiceLine(
+      key: const ValueKey('now-line'),
+      choice: c,
+      color: color ?? cs.primary,
+      onRound: start,
+      onOpen: open(switch (c.kind) {
+        NowKind.well => HoursKind.well,
+        NowKind.free when c.minutes > 0 => HoursKind.leisure,
+        _ => HoursKind.active,
+      }),
+    );
+  }
+
+  /// En-tête : quoi faire maintenant (sinon « Lundi 28 ») et le mode du jour sur une ligne (le compte des blocs est sur la tuile Programme).
   /// Sur Demain : le titre, une phrase, et les lanceurs à droite.
   Widget _header(ColorScheme cs, DateTime now, Color text3) {
     final day = _showTomorrow ? widget.logic.livedToday.add(const Duration(days: 1)) : widget.logic.livedToday;
@@ -1008,15 +1064,14 @@ class TodayViewState extends State<TodayView> {
         : '${name[0].toUpperCase()}${name.substring(1)} ${day.day}';
     // Aujourd'hui sur un écran (proposition B, 2026-12-12) : la date et le mode du jour sur une ligne. Le compte
     // des blocs est sur la tuile Programme, les lanceurs en bas à gauche, face aux boutons flottants.
-    // L'objectif du moment prend la place de la date (2026-12-30) ; sans objectif, la date revient.
+    // Quoi faire maintenant prend la place de la date (essai 2027-01-01) ; pendant Le minimum, la date revient.
     if (!_showTomorrow) {
       final hours = _on(AppModule.analysis) ? _hoursNow(now) : null;
       final goal = hours == null ? null : weekPriorityNow(widget.logic, hours, now: now);
       return Row(children: [
         Expanded(
           child: goal != null
-              ? Align(alignment: Alignment.centerLeft, child: WeekPriorityTitle(key: const ValueKey('week-priority'), h: hours!, priority: goal.priority,
-                  onTap: widget.onOpenGoal == null ? null : () => widget.onOpenGoal!(hours, goal.priority)))
+              ? _nowLine(cs, hours!, goal.priority, now)
               : Text(title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
