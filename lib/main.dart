@@ -5725,6 +5725,25 @@ class _AppRootState extends State<AppRoot>
       },
       onOpenSleep: _openSleepActivity,
       onManageDomains: () => _showDomainsSheet(context),
+      // On reste sur Organisation : la tuile devient « Arrêter ».
+      onStartTimed: (a, minutes) {
+        logic.start(a.id);
+        _startCountdown(minutes, a.name);
+        setState(() {
+          _focusProject = null;
+          _focusTask = null;
+        });
+        ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(content: Text('${a.name} · $minutes min, c’est parti'), duration: const Duration(seconds: 3)));
+      },
+      onStop: () {
+        _cancelCountdown();
+        logic.stopActive();
+        setState(() {
+          _focusProject = null;
+          _focusTask = null;
+          _focusActivityId = null;
+        });
+      },
     );
   }
 

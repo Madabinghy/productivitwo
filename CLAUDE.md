@@ -935,6 +935,16 @@ attente » / « Données non envoyées » ; bandeau `SyncBanner` après 10 min d
 `showSyncSheet` (`widgets/sync_status.dart`) : compte, erreur, « Envoyer maintenant » (`retryPush`), sauvegarde, journal. Ne jamais remettre un
 `catch` vide sur un envoi. Tests : `test/sync_status_test.dart`.
 
+## Organisation : agir et voir sa progression (2027-01-01)
+
+En tête d'Organisation, MA PROGRESSION (`ProgressCard`, `widgets/progress_card.dart`) REMPLACE la carte de la jauge des 7 jours (`WeekHoursCard`,
+supprimée : doublon d'Aujourd'hui). Huit semaines d'heures actives (7 jours glissants chacune, pure `utils/progress_weeks.dart`), une phrase qui dit
+ce qui va (« Mieux que tes 3 semaines d'avant ») ou ce qui reste pour égaler la précédente, jamais un reproche ; « Ce qui monte » = deux activités
+au plus. Tap = Ma progression (rangs). Dans chaque tuile de domaine, UN geste direct (`_move`, `life-move-<id>` ; choix pur `domainMove`,
+`utils/domain_move.dart`) : l'activité la plus en manque sur 7 jours, celles de l'objectif d'abord (« Lecture · 25 min »), sinon une routine à cocher,
+« Arrêter … » pendant son chrono, « À jour » quand tout est couvert ; « Dépense » et « Noter le repas » pour Finances et Repas, rien pour la Nuit ni un
+domaine en veille. Lancer garde Organisation ouverte. Le widget iOS ne change pas. Tests : `test/domain_progress_test.dart`.
+
 ## Objectif arrivé à son terme (2027-01-01)
 
 Un objectif actif dont l'échéance est passée (`isObjectiveEnded`, le lendemain du dernier jour) restait affiché « en retard » pour toujours. Il sort
