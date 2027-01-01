@@ -3340,6 +3340,17 @@ tête de l'atelier (`UdarnikRow`, module Analyse), à un rang GAGNÉ (`showRankP
 attend qu'on soit revenu sur Aujourd'hui), sur la carte du sommet. Un rang perdu garde son message. Peinture partagée avec les cartes :
 `paintWeldPieces(plan: false)`. On écrit « Udarnik », jamais « Oudarnik ».
 
+**L'histoire des 25 rangs** (2027-01-01, idée d'Emeric ; mobile, module Analyse) : Micha part de la brouette où il fait la sieste et finit Udarnik. Un
+rang = un épisode (dessin + deux phrases), cinq chapitres de cinq (`lib/catalog/rank_story.dart` ; dessins `rank_story_drawings.dart`, 7 pièces
+`data-j` chacun, fabriqués par script, ne pas retoucher à la main). L'épisode du rang SUIVANT se construit au fil des 4 h qui y mènent et se soude
+pendant un chrono d'heures actives. **Rang acquis** : tenu à la fin de 21 journées closes d'affilée (`keptRank`, `kRankKeepDays`, journées figées
+comprises) ; son épisode et ceux d'avant ne repartent plus, cadre cuivre, retenu dans `data/meta.rankKept` (le plus grand gagne, annoncé une fois). Les
+autres épisodes suivent le rang : un épisode perdu reste lisible, grisé, « À regagner ». Un titre ne se lit qu'une fois son rang atteint ; jamais
+« Udarnik » avant le 25. Logique pure `utils/rank_story.dart`, état `rankStoryNow` (`lib/hours_rank_now.dart`), écrans
+`widgets/rank_story_view.dart` : `RankStoryRow` en tête de l'atelier et de l'onglet « Les 25 rangs », `showRankStory` au toucher, et
+`showRankEpisode` à un rang gagné (REMPLACE `showRankPiece` : l'épisode se finit en grand, la pièce de l'Udarnik se soude à côté). L'Udarnik continue
+en parallèle, lui suit le rang du moment. Tests : `test/rank_story_test.dart`.
+
 **Une carte dont le jour est fait quitte la page** (2027-01-01, demande user) : dans la tuile d'Aujourd'hui, une pièce gagnée se soude
 (`kWeldGain`), reste quelques secondes (`kWeldStay`) puis laisse sa place à la prochaine routine à tenir ; toutes tenues = « Tout est soudé
 aujourd'hui » sans carte (`weld-all-done`, tap = l'atelier). `pickWeldCard` rend null dans ce cas.

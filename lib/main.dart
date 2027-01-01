@@ -1862,6 +1862,8 @@ class _AppRootState extends State<AppRoot>
       unawaited(_shareDeviceChoices(m));
       final rankTopRemote = (m['hoursRankTop'] as num?)?.toInt();
       final rankTop = rankTopRemote == null ? logic.hoursRankTop : max(rankTopRemote, logic.hoursRankTop ?? 0);
+      final keptRemote = (m['rankKept'] as num?)?.toInt();
+      final rankKept = keptRemote == null ? logic.rankKept : max(keptRemote, logic.rankKept ?? 0);
       // Nouveau compte (2026-11-16) : meta presque vide et pas encore de réglage des modules → le cœur seul.
       // Un compte qui existe a déjà ses réglages dans meta : il garde tout allumé.
       if (!logic.metaLoaded && m['modules'] == null && m.length <= 2) {
@@ -1915,6 +1917,7 @@ class _AppRootState extends State<AppRoot>
           sides.toString() == logic.projectSides.toString() &&
           mapEquals(activeSides, logic.activeSides) &&
           rankTop == logic.hoursRankTop &&
+          rankKept == logic.rankKept &&
           (rankGoal == null ? logic.rankGoal == null : rankGoal.sameAs(logic.rankGoal)) &&
           modules.sameAs(logic.modules) &&
           journey.sameAs(logic.journey) &&
@@ -1974,6 +1977,7 @@ class _AppRootState extends State<AppRoot>
       logic.activeSides = activeSides;
       logic.refreshLeisure();
       logic.hoursRankTop = rankTop;
+      logic.rankKept = rankKept;
       logic.rankGoal = rankGoal;
       logic.modules = modules;
       logic.journey = journey;

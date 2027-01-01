@@ -8,6 +8,7 @@ import 'package:productivitwo_v1/utils/minimum.dart' show minimumOn;
 import 'package:productivitwo_v1/utils/rank_history.dart';
 import 'package:productivitwo_v1/utils/rank_band.dart';
 import 'package:productivitwo_v1/utils/rank_plan.dart';
+import 'package:productivitwo_v1/utils/rank_story.dart';
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/sleep_stats.dart' show sleepActivityOf, sleepTargetMin;
 import 'package:productivitwo_v1/utils/week_hours.dart';
@@ -129,6 +130,32 @@ WeekFacts weekFactsNow(AppLogic logic, WeekHours h, List<DateTime> dates, {DateT
       dayStartMin: logic.dayStartMin,
       known: dayRuleNow(logic, h, now: now),
     );
+
+String? _closedKey;
+List<int> _closed = const [];
+
+/// Le rang de chaque journée close depuis le début de l'historique ; recalculé une fois par jour ou quand les chronos changent.
+List<int> closedLevelsNow(AppLogic logic, WeekHours h, DateTime now) {
+  final sessions = logic.state.sessions, today = livedDayOf(now, logic.dayStartMin);
+  final closed = [for (final s in sessions) if (s.endAt != null && !s.deleted) s].length;
+  final key = '${identityHashCode(logic)}|$today|${logic.dayStartMin}|$closed|${leisureActivityIds.length}|${logic.minimumPeriods.length}';
+  if (key == _closedKey) return _closed;
+  final start = historyStart(sessions: sessions, now: now, dayStartMin: logic.dayStartMin);
+  _closedKey = key;
+  return _closed = start == null
+      ? const []
+      : [
+          for (final d in rankWeekNow(logic, h, now, days: (today.difference(start).inHours + 12) ~/ 24 + 1))
+            if (!d.today) d.level,
+        ];
+}
+
+/// Où en est l'histoire des rangs.
+RankStoryNow rankStoryNow(AppLogic logic, WeekHours h, DateTime now) {
+  final r = hoursRankNow(logic, h), levels = closedLevelsNow(logic, h, now);
+  final found = keptRank(levels), kept = found > (logic.rankKept ?? 0) ? found : logic.rankKept ?? 0;
+  return RankStoryNow(rank: r.rank, kept: kept, streak: heldDays(levels, kept + 1), top: r.top, frozen: r.frozen, live: !r.frozen && isActiveKind(h.nowKind));
+}
 
 /// Les mois de l'historique des rangs, tels que l'app les a affichés, et les heures actives de chaque jour.
 (List<RankMonth>, Map<DateTime, int>) rankHistoryNow(AppLogic logic, WeekHours h, DateTime now) {

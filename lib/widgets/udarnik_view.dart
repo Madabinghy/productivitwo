@@ -127,16 +127,6 @@ class UdarnikRow extends StatelessWidget {
   }
 }
 
-/// Un rang gagné : sa pièce se soude, le nom du rang dessous. Toucher n'importe où ferme.
-Future<void> showRankPiece(BuildContext context, {required int from, required int to, required String line, int? top, VoidCallback? onSee}) => showBigCard(
-      context,
-      UdarnikView(level: to, from: from, width: 250),
-      line,
-      'Rang $to · ${udarnikPieces(to)}',
-      key: const Key('rank-change'),
-      action: onSee == null ? null : ('Voir mes 7 jours', onSee),
-    );
-
 /// Un dessin en grand sur fond sombre, son nom et une ligne ; toucher l'écran = fermer.
 /// Sans [title], [face] porte déjà son texte.
 Future<void> showBigCard(BuildContext context, Widget face, String? title, String line, {Key key = const Key('workshop-big'), (String, VoidCallback)? action}) => showDialog<void>(

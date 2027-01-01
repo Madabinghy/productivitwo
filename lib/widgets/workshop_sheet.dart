@@ -10,13 +10,14 @@ const _copper = Color(0xFFFFB45C);
 
 /// L'atelier (2027-01-01) : toutes les cartes de routine. Les dessins du catalogue sans routine n'en montrent que la première pièce, en pointillé. Toucher une carte = la voir en grand.
 Future<void> showWorkshop(BuildContext context,
-    {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, Widget? Function()? udarnik, ({String id, DateTime since})? Function()? running, void Function(WeldCard card)? onCard, VoidCallback? onBadges, VoidCallback? onCatalog}) {
+    {required Listenable listenable, required List<WeldCard> Function() cards, required String badgesNote, Widget? Function()? story, Widget? Function()? udarnik, ({String id, DateTime since})? Function()? running, void Function(WeldCard card)? onCard, VoidCallback? onBadges, VoidCallback? onCatalog}) {
   return showFiche<void>(context,
       builder: (ctx, scroll) => ListenableBuilder(
             listenable: listenable,
             builder: (ctx, _) => WorkshopView(
                 cards: cards(),
                 badgesNote: badgesNote,
+                story: story?.call(),
                 udarnik: udarnik?.call(),
                 runningId: running?.call()?.id,
                 onCard: onCard,
@@ -33,12 +34,15 @@ class WorkshopView extends StatelessWidget {
   /// L'Udarnik des rangs ([UdarnikRow]), null sans la jauge des 7 jours.
   final Widget? udarnik;
 
+  /// L'histoire des rangs (`RankStoryRow`), au-dessus.
+  final Widget? story;
+
   /// Une carte en cours ouvre sa page ; une carte finie se regarde en grand.
   final String? runningId;
   final void Function(WeldCard card)? onCard;
   final VoidCallback? onBadges, onCatalog;
   final ScrollController? scroll;
-  const WorkshopView({super.key, required this.cards, required this.badgesNote, this.udarnik, this.runningId, this.onCard, this.onBadges, this.onCatalog, this.scroll});
+  const WorkshopView({super.key, required this.cards, required this.badgesNote, this.story, this.udarnik, this.runningId, this.onCard, this.onBadges, this.onCatalog, this.scroll});
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +68,7 @@ class WorkshopView extends StatelessWidget {
           SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               FicheHeader(title: 'L’atelier', kpi: 'Des jours d’affilée soudent la carte : ${kWeldStages[0]}, ${kWeldStages[1]}, ${kWeldStages[2]}, puis la scène entière à ${kWeldStages[3]}.'),
+              if (story != null) Padding(padding: const EdgeInsets.only(top: 12), child: story),
               if (udarnik != null) Padding(padding: const EdgeInsets.only(top: 12), child: udarnik),
               if (onBadges != null)
                 Padding(

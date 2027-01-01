@@ -2731,6 +2731,19 @@ class AppLogic implements HuntStore {
   /// noms des rangs au-dessus restent cachés. Null = jamais posé (le premier passage le pose sans rien annoncer).
   int? hoursRankTop;
 
+  /// Le plus haut rang tenu 21 jours de suite (`data/meta.rankKept`, `utils/rank_story.dart`) : ses épisodes sont acquis. Null = jamais
+  /// calculé.
+  int? rankKept;
+
+  /// Note le rang acquis ; vrai quand il vient de monter.
+  bool noteRankKept(int level) {
+    final old = rankKept;
+    if (!metaLoaded || (old != null && level <= old)) return false;
+    rankKept = level;
+    sync?.setMetaFields({'rankKept': level});
+    return old != null;
+  }
+
   /// Le rang visé et les jours réglés de « Monter de rang » (`data/meta.rankGoal`, `utils/rank_plan.dart`).
   RankGoal? rankGoal;
 

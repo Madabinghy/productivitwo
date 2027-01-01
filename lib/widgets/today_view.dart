@@ -84,6 +84,9 @@ import 'package:productivitwo_v1/utils/weld_cards.dart';
 import 'package:productivitwo_v1/widgets/weld_card.dart';
 import 'package:productivitwo_v1/widgets/workshop_sheet.dart';
 import 'package:productivitwo_v1/widgets/udarnik_view.dart';
+import 'package:productivitwo_v1/widgets/rank_story_view.dart';
+import 'package:productivitwo_v1/utils/rank_story.dart';
+import 'package:productivitwo_v1/catalog/rank_story.dart';
 import 'package:productivitwo_v1/widgets/routine_catalog_screen.dart' show showRoutineCatalog;
 import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/utils/stakes.dart';
@@ -99,7 +102,7 @@ import 'package:productivitwo_v1/utils/active_sides.dart' show wellActivityIds;
 import 'package:productivitwo_v1/utils/leisure.dart' show leisureActivityIds;
 import 'package:productivitwo_v1/utils/hours_rank.dart';
 import 'package:productivitwo_v1/utils/week_hours.dart';
-import 'package:productivitwo_v1/hours_rank_now.dart' show hoursRankNow, sleepAheadNow, weekHoursNow, weekPriorityNow;
+import 'package:productivitwo_v1/hours_rank_now.dart' show hoursRankNow, rankStoryNow, sleepAheadNow, weekHoursNow, weekPriorityNow;
 import 'package:productivitwo_v1/hours_rank_store.dart';
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showSummitCard;
 import 'package:productivitwo_v1/widgets/card_page.dart';
@@ -1321,6 +1324,7 @@ class TodayViewState extends State<TodayView> {
     if (!logic.metaLoaded || !HoursRankStore.loaded || logic.minimumNow != null) return;
     final level = rankLevelOf(h.activeMin);
     if (logic.noteHoursRank(level)) _rankFound = level;
+    final kept = _noteKept(h);
     final seen = HoursRankStore.seen;
     if (seen == level) return;
     // Un rang gagné soude sa pièce : il attend qu'on soit revenu sur la page.
@@ -1336,12 +1340,13 @@ class TodayViewState extends State<TodayView> {
         return;
       }
       if (level > seen) {
-        showRankPiece(context,
-            from: seen,
+        showRankEpisode(context,
             to: level,
-            top: logic.hoursRankTop,
+            kept: kept,
             line: rankChangeLine(from: seen, to: level, activeMin: h.activeMin, discovered: discovered),
-            onSee: () => showWeekHoursSheet(context, logic));
+            udarnik: UdarnikView(level: level, from: seen, width: 70),
+            pieces: '${udarnikTitle(logic.hoursRankTop)} · ${udarnikPieces(level)}',
+            onStory: _openStory);
         return;
       }
       ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
@@ -1350,6 +1355,29 @@ class TodayViewState extends State<TodayView> {
         action: SnackBarAction(label: 'Voir', onPressed: () => showWeekHoursSheet(context, logic)),
       ));
     });
+  }
+
+  RankStoryNow _storyNow() {
+    final now = DateTime.now();
+    return rankStoryNow(widget.logic, weekHoursNow(widget.logic, now), now);
+  }
+
+  void _openStory() => showRankStory(context, listenable: widget.logic.listenable, story: _storyNow);
+
+  /// Le rang acquis (tenu 21 jours de suite) : retenu, et annoncé quand il monte.
+  int _noteKept(WeekHours h) {
+    final kept = rankStoryNow(widget.logic, h, DateTime.now()).kept;
+    if (widget.logic.noteRankKept(kept) && kept > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
+          content: Text('Rang $kept tenu 3 semaines : l’épisode « ${kRankStory[kept - 1].title} » est acquis.', key: const Key('rank-kept')),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(label: 'Voir', onPressed: _openStory),
+        ));
+      });
+    }
+    return kept;
   }
 
   /// Lance (ou reprend) une Guérilla / une Offensive — boutons de l'en-tête
@@ -1599,6 +1627,7 @@ class TodayViewState extends State<TodayView> {
       badgesNote: note,
       running: _weldRunning,
       onCard: _openCard,
+      story: !_on(AppModule.analysis) ? null : () => RankStoryRow(story: _storyNow(), onTap: _openStory),
       udarnik: !_on(AppModule.analysis)
           ? null
           : () {
