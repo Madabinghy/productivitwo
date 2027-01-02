@@ -16,6 +16,7 @@ import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche, FicheHeader
 import 'package:productivitwo_v1/widgets/hours_rank_sheet.dart' show showHoursRankSheet;
 import 'package:productivitwo_v1/widgets/info_dot.dart';
 import 'package:productivitwo_v1/widgets/week_hours_card.dart' show hoursKindColor, kHoursActive, kHoursLoss, kHoursWell, kRankGold;
+import 'package:productivitwo_v1/web/theme_tokens.dart' show kBText, kBText3;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Garder ou gagner un rang (maquette validée 2026-12-21 « Monter de rang ») : la règle du jour de la carte des
@@ -415,7 +416,10 @@ class RankWeekChart extends StatefulWidget {
   final WeekHours h;
   final PlanSchedules? schedules;
   final DateTime? now;
-  const RankWeekChart({super.key, required this.logic, required this.h, this.schedules, this.now});
+
+  /// Sept petites jauges à gauche, sans chiffres (page Aujourd'hui) ; la droite reste libre pour le bouton du Sniper.
+  final bool compact;
+  const RankWeekChart({super.key, required this.logic, required this.h, this.schedules, this.now, this.compact = false});
 
   @override
   State<RankWeekChart> createState() => _RankWeekChartState();
@@ -485,6 +489,30 @@ class _RankWeekChartState extends State<RankWeekChart> {
     String said(BandDay d) => isToday(d)
         ? 'aujourd\'hui : ${spanExact(d.done)} sur ${spanExact(d.min)}'
         : '${planDayName(d.day)} : ${spanExact(d.min)} ${d.planned ? 'visées' : 'faites'}';
+    String labelOf(BandDay d) => '${said(d)}, la semaine passée ${spanExact(d.lastWeek)}, rang ${d.level} le soir${d.posted > 0 ? ', ${spanExact(d.posted)} au programme' : ''}';
+    if (widget.compact) {
+      final top = days.fold(8 * 60, (m, d) => math.max(m, math.max(d.min, d.done)));
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 9),
+        child: Row(children: [
+          for (final (i, d) in days.indexed)
+            Expanded(
+              flex: 11,
+              child: WeekMiniDay(
+                key: ValueKey('hero-day-$i'),
+                aimed: d.planned ? d.min / top : 0,
+                done: (d.planned ? d.done : d.min) / top,
+                color: hoursKindColor(HoursKind.active, widget.h),
+                today: isToday(d),
+                name: '${planDayName(d.day).substring(0, 3)}.',
+                label: labelOf(d),
+                onTap: () => _open(d),
+              ),
+            ),
+          const Spacer(flex: 24),
+        ]),
+      );
+    }
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
@@ -509,7 +537,7 @@ class _RankWeekChartState extends State<RankWeekChart> {
                 barH: 66,
                 name: isToday(d) ? 'auj.' : '${planDayName(d.day).substring(0, 3)}.',
                 picked: isToday(d),
-                label: '${said(d)}, la semaine passée ${spanExact(d.lastWeek)}, rang ${d.level} le soir${d.posted > 0 ? ', ${spanExact(d.posted)} au programme' : ''}',
+                label: labelOf(d),
                 onTap: () => _open(d),
               ),
             ),
@@ -558,4 +586,67 @@ class RankDashes extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant RankDashes o) => o.color != color;
+}
+
+/// Un jour de la semaine en petit : plein = fait, pointillé = l'effort visé.
+class WeekMiniDay extends StatelessWidget {
+  static const _h = 38.0;
+  final double aimed, done;
+  final Color color;
+  final bool today;
+  final String name, label;
+  final VoidCallback onTap;
+  const WeekMiniDay({super.key, required this.aimed, required this.done, required this.color, required this.today, required this.name, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(height: _h, width: double.infinity, child: CustomPaint(painter: _MiniDayPainter(aimed, done, today ? color : color.withValues(alpha: .58)))),
+              const SizedBox(height: 4),
+              Text(name,
+                  maxLines: 1,
+                  softWrap: false,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontSize: 11, height: 1.2, fontWeight: today ? FontWeight.w800 : FontWeight.w500, color: today ? kBText : kBText3)),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _MiniDayPainter extends CustomPainter {
+  final double aimed, done;
+  final Color color;
+  _MiniDayPainter(this.aimed, this.done, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    RRect box(double part, {double inset = 0}) {
+      final h = part <= 0 ? 0.0 : math.max(3.0, size.height * part.clamp(0, 1));
+      return RRect.fromRectAndRadius(Rect.fromLTRB(inset, size.height - h + inset, size.width - inset, size.height - inset), const Radius.circular(4));
+    }
+
+    if (aimed > done) {
+      final line = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = kBText3.withValues(alpha: .6);
+      for (final m in (Path()..addRRect(box(aimed, inset: .6))).computeMetrics()) {
+        for (var at = 0.0; at < m.length; at += 6) {
+          canvas.drawPath(m.extractPath(at, math.min(at + 3.5, m.length)), line);
+        }
+      }
+    }
+    if (done > 0) canvas.drawRRect(box(done), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_MiniDayPainter o) => o.aimed != aimed || o.done != done || o.color != color;
 }

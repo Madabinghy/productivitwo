@@ -4247,6 +4247,8 @@ class _AppRootState extends State<AppRoot>
         builder: (_, __, ___) {
           final running = logic.runningActivity();
           if (running == null || (!band && _tab == _Tab.routines)) return const SizedBox.shrink();
+          // Dans Aujourd'hui, la grande carte « Maintenant » dit déjà ce qui tourne et l'arrête ; la place du ■ est celle du Sniper.
+          if (kTodayFocusPage && _tab == _Tab.aujourdhui && (!band || (_todayKey.currentState?.showsNowCard ?? true))) return const SizedBox.shrink();
           if (!band) return StopChronoButton(name: running.name, onStop: _stopFromFab);
           return RunningBand(
             name: running.name,

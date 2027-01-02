@@ -572,7 +572,10 @@ class WeldCardTile extends StatefulWidget {
 
   /// Écartées pour aujourd'hui, et repoussées à plus tard.
   final Set<String> skip, later;
-  const WeldCardTile({super.key, this.skip = const {}, this.later = const {}, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.activity, this.onActivity, this.onAll});
+
+  /// Le dessin seul, dans la carte « Maintenant » d'Aujourd'hui.
+  final bool faceOnly;
+  const WeldCardTile({super.key, this.faceOnly = false, this.skip = const {}, this.later = const {}, required this.cards, this.runningId, this.runningSince, required this.note, this.warn = false, this.onTap, this.activity, this.onActivity, this.onAll});
 
   @override
   State<WeldCardTile> createState() => _WeldCardTileState();
@@ -649,7 +652,7 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
   }
 
   /// Plus rien à tenir aujourd'hui : plus de carte, la tuile mène à l'atelier.
-  Widget _allDone() => Material(
+  Widget _allDone() => widget.faceOnly ? WeldDoor(key: const Key('weld-all-done'), label: allWeldedLine(widget.cards), onTap: widget.onAll) : Material(
         color: kBSurface,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
@@ -681,7 +684,8 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
       return _tile(
         label: 'Carte de l’activité en cours · ${act.name}, $count, $next · ${widget.note}',
         onTap: widget.onActivity == null ? null : () => widget.onActivity!(act),
-        face: ActivityCardView(key: ValueKey('weld-activity-${act.id}'), card: act, width: 66),
+        face: ActivityCardView(key: ValueKey('weld-activity-${act.id}'), card: act, width: _w),
+        live: true,
         name: act.name,
         count: count,
         state: next,
@@ -702,17 +706,36 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
       onTap: widget.onTap == null ? null : () => widget.onTap!(c),
       face: RepaintBoundary(
         child: CustomPaint(
-          size: const Size(66, 92.4),
+          size: Size(_w, _w * 1.4),
           painter: WeldCardPainter(card: c, at: () => _shown(widget, c), arc: arc, repaint: Listenable.merge([_gain, _beat])),
         ),
       ),
+      live: live,
       name: c.name,
       count: weldCount(c),
       state: state,
     );
   }
 
-  Widget _tile({required String label, VoidCallback? onTap, required Widget face, required String name, required String count, required String state}) {
+  double get _w => widget.faceOnly ? 76 : 66;
+
+  Widget _tile({required bool live, required String label, VoidCallback? onTap, required Widget face, required String name, required String count, required String state}) {
+    if (widget.faceOnly) {
+      return Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const Key('weld-tile'),
+          onTap: onTap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9), boxShadow: [if (live) BoxShadow(color: const Color(0xFFFFB45C).withValues(alpha: .4), blurRadius: 14)]),
+            child: face,
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       label: label,
@@ -751,4 +774,32 @@ class _WeldCardTileState extends State<WeldCardTile> with TickerProviderStateMix
       ),
     );
   }
+}
+
+/// La porte de l'atelier, à la place du dessin quand il n'y a rien à souder.
+class WeldDoor extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const WeldDoor({super.key, required this.label, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$label · voir mes cartes',
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: onTap,
+          child: Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), border: Border.all(color: kBLine)),
+            child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.style_outlined, size: 22, color: Color(0xFFFFB45C)),
+              SizedBox(height: 4),
+              Text('Mes cartes', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11, color: kBText2)),
+            ]),
+          ),
+        ),
+      );
 }

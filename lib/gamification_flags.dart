@@ -51,3 +51,7 @@ bool kMoodModesEnabled = false;
 /// de la page. La tuile du Sniper reste dans la grille ; Guérilla et Offensive s'ouvrent encore depuis un bloc Petites
 /// choses ou Deep work, un projet, ou une session à reprendre.
 final bool kTodayLaunchersEnabled = false;
+
+/// Nouvelle page Aujourd'hui (2027-01-02, maquette validée par Emeric) : quoi faire maintenant en grand, la journée en trois
+/// chiffres, les 7 jours, et le Sniper dans un bouton flottant. Faux = l'ancienne grille de tuiles.
+final bool kTodayFocusPage = true;
