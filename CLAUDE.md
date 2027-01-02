@@ -3487,6 +3487,17 @@ le mode met `kMoodModesEnabled = true`.
 **Les deux jauges verticales du bord gauche sont retirées** (même jour, demande user : elles mangeaient la largeur) : le contenu prend 16 px de marge des
 deux côtés. Les heures de la journée aux couleurs des domaines se lisent sur la pilule 24 h de la barre du haut (tap = le détail).
 
+## Aujourd'hui, une chose à la fois (2027-01-02, maquette validée, mobile)
+
+`kTodayFocusPage = true` (`lib/gamification_flags.dart`) REMPLACE la ligne du haut et la grille de tuiles d'Aujourd'hui : rien n'est supprimé, on éteint. Trois
+cartes sur un écran, sans ligne de titre (`widgets/today_focus_cards.dart`) : **Maintenant** (`NowBigCard`, même choix que `nowChoiceNow` ; la carte qui se
+soude à droite, `WeldCardTile(faceOnly:)`, Commencer / Arrêter · Autre · « Ensuite 14:00 · … »), **Aujourd'hui** en trois chiffres (`TodayFiguresCard` : temps
+fait = programme, actions faites, routines à faire ; `dayFigures`) et **7 jours** (`WeekHoursHero(compact: true)`, la semaine en sept petites jauges).
+Sniper = bouton rond en bas à droite avec sa vraie lunette (`SniperModeTile(fab: true)`) ; la droite des sept jauges lui reste libre. Discipline, Objectifs,
+Badges et Parole n'ont plus de tuile ici. Les cartes passagères restent dessous. La bande du chrono et le petit ■ ne s'affichent pas dans Aujourd'hui
+(`showsNowCard`, la carte dit et arrête) ; pendant Le minimum, la date et la bande reviennent. Ne pas y remettre de liste d'activités.
+Tests : `test/today_focus_cards_test.dart`.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

@@ -526,7 +526,10 @@ class WeekHoursHero extends StatelessWidget {
 
   /// Tests : l'heure à la place de l'horloge.
   final DateTime? now;
-  const WeekHoursHero({super.key, required this.logic, required this.hours, this.schedules, this.now});
+
+  /// La page Aujourd'hui de 2027-01-02 : sans « il y a 7 jours », la semaine en petites jauges.
+  final bool compact;
+  const WeekHoursHero({super.key, required this.logic, required this.hours, this.schedules, this.now, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -606,7 +609,7 @@ class WeekHoursHero extends StatelessWidget {
                 ),
                 // ▼ ce qui tournait il y a 7 jours (le triangle blanc du cadran) : ici plutôt qu'au-dessus de la jauge,
                 // pour qu'elle soit plus grande (maquette validée 2026-12-30, « Sous le rang »).
-                InkWell(
+                if (!compact) InkWell(
                   key: const Key('hours-tile-past'),
                   onTap: () => showWeekHoursSheet(context, logic),
                   child: Padding(
@@ -644,11 +647,11 @@ class WeekHoursHero extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(0, 5, 5, 4),
                       child: Center(
                         child: SizedBox(
-                          width: 148,
-                          height: 134,
+                          width: compact ? 126 : 148,
+                          height: compact ? 112 : 134,
                           child: Stack(alignment: Alignment.center, children: [
                             // Sous l'aiguille, tout le temps tracé des 168 h.
-                            WeekHoursGauge(h: h, size: 148),
+                            WeekHoursGauge(h: h, size: compact ? 126 : 148),
                             Positioned(
                               bottom: 2,
                               child: Column(children: [
@@ -656,9 +659,9 @@ class WeekHoursHero extends StatelessWidget {
                                     key: const Key('hours-tile-tracked'),
                                     maxLines: 1,
                                     textScaler: TextScaler.noScaling,
-                                    style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: kBText, height: 1)),
-                                const SizedBox(height: 2),
-                                const Text('sur 168 h', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kBText2, height: 1)),
+                                    style: TextStyle(fontSize: compact ? 19 : 23, fontWeight: FontWeight.w800, color: kBText, height: 1)),
+                                if (!compact) const SizedBox(height: 2),
+                                if (!compact) const Text('sur 168 h', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kBText2, height: 1)),
                               ]),
                             ),
                           ]),
@@ -673,7 +676,7 @@ class WeekHoursHero extends StatelessWidget {
         ),
         // Sous l'aiguille, les deux barres (heures actives sur l'échelle des rangs, puis le reste de la semaine), et la
         // semaine jour par jour en dessous (ordre demandé le 2026-12-30).
-        const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
+        if (!compact) const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
         InkWell(
           key: const ValueKey('hours-sides'),
           onTap: () => showWeekHoursSheet(context, logic),
@@ -683,12 +686,12 @@ class WeekHoursHero extends StatelessWidget {
         InkWell(
           key: const ValueKey('hours-rest'),
           onTap: () => showWeekHoursSheet(context, logic),
-          child: Padding(padding: const EdgeInsets.fromLTRB(14, 5, 14, 11), child: RestBar(h: h, reserve: goal?.priority.reserve ?? 0)),
+          child: Padding(padding: EdgeInsets.fromLTRB(14, 5, 14, compact ? 7 : 11), child: RestBar(h: h, reserve: goal?.priority.reserve ?? 0)),
         ),
         if (rule != null) ...[
-          const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
+          if (!compact) const Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: kBLine),
           const SizedBox(height: 5),
-          RankWeekChart(logic: logic, h: h, schedules: schedules, now: now),
+          RankWeekChart(logic: logic, h: h, schedules: schedules, now: now, compact: compact),
         ],
       ]),
     );

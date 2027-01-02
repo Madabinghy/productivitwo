@@ -7,9 +7,42 @@ import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock, isSleep
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
 
+/// Ce que dit la journée : minutes faites, restantes dans le bloc en cours, prévues ensuite, actions cochées, blocs à venir.
+typedef DayFigures = ({int done, int left, int ahead, int ticked, ScheduleBlock? current, List<ScheduleBlock> next, String Function(ScheduleBlock) titleOf});
+
 /// « Ma journée » (2027-01-02) : une tuile de la taille des autres, le temps fait puis la prochaine chose. Jamais la liste de
 /// ce qui est fait : trop de petites choses dans une journée. Un bloc passé sans être fait n'est pas dit.
 ProgramTile dayTile({
+  required Iterable<Project> projects,
+  required Iterable<Activity> activities,
+  required Iterable<Session> sessions,
+  required List<ScheduleBlock> blocks,
+  required DateTime now,
+  required int dayStartMin,
+}) {
+  final f = dayFigures(projects: projects, activities: activities, sessions: sessions, blocks: blocks, now: now, dayStartMin: dayStartMin);
+  final (:done, :left, :ahead, :ticked, :current, :next, :titleOf) = f;
+  final first = next.firstOrNull;
+
+  return ProgramTile(
+    badge: ticked == 0 ? null : '$ticked action${ticked > 1 ? 's' : ''}',
+    value: done > 0 ? '${spanExact(done)} de fait' : (left > 0 ? titleOf(current!) : first != null ? titleOf(first) : 'Rien de prévu'),
+    sub: first != null
+        ? (done > 0 || left > 0 ? 'puis ${first.startTime} ${titleOf(first)}' : 'à ${first.startTime}')
+        : done > 0 || left > 0
+            ? 'plus rien de prévu ensuite'
+            : 'touche pour ajouter un bloc',
+    strip: done + left + ahead == 0
+        ? const []
+        : [
+            if (done > 0) StripPiece(done, TileMark.on),
+            if (left > 0) StripPiece(left, TileMark.current),
+            if (ahead > 0) StripPiece(ahead, TileMark.off),
+          ],
+  );
+}
+
+DayFigures dayFigures({
   required Iterable<Project> projects,
   required Iterable<Activity> activities,
   required Iterable<Session> sessions,
@@ -45,26 +78,10 @@ ProgramTile dayTile({
   final ahead = next.fold(0, (n, b) => n + b.durationMin);
   final ticked = weekWall(projects, activities, now, dayStartMin: dayStartMin).last.items.length;
 
-  final first = next.firstOrNull;
   String titleOf(ScheduleBlock b) {
     final t = openAim(b, projects, activities)?.action.title ?? b.title.trim();
     return t.isNotEmpty ? t : byId[b.activityId]?.name ?? 'Bloc';
   }
 
-  return ProgramTile(
-    badge: ticked == 0 ? null : '$ticked action${ticked > 1 ? 's' : ''}',
-    value: done > 0 ? '${spanExact(done)} de fait' : (left > 0 ? titleOf(current!) : first != null ? titleOf(first) : 'Rien de prévu'),
-    sub: first != null
-        ? (done > 0 || left > 0 ? 'puis ${first.startTime} ${titleOf(first)}' : 'à ${first.startTime}')
-        : done > 0 || left > 0
-            ? 'plus rien de prévu ensuite'
-            : 'touche pour ajouter un bloc',
-    strip: done + left + ahead == 0
-        ? const []
-        : [
-            if (done > 0) StripPiece(done, TileMark.on),
-            if (left > 0) StripPiece(left, TileMark.current),
-            if (ahead > 0) StripPiece(ahead, TileMark.off),
-          ],
-  );
+  return (done: done, left: left, ahead: ahead, ticked: ticked, current: current, next: next, titleOf: titleOf);
 }

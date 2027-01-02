@@ -542,6 +542,9 @@ class SniperModeTile extends StatefulWidget {
   /// le nombre de cibles à droite. Faux = la tuile carrée, les minutes au centre de la lunette.
   final bool wide;
 
+  /// Bouton flottant d'Aujourd'hui (2027-01-02) : la même lunette dans un rond.
+  final bool fab;
+
   /// Les domaines, pour la couleur de chaque arc (une cible = la couleur de son domaine).
   final List<Domain> domains;
   const SniperModeTile(
@@ -555,6 +558,7 @@ class SniperModeTile extends StatefulWidget {
       this.until,
       this.ready = false,
       this.wide = false,
+      this.fab = false,
       this.domains = const []});
 
   @override
@@ -706,12 +710,17 @@ class _SniperModeTileState extends State<SniperModeTile> with SingleTickerProvid
         label: label,
         child: Material(
           key: const Key('mode-tile'),
-          color: _bg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: kSniperAccent.withValues(alpha: .6), width: 1.5)),
+          color: widget.fab ? const Color(0xFF0B1D2B) : _bg,
+          elevation: widget.fab ? 8 : 0,
+          shape: widget.fab
+              ? CircleBorder(side: BorderSide(color: kSniperAccent.withValues(alpha: .8), width: 1.5))
+              : RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: kSniperAccent.withValues(alpha: .6), width: 1.5)),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            customBorder: widget.fab ? const CircleBorder() : null,
+            borderRadius: widget.fab ? null : BorderRadius.circular(14),
             onTap: widget.onTap,
             child: Stack(children: [
+              if (widget.fab) const Positioned.fill(child: CustomPaint(painter: _CrossPainter())),
               Center(
                 child: ExcludeSemantics(
                   child: AnimatedBuilder(
@@ -776,13 +785,13 @@ class _SniperModeTileState extends State<SniperModeTile> with SingleTickerProvid
                       return SniperAimScope(
                         key: const Key('mode-tile-scope'),
                         mini: true,
-                        size: 88,
+                        size: widget.fab ? 66 : 88,
                         scope: face.scope,
                         colors: face.colors,
                         reveal: loading ? t : 1,
                         oldScope: loading ? old.scope : null,
                         oldColors: old?.colors ?? const [],
-                        child: center,
+                        child: widget.fab && center != null ? Transform.scale(scale: .78, child: center) : center,
                       );
                     },
                   ),
@@ -800,4 +809,24 @@ class _SniperModeTileState extends State<SniperModeTile> with SingleTickerProvid
       ),
     );
   }
+}
+
+/// Les quatre traits du viseur, sur le bord du bouton rond.
+class _CrossPainter extends CustomPainter {
+  const _CrossPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.shortestSide / 2;
+    final p = Paint()
+      ..color = kSniperAccent
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+    for (final d in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)]) {
+      canvas.drawLine(c + d * (r - 2), c + d * (r - 8), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CrossPainter o) => false;
 }

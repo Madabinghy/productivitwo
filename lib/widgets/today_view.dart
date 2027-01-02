@@ -6,6 +6,8 @@ import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/now_choice.dart';
 import 'package:productivitwo_v1/utils/day_flow.dart';
+import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart' show RoutineLauncher;
+import 'package:productivitwo_v1/widgets/today_focus_cards.dart';
 import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:productivitwo_v1/widgets/now_choice_line.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
@@ -657,6 +659,7 @@ class TodayViewState extends State<TodayView> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final stakes = _showTomorrow || !_on(AppModule.game) ? null : _stakeBoard();
+    _board = stakes ?? StakeBoard.empty;
     final lostYesterday = _showTomorrow ? 0 : widget.logic.lostSeriesYesterday().length;
     final now = DateTime.now();
     // Journée vécue : avant la bascule (5 h), « aujourd'hui » = la veille.
@@ -676,7 +679,7 @@ class TodayViewState extends State<TodayView> {
             // derniers items du programme restent cochables.
             // Bas : juste de quoi dégager les boutons flottants
             // (72 px), pour que le tableau de bord tienne sur l'écran sans défiler (2026-12-12).
-            padding: EdgeInsets.fromLTRB(16, 12, 16, _showTomorrow ? 140 : 96),
+            padding: EdgeInsets.fromLTRB(16, kTodayFocusPage ? 8 : 12, 16, _showTomorrow ? 140 : 96),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -690,7 +693,7 @@ class TodayViewState extends State<TodayView> {
                   ],
                   // Le tableau de bord tout en haut (essai, retour user 2026-11-19) : en arrivant sur la page,
                   // on voit d'abord où on en est (jauge des 7 jours, programme, journée parfaite).
-                  const SizedBox(height: 10),
+                  SizedBox(height: kTodayFocusPage ? 8 : 10),
                   ..._parallelSection(cs, stakes),
                   // Recharge : la nuit hors des modes (matin avant le premier geste, soir au sommeil).
                   if (_on(AppModule.sleep)) ...[
@@ -858,16 +861,18 @@ class TodayViewState extends State<TodayView> {
           ),
           // Les lanceurs en bas à gauche, face aux boutons flottants (proposition B, 2026-12-12).
           if (kTodayLaunchersEnabled && !_showTomorrow && (_on(AppModule.modes) || _on(AppModule.planning))) _floatingLaunchers(cs),
+          if (kTodayFocusPage && !_showTomorrow && _on(AppModule.modes))
+            Positioned(right: 16, bottom: 16, child: SizedBox.square(dimension: 76, child: _sniperTile(pending: _pendingSniper, fab: true))),
         ],
       ),
     );
   }
 
   /// UNE chose à faire maintenant, sa durée et sa raison ; pendant un chrono, où il en est. Le rang reste sur sa barre.
-  Widget _nowLine(ColorScheme cs, WeekHours h, WeekPriority goal, DateTime now) {
+  Widget _nowLine(ColorScheme cs, WeekHours h, WeekPriority goal, DateTime now, {bool listed = true}) {
     final logic = widget.logic, st = widget.logic.state;
-    VoidCallback? open(HoursKind kind) => widget.onOpenGoal == null
-        ? null
+    VoidCallback? open(HoursKind kind) => widget.onOpenGoal == null || !listed
+        ? widget.onOpenActivities
         : () => widget.onOpenGoal!(h, WeekPriority(kind, goal.minutes, rank: goal.rank, level: goal.level, reserve: goal.reserve, reserveWhy: goal.reserveWhy));
     // Une action : sa page focus (étapes, « Action faite »), pour que le temps et la coche restent ensemble.
     VoidCallback? focus(NowAction? x, Activity? chrono) => x == null
@@ -883,6 +888,22 @@ class TodayViewState extends State<TodayView> {
       final ends = widget.countdownEndsAt, total = widget.countdownTotalSec;
       final timed = ends != null && total != null && ends.isAfter(now);
       final x = findAction(s.actionId, logic.currentProjects, st.activities);
+      final others = open(goal.kind == HoursKind.well ? HoursKind.well : HoursKind.active);
+      if (kTodayFocusPage) {
+        return NowBigCard(
+          running: true,
+          when: 'depuis ${s.startAt.hour}:${s.startAt.minute.toString().padLeft(2, '0')}',
+          title: x?.action.title ?? a.name,
+          span: timed ? 'encore ${(ends.difference(now).inSeconds + 59) ~/ 60} min' : '${spanExact(math.max(0, now.difference(s.startAt).inMinutes))} de fait',
+          detail: x == null ? null : x.project?.title ?? a.name,
+          card: _weldFace(now),
+          onMain: widget.onStopTimer,
+          onOther: others,
+          onOpen: focus(x, a) ?? others,
+          next: _nextOf(now, null),
+          onNext: _openProgramSheet,
+        );
+      }
       return NowChoiceLine(
         key: const ValueKey('now-line'),
         running: NowRunning(
@@ -895,7 +916,7 @@ class TodayViewState extends State<TodayView> {
         ),
         color: domainColor(a.domainId, st.activeDomains) ?? cs.primary,
         onRound: widget.onStopTimer,
-        onOpen: focus(x, a) ?? open(goal.kind == HoursKind.well ? HoursKind.well : HoursKind.active),
+        onOpen: focus(x, a) ?? others,
       );
     }
     final c = nowChoiceNow(logic, goal, now: now);
@@ -912,17 +933,61 @@ class TodayViewState extends State<TodayView> {
             : c.block != null && launch != null
                 ? () => launch(c.block!)
                 : null;
+    final others = open(switch (c.kind) {
+      NowKind.well => HoursKind.well,
+      NowKind.free when c.minutes > 0 => HoursKind.leisure,
+      _ => HoursKind.active,
+    });
+    final page = focus(c.action, c.activity ?? st.activities.where((a) => a.id == (c.action?.action.linkedActivityId ?? c.action?.project?.linkedActivityId)).firstOrNull);
+    if (kTodayFocusPage) {
+      final b = c.block;
+      final rest = c.kind == NowKind.free && c.minutes > 0;
+      return NowBigCard(
+        when: b == null
+            ? null
+            : blockStartMin(b) > logic.livedNowMinNow
+                ? 'à ${b.startTime}'
+                : 'jusqu’à ${_clock(blockStartMin(b) + b.durationMin)}',
+        title: rest ? 'Du temps pour la détente' : c.title,
+        span: c.minutes > 0 ? spanExact(c.minutes) : null,
+        detail: rest ? 'tout est couvert' : c.action?.project?.title ?? (b != null ? 'à ton programme' : c.why),
+        card: _weldFace(now),
+        onMain: start,
+        onOther: others,
+        onOpen: page ?? others,
+        next: _nextOf(now, b),
+        onNext: _openProgramSheet,
+      );
+    }
     return NowChoiceLine(
       key: const ValueKey('now-line'),
       choice: c,
       color: color ?? cs.primary,
       onRound: start,
-      onOpen: focus(c.action, c.activity ?? st.activities.where((a) => a.id == (c.action?.action.linkedActivityId ?? c.action?.project?.linkedActivityId)).firstOrNull) ?? open(switch (c.kind) {
-        NowKind.well => HoursKind.well,
-        NowKind.free when c.minutes > 0 => HoursKind.leisure,
-        _ => HoursKind.active,
-      }),
+      onOpen: page ?? others,
     );
+  }
+
+  static String _clock(int min) => '${(min ~/ 60 % 24).toString().padLeft(2, '0')}:${(min % 60).toString().padLeft(2, '0')}';
+
+  /// La grande carte « Maintenant » est à l'écran : elle dit ce qui tourne et l'arrête, la bande du haut se tait.
+  bool get showsNowCard => kTodayFocusPage && !_showTomorrow && widget.logic.minimumNow == null;
+
+  /// Le bloc qui vient après celui de la carte.
+  ({String at, String title, int min})? _nextOf(DateTime now, ScheduleBlock? shown) {
+    final f = _figures(now);
+    final b = f.next.where((x) => x.id != shown?.id).firstOrNull;
+    return b == null ? null : (at: b.startTime, title: f.titleOf(b), min: b.durationMin);
+  }
+
+  // Les enjeux du jour, calculés une fois par affichage.
+  StakeBoard _board = StakeBoard.empty;
+
+  /// La carte qui se soude, dessin seul ; sans routine quotidienne, la porte vers les cartes.
+  Widget? _weldFace(DateTime now) {
+    if (!_on(AppModule.game)) return null;
+    final badges = badgesTile(widget.badges?.deck, _board);
+    return (badges == null ? null : _weldTile(badges, now, faceOnly: true)) ?? WeldDoor(label: 'Mes cartes', onTap: _openBadges);
   }
 
   /// En-tête : quoi faire maintenant (sinon « Lundi 28 ») et le mode du jour sur une ligne (le compte des blocs est sur la tuile Programme).
@@ -936,6 +1001,12 @@ class TodayViewState extends State<TodayView> {
     // Aujourd'hui sur un écran (proposition B, 2026-12-12) : la date et le mode du jour sur une ligne. Le compte
     // des blocs est sur la tuile Programme, les lanceurs en bas à gauche, face aux boutons flottants.
     // Quoi faire maintenant prend la place de la date (essai 2027-01-01) ; pendant Le minimum, la date revient.
+    if (showsNowCard) {
+      final analysis = _on(AppModule.analysis);
+      final hours = _hoursNow(now, note: analysis);
+      final goal = analysis ? weekPriorityNow(widget.logic, hours, now: now)?.priority : null;
+      return _nowLine(cs, hours, goal ?? const WeekPriority(HoursKind.active, 0), now, listed: goal != null);
+    }
     if (!_showTomorrow) {
       final hours = _on(AppModule.analysis) ? _hoursNow(now) : null;
       final goal = hours == null ? null : weekPriorityNow(widget.logic, hours, now: now);
@@ -1113,7 +1184,7 @@ class TodayViewState extends State<TodayView> {
   ///
   /// Une session en cours (la feuille refermée après des tirs) : la tuile montre la session —
   /// un arc par cible visée, les touchées en vert, celle en cours en bleu — et « 2/4 touchées ».
-  Widget _sniperTile({PendingRun? pending}) {
+  Widget _sniperTile({PendingRun? pending, bool fab = false}) {
     final logic = widget.logic, st = logic.state, now = DateTime.now();
     final open = [for (final s in st.sessions) if (s.endAt == null && !s.deleted) s.activityId].join(',');
     // L'heure et la durée aussi : un bloc déplacé change le temps libre (demande user 2026-11-21).
@@ -1151,12 +1222,18 @@ class TodayViewState extends State<TodayView> {
       pending: pending != null,
       session: rounds,
       ready: ready,
-      wide: true,
+      wide: !fab,
+      fab: fab,
       domains: widget.logic.state.domains,
       // Sans bloc à venir en fin de journée, la borne glisse avec l'heure : rien à recharger.
       until: fixed ? aim.budget.untilMin : null,
       onTap: () => openRun(kSniperKind),
     );
+  }
+
+  PendingRun? get _pendingSniper {
+    final p = RunSessionStore.current;
+    return p != null && p.kind == kSniperKind && p.isLive(DateTime.now(), widget.logic.livedTodayYmd) ? p : null;
   }
 
   /// Fin de la journée active (réglage Capacité), lue une fois : le temps libre du viseur s'y arrête.
@@ -1374,6 +1451,7 @@ class TodayViewState extends State<TodayView> {
   List<Widget> _parallelSection(ColorScheme cs, StakeBoard? stakes) {
     final st = widget.logic.state;
     final now = DateTime.now();
+    if (kTodayFocusPage && !_showTomorrow) return _focusSection(now);
     final live = [for (final o in _objectives) if (!isObjectiveEnded(o, now)) o];
     final days = buildObjectiveDays(
       objectives: live,
@@ -1433,6 +1511,41 @@ class TodayViewState extends State<TodayView> {
     ];
   }
 
+  /// La page d'une seule chose (2027-01-02) : sous « Maintenant », la journée en trois chiffres et les 7 jours.
+  List<Widget> _focusSection(DateTime now) {
+    final f = _figures(now);
+    final minimum = minimumTile(widget.logic);
+    return [
+      TodayFiguresCard(
+        done: f.done,
+        left: f.left,
+        ahead: f.ahead,
+        actions: f.ticked,
+        routinesLeft: RoutineLauncher.countOf(widget.logic).left,
+        onTime: _openProgramSheet,
+        onActions: _openFocusedActionsSheet,
+        onRoutines: widget.onOpenRoutines,
+      ),
+      if (_on(AppModule.analysis)) ...[
+        const SizedBox(height: 8),
+        WeekHoursHero(logic: widget.logic, hours: _hoursNow(now), schedules: widget.sync?.fetchDailySchedulesRange, compact: true),
+      ],
+      if (minimum != null) ...[
+        const SizedBox(height: 8),
+        DashboardTiles(perfect: minimum, onPerfect: widget.badges == null ? null : _openPerfectDaySheet),
+      ],
+    ];
+  }
+
+  DayFigures _figures(DateTime now) => dayFigures(
+        projects: widget.logic.currentProjects,
+        activities: widget.logic.state.activities,
+        sessions: widget.logic.state.sessions,
+        blocks: _liveBlocks,
+        now: now,
+        dayStartMin: widget.logic.dayStartMin,
+      );
+
   /// Ma journée : le temps fait, puis la prochaine chose.
   ProgramTile _dayTile(DateTime now) => dayTile(
         projects: widget.logic.currentProjects,
@@ -1453,13 +1566,14 @@ class TodayViewState extends State<TodayView> {
   List<WeldCard> _weldCards = const [];
 
   /// La tuile Badges = la carte de routine qui se soude (2027-01-01) ; null sans routine quotidienne.
-  Widget? _weldTile(DashTile badges, DateTime now) {
+  Widget? _weldTile(DashTile badges, DateTime now, {bool faceOnly = false}) {
     final cards = _weldNow(now);
     if (!cards.any((c) => c.daily)) return null;
     final open = _weldRunning();
     final running = open == null ? null : widget.logic.state.activities.where((a) => a.id == open.id).firstOrNull;
     final note = badges.warn ? '${badges.value} à sauver' : (badges.sub.startsWith('ce soir') ? '${badges.value} ce soir' : badges.value);
     return WeldCardTile(
+      faceOnly: faceOnly,
       cards: cards,
       runningId: open?.id,
       runningSince: open?.since,
