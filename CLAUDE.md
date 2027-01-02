@@ -3439,16 +3439,16 @@ feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le
 `clearSnooze` lève les deux. Confirmation avec « Annuler » dans la feuille même, puis « Cachées · n » repliée en bas du lanceur (« Remettre »).
 La « pause jusqu'à » de la fiche masque toujours sans geler.
 
-## La bascule « Aujourd'hui | Routines » (2027-01-02, maquette validée « Bascule », mobile)
+## Cinq onglets en bas, un seul bouton flottant (2027-01-02, maquette validée, mobile)
 
-Le bouton flottant des routines n'ouvre plus de feuille : leur liste (`RoutineLauncher`) PREND LA PLACE de la page Aujourd'hui (retour user : les
-routines passaient au second plan). `TodaySwitch` (`widgets/today_switch.dart`) = la bascule en haut avec le nombre à faire, les deux côtés restent vivants
-(défilement gardé). Le bouton flottant fait l'aller-retour (viseur vert = revenir). Le côté choisi
-est PERSISTANT (`RoutinesModeStore`, `today_routines_mode` sur l'appareil, lu avant le premier affichage) : ni une relance, ni un changement d'onglet, ni
-`_goNowTab()` ne le change, seulement la bascule, le bouton ou « Revenir ». Dans la liste, deux boutons flottants seulement : revenir et ▶ activités (ni
-idée, ni action, ni modes). Lancer un chrono ou un minuteur NE QUITTE PAS la liste : temps et ■ sur la
-ligne. Une routine tenue garde son ✓ un instant puis se replie ; tout fait = « Revenir à Aujourd'hui ». `showRoutineLauncher` est supprimé. Les ACTIVITÉS
-gardent leur feuille (à revoir après essai). Ce que ce fichier dit du lanceur « en feuille » décrit l'état d'avant. Tests : `test/ui/today_switch_test.dart`.
+Organisation · Projets · Routines · Activités · Aujourd'hui (toujours tout à droite ; Actions à la place de Projets avec `hideProjectsTab`). REMPLACE la
+bascule « Aujourd'hui | Routines », la feuille du lanceur d'activités et tous les boutons flottants décrits ailleurs. ROUTINES (`RoutineLauncher`) et
+ACTIVITÉS (`ActivityLauncher(asPage: true)`) sont des pages : lancer un chrono ou un minuteur n'en fait JAMAIS sortir ; une routine tenue garde son ✓ un
+instant puis se replie. L'icône Routines porte ce qui reste à faire. Rester dans Routines est retenu, app fermée comprise (`RoutinesModeStore`, écrit
+seulement par `_openTab` = un choix de la personne). Un SEUL bouton flottant, sur tous les onglets et seulement pendant un chrono : « ■ Louange 01:15 »
+(`StopChronoButton`) ; ne pas en remettre d'autre. Les anciens boutons : noter une idée = l'ampoule de la barre du haut ; une action du jour = la tuile
+Actions / Parole d'Aujourd'hui, toujours là (« + Ajouter » quand rien n'est visé) ; action ou projet = le + de la barre de Projets. La feuille des
+activités ne sert plus qu'à l'objectif du moment (`_showGoalActivities`). Tests : `test/ui/routines_page_test.dart`, `test/stop_chrono_button_test.dart`.
 
 ## Aujourd'hui épuré : modes et ronds éteints (2027-01-02, demande d'Emeric, mobile et web)
 

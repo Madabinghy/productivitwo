@@ -6,10 +6,9 @@ import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/routines_mode_store.dart';
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
-import 'package:productivitwo_v1/widgets/today_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// La bascule « Aujourd'hui | Routines » : la liste prend la place de la page, un chrono n'en fait pas sortir.
+/// L'onglet Routines : la liste en pleine page, un chrono n'en fait pas sortir.
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -40,17 +39,14 @@ void main() {
         sessions: [],
         habitProgress: []);
     final logic = AppLogic(st, () {})..dayStartMin = 0;
-    var routines = false;
+    var routines = true;
     DateTime? ends;
     final w = MaterialApp(
       home: StatefulBuilder(
         builder: (context, setS) => Scaffold(
-          body: TodaySwitch(
-            routines: routines,
-            onChanged: (v) => setS(() => routines = v),
-            count: () => RoutineLauncher.countOf(logic),
-            today: const Center(child: Text('la page')),
-            routinesPage: RoutineLauncher(
+          body: !routines
+              ? const Center(child: Text('la page'))
+              : RoutineLauncher(
               logic: logic,
               sync: FirestoreSync(),
               bottomPadding: 120,
@@ -69,41 +65,15 @@ void main() {
               onBack: () => setS(() => routines = false),
               onChanged: () => setS(() {}),
             ),
-          ),
         ),
       ),
     );
     return (logic, RepaintBoundary(key: const ValueKey('shot'), child: w));
   }
 
-  testWidgets('la liste remplace la page et garde son défilement', (t) async {
-    final (_, w) = app();
-    await t.pumpWidget(w);
-    expect(find.text('la page'), findsOneWidget);
-    expect(find.text('Lecture'), findsNothing);
-    expect(find.textContaining('16', findRichText: true), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('today-side-routines')));
-    await t.pumpAndSettle();
-    expect(find.text('la page'), findsNothing);
-    expect(find.text('Lecture'), findsOneWidget);
-    await t.drag(find.byType(ListView), const Offset(0, -400));
-    await t.pumpAndSettle();
-    final at = t.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first).position.pixels;
-    expect(at, greaterThan(100));
-    await t.tap(find.byKey(const ValueKey('today-side-today')));
-    await t.pumpAndSettle();
-    expect(find.text('la page'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('today-side-routines')));
-    await t.pumpAndSettle();
-    expect(t.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first).position.pixels, at);
-    expect(t.takeException(), isNull);
-  });
-
   testWidgets('le minuteur se lit sur la ligne, sans quitter la liste', (t) async {
     final (logic, w) = app();
     await t.pumpWidget(w);
-    await t.tap(find.byKey(const ValueKey('today-side-routines')));
-    await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const ValueKey('launcher-timer-Lecture')));
     await t.tap(find.byKey(const ValueKey('launcher-timer-Lecture')));
     await t.pump();
@@ -119,8 +89,6 @@ void main() {
   testWidgets('une routine tenue montre son ✓ puis se replie ; tout fait = revenir', (t) async {
     final (logic, w) = app();
     await t.pumpWidget(w);
-    await t.tap(find.byKey(const ValueKey('today-side-routines')));
-    await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.add_rounded).first);
     await t.pump();
     expect(find.byKey(const ValueKey('launcher-leaving-Café')), findsOneWidget);
@@ -142,7 +110,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  test('le côté choisi est gardé après une relance', () async {
+  test('onglet Routines est retenu après une relance', () async {
     await RoutinesModeStore.load();
     expect(RoutinesModeStore.on, isFalse);
     await RoutinesModeStore.save(true);

@@ -339,7 +339,13 @@ class _GoalsViewState extends State<GoalsView> {
               style: TextStyle(fontSize: 12.5, color: cs.onSurface.withValues(alpha: .55)),
             ),
           ),
-          if (hasFilters) _filterButton(cs, filterDomains, roots) else const SizedBox(width: 12),
+          if (hasFilters) _filterButton(cs, filterDomains, roots),
+          IconButton(
+            key: const ValueKey('projects-add'),
+            tooltip: 'Ajouter une action ou un projet',
+            onPressed: _add,
+            icon: const Icon(Icons.add_rounded),
+          ),
         ],
       ),
       body: nothingAtAll && looseActions(widget.activities).isEmpty
@@ -404,12 +410,6 @@ class _GoalsViewState extends State<GoalsView> {
                 ),
               ],
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey('projects-add'),
-        onPressed: _add,
-        icon: const Icon(Icons.add_rounded, size: 20),
-        label: const Text('Ajouter'),
-      ),
     );
   }
 
