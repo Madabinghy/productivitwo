@@ -27,6 +27,7 @@ import 'package:productivitwo_v1/utils/progress_bricks.dart' show projectBricks;
 import 'package:productivitwo_v1/utils/project_moment.dart' show rankProjectMoments;
 import 'package:productivitwo_v1/utils/routine_moments.dart' show buildRoutineDay;
 import 'package:productivitwo_v1/utils/widget_payload.dart';
+import 'gamification_flags.dart';
 
 const _kAppGroup = 'group.com.madabinghy.productivitwo';
 const _kIosWidgetChannel = MethodChannel('com.madabinghy.productivitwo/widget');
@@ -349,7 +350,7 @@ class WidgetService {
         'total': total,
       };
     }
-    out['mode'] = {
+    if (kMoodModesEnabled) out['mode'] = {
       'label': logic.inRecharge ? 'Recharge' : kModeLabels[logic.mode],
       'key': logic.inRecharge ? 'recharge' : logic.mode.name,
       'wins': facts?.disciplineWinsToday ?? 0,

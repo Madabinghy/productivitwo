@@ -29,6 +29,7 @@ import 'package:productivitwo_v1/widgets/routine_chrono_pill.dart';
 import 'package:productivitwo_v1/widgets/running_chrono_bar.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
+import '../gamification_flags.dart';
 
 /// Monde d'Enchaîner (maquette validée 2026-11-03 « Enchaîner, refait ») : fond sarcelle profond, accent menthe,
 /// même grammaire que Sniper et Guérilla. Les routines gardent leur orange.
@@ -1103,7 +1104,7 @@ class _ChainScreenState extends State<_ChainScreen> {
         else
           Text('C\'était le dernier bloc de la file.',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: pal.text3)),
-        if (nb != null && elanPromptDue(logic.state.moodMarks, livedProgramYmd(DateTime.now(), logic.dayStartMin), elanBucket(_nowMin), logic.elanSkipped, allMoments: logic.elanPromptsAll))
+        if (kMoodModesEnabled && nb != null && elanPromptDue(logic.state.moodMarks, livedProgramYmd(DateTime.now(), logic.dayStartMin), elanBucket(_nowMin), logic.elanSkipped, allMoments: logic.elanPromptsAll))
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: ElanRow(

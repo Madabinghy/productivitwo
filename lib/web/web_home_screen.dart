@@ -43,6 +43,7 @@ import 'package:productivitwo_v1/web/assistant_history_sheet.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/storage.dart';
 import 'package:productivitwo_v1/widgets/onboarding_screen.dart';
+import '../gamification_flags.dart';
 
 class WebHomeScreen extends StatefulWidget {
   final bool isDemo;
@@ -114,7 +115,7 @@ class _WebHomeScreenState extends State<WebHomeScreen> {
   // Mode du jour (Modes et coups lot 5) = dernier pointage d'élan de la journée vécue.
   StreamSubscription<List<MoodMark>>? _moodSub;
   List<MoodMark> _moodMarks = const [];
-  DayMode get _mode => modeOf(_moodMarks, DateTime.now(), _dayStartMin);
+  DayMode get _mode => !kMoodModesEnabled ? DayMode.normal : modeOf(_moodMarks, DateTime.now(), _dayStartMin);
   // Console coaching : bouton 🎓 visible seulement si le compte est coach
   // (sonde coachApi — 403 pour tout le monde d'autre).
   bool _isCoach = false;

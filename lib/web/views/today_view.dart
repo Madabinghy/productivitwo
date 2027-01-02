@@ -49,6 +49,7 @@ import 'package:productivitwo_v1/widgets/stakes_section.dart';
 import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:productivitwo_v1/widgets/undo_snack.dart';
+import '../../gamification_flags.dart';
 
 // Vue Aujourd'hui (web, remise en ordre 2026-11-07) : une colonne pour agir
 // (MAINTENANT · CE QUI SE JOUE · ENSUITE), la frise pour voir, et le reste
@@ -1115,7 +1116,7 @@ class TodayViewState extends State<TodayView> {
       'collection' => [_badgesCard()],
       _ => [
           _weekColumn(),
-          if (_moodMarks.any((m) => m.kind == kMoodElan)) ...[const SizedBox(height: 18), _elanCard()],
+          if (kMoodModesEnabled && _moodMarks.any((m) => m.kind == kMoodElan)) ...[const SizedBox(height: 18), _elanCard()],
         ],
     };
     _inDrawer = false;
@@ -3575,7 +3576,7 @@ class TodayViewState extends State<TodayView> {
         const SizedBox(height: 18),
         _objectivesCard(),
         const SizedBox(height: 18),
-        if (_moodMarks.any((m) => m.kind == kMoodElan)) ...[
+        if (kMoodModesEnabled && _moodMarks.any((m) => m.kind == kMoodElan)) ...[
           _elanCard(),
           const SizedBox(height: 18),
         ],
@@ -3661,7 +3662,7 @@ class TodayViewState extends State<TodayView> {
   /// « Ton élan, là ? » dans MAINTENANT (web) : une fois par créneau du jour
   /// vécu, quand un bloc est devant et qu'aucun chrono ne tourne.
   Widget? _elanRow(ScheduleBlock? b, Session? open) {
-    if (b == null || open != null) return null;
+    if (!kMoodModesEnabled || b == null || open != null) return null;
     final now = DateTime.now();
     final ymd = livedProgramYmd(now, widget.dayStartMin);
     final bucket = elanBucket(livedNowMin(now, widget.dayStartMin));

@@ -3450,6 +3450,16 @@ idée, ni action, ni modes). Lancer un chrono ou un minuteur NE QUITTE PAS la li
 ligne. Une routine tenue garde son ✓ un instant puis se replie ; tout fait = « Revenir à Aujourd'hui ». `showRoutineLauncher` est supprimé. Les ACTIVITÉS
 gardent leur feuille (à revoir après essai). Ce que ce fichier dit du lanceur « en feuille » décrit l'état d'avant. Tests : `test/ui/today_switch_test.dart`.
 
+## Aujourd'hui épuré : modes et ronds éteints (2027-01-02, demande d'Emeric, mobile et web)
+
+Il épure l'app pour ceux qui la découvrent : on ÉTEINT, on ne supprime pas. Deux drapeaux dans `lib/gamification_flags.dart` :
+`kMoodModesEnabled = false` (modes Flemme · Normal · En forme : l'app est toujours en Normal ; plus de pilule, de question d'élan, de carte
+Recharge, de « malgré tout » / « à fond », ni de ligne d'élan dans Sommeil, Sport, la Revue, les badges du jour et le widget iOS) et
+`kTodayLaunchersEnabled = false` (ronds Guérilla, Offensive et Planifier en bas à gauche). Les pointages restent en base. La tuile Sniper reste ;
+Guérilla et Offensive s'ouvrent encore depuis un bloc de temps, un projet ou une session à reprendre ; Planifier depuis la routine « Planifier ma
+journée » et la carte du coucher. Ce que ce fichier dit ailleurs des modes et de ces ronds décrit l'état d'avant. Un test qui porte sur
+le mode met `kMoodModesEnabled = true`.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :

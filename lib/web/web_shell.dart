@@ -6,6 +6,7 @@ import 'package:productivitwo_v1/build_info.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/web/chrono_launcher.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
+import '../gamification_flags.dart';
 
 /// Onglets du shell web (refonte 2026-09, § 1). L'ordre est celui de la barre
 /// ET celui des enfants de l'`IndexedStack` de `WebHomeScreen`.
@@ -105,7 +106,7 @@ class WebTopBar extends StatelessWidget {
         const Spacer(),
         if (signedIn) chrono ?? ChronoLauncher(sync: sync),
         const SizedBox(width: 6),
-        if (signedIn) WebModePill(mode: mode, trail: elanTrail, current: elanCurrent, onTap: () => onMenu(WebMenuItem.mode)),
+        if (signedIn && kMoodModesEnabled) WebModePill(mode: mode, trail: elanTrail, current: elanCurrent, onTap: () => onMenu(WebMenuItem.mode)),
         IconButton(
           tooltip: 'Mon coach',
           icon: const Icon(Icons.supervisor_account_outlined,
@@ -151,7 +152,7 @@ class WebTopBar extends StatelessWidget {
                       : 'Programmation automatique · désactivée'),
                 ]),
               ),
-            if (!isDemo)
+            if (!isDemo && kMoodModesEnabled)
               PopupMenuItem(
                 value: WebMenuItem.mode,
                 child: Row(children: [
