@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/project_placing.dart';
+import 'package:productivitwo_v1/widgets/project_placing_sheet.dart';
 import 'package:productivitwo_v1/utils/actions_logic.dart' show flowTaskOf, focusToday, isFolderProject, clientRoots, inClient, rootProjectOf, kFlowTaskId;
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/palier_colors.dart';
@@ -35,7 +37,7 @@ import 'package:productivitwo_v1/widgets/offensive_screen.dart' show kOffensiveA
 import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/utils/default_estimate.dart' show defaultEstimateFor;
-import 'package:productivitwo_v1/utils/lived_day.dart' show kDefaultDayStartMin;
+import 'package:productivitwo_v1/utils/lived_day.dart' show kDefaultDayStartMin, ymdDashOf;
 import 'package:productivitwo_v1/utils/project_health.dart' show ganttOrder;
 import 'package:productivitwo_v1/utils/project_progress.dart';
 import 'package:productivitwo_v1/widgets/next_actions_section.dart' show showCreateActionOrProjectSheet;
@@ -69,9 +71,13 @@ class GoalsView extends StatefulWidget {
   /// Projets fournis, sans Firestore (tests seulement).
   @visibleForTesting
   final List<Project>? preview;
+  /// Le programme des jours, sans Firestore (tests seulement).
+  @visibleForTesting
+  final PlacingIo? placingIo;
 
   const GoalsView({
     this.preview,
+    this.placingIo,
     this.visible = true,
     super.key,
     required this.domains,
@@ -143,6 +149,7 @@ class _GoalsViewState extends State<GoalsView> {
   @override
   void initState() {
     super.initState();
+    _loadPlaced();
     if (widget.preview != null) {
       _projects = widget.preview!;
       return;
@@ -171,7 +178,10 @@ class _GoalsViewState extends State<GoalsView> {
   @override
   void didUpdateWidget(covariant GoalsView old) {
     super.didUpdateWidget(old);
-    if (widget.visible && !old.visible) _open.reset();
+    if (widget.visible && !old.visible) {
+      _open.reset();
+      _loadPlaced();
+    }
   }
 
   Future<void> _toggleDomain(String id) async {
@@ -1143,6 +1153,7 @@ class _GoalsViewState extends State<GoalsView> {
         onOpen: () => _openPlan(p),
         onLongPress: () => _openFiche(p),
         onLater: () => _later(p),
+        placing: _placingLine(p),
         footer: ticked.isNotEmpty
             ? _rowButton(Icons.done_all_rounded, ticked.length == 1 ? 'Clôturer « ${shortTaskTitle(ticked.first)} »' : 'Clôturer ${ticked.length} tâches toutes cochées',
                 () => _closeTicked(p, ticked))
@@ -1157,6 +1168,97 @@ class _GoalsViewState extends State<GoalsView> {
         for (final x in also) _alsoRow(x, now),
       ],
     ];
+  }
+
+  // ── Placer le projet en cours dans une journée (2027-01-02) ─────────────────
+  late final PlacingIo? _placing = widget.placingIo ?? (widget.preview == null ? PlacingIo.of(_sync) : null);
+  /// Les jours à venir relus à chaque retour sur l'onglet ; aujourd'hui vient du programme en direct.
+  Map<DateTime, List<ScheduleBlock>> _placedByDay = const {};
+
+  DateTime get _livedToday => widget.logic?.livedToday ?? DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+
+  Future<void> _loadPlaced() async {
+    final io = _placing;
+    if (io == null || widget.logic == null) return;
+    final today = _livedToday;
+    try {
+      final list = await io.range(ymdDashOf(today), ymdDashOf(today.add(const Duration(days: 60))));
+      if (mounted) setState(() => _placedByDay = {for (final d in list) DateTime.parse(d.date): d.blocks});
+    } catch (e) {
+      debugPrint('programme des jours illisible : $e');
+    }
+  }
+
+  Map<DateTime, List<ScheduleBlock>> _placedDays() {
+    final live = widget.logic?.todayBlocks ?? const <ScheduleBlock>[];
+    return {..._placedByDay, if (live.isNotEmpty) _livedToday: live};
+  }
+
+  Widget? _placingLine(Project p) {
+    final logic = widget.logic;
+    if (_placing == null || logic == null) return null;
+    final today = _livedToday, nowMin = logic.livedNowMinNow;
+    final days = _placedDays();
+    final at = nextPlaced(p.id, days, today, nowMin);
+    if (at == null) {
+      return PlacingLine(
+          text: doneOn(p.id, days[today] ?? const []) ? 'Déjà fait aujourd\'hui' : 'Pas encore placé', action: 'Placer', onTap: () => _place(p, null));
+    }
+    final free = canReplace(at, p, today, nowMin);
+    return PlacingLine(text: placedLabel(at, today, nowMin), placed: true, action: free ? 'Changer' : null, onTap: free ? () => _place(p, at) : null);
+  }
+
+  /// Montre le changement tout de suite, l'écriture suit (elle attend le réseau toute seule).
+  void _showBlocks(DateTime day, List<ScheduleBlock> Function(List<ScheduleBlock>) change) {
+    final logic = widget.logic!;
+    final blocks = change([...?_placedDays()[day]]);
+    _placedByDay = {..._placedByDay, day: blocks};
+    if (day == _livedToday) logic.todayBlocks = blocks;
+  }
+
+  Future<void> _place(Project p, PlacedBlock? from) async {
+    final io = _placing!, logic = widget.logic!;
+    final pick = await showPlacingSheet(context, title: p.title, today: _livedToday, nowMin: logic.livedNowMinNow, io: io, current: from);
+    if (pick == null || !mounted) return;
+    final to = ymdDashOf(pick.day), old = from?.block;
+    final start = clockOf(pick.start);
+    void write(Future<void> Function() f) => unawaited(f().catchError((Object e) {
+          debugPrint('bloc du projet non enregistré : $e');
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showClosingSnackBar(const SnackBar(content: Text('Le programme n\'a pas été enregistré. Réessaie.')));
+          _loadPlaced();
+        }));
+    void retime(ScheduleBlock b, String s, int d) {
+      _showBlocks(pick.day, (l) => [for (final x in l) x.id == b.id ? (ScheduleBlock.from({...x.toJson(), 'startTime': s, 'durationMin': d})) : x]);
+      write(() => io.retime(to, b.id, s, d));
+    }
+
+    VoidCallback undo;
+    if (old != null && pick.day == from!.day) {
+      final s = old.startTime, d = old.durationMin;
+      if (s == start && d == pick.dur) return;
+      retime(old, start, pick.dur);
+      undo = () => retime(old, s, d);
+    } else {
+      final b = old == null ? projectBlock(p, pick.start, pick.dur, widget.activities) : movedCopy(old, pick.start, pick.dur);
+      _showBlocks(pick.day, (l) => [...l, b]);
+      if (old != null) _showBlocks(from!.day, (l) => [for (final x in l) if (x.id != old.id) x]);
+      write(() async {
+        await io.add(to, b);
+        if (old != null) await io.status(ymdDashOf(from!.day), old.id, 'skipped', moved: true);
+      });
+      undo = () {
+        _showBlocks(pick.day, (l) => [for (final x in l) if (x.id != b.id) x]);
+        if (old != null) _showBlocks(from!.day, (l) => [...l, old]);
+        write(() async {
+          await io.status(to, b.id, 'deleted');
+          if (old != null) await io.status(ymdDashOf(from!.day), old.id, 'pending');
+        });
+      };
+    }
+    setState(() {});
+    final word = dayWord(pick.day, _livedToday);
+    _say('Placé $word à $start', undo);
   }
 
   Widget _alsoRow(ProjectMoment m, DateTime now) {
