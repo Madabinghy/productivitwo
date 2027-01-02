@@ -60,11 +60,6 @@ class DailyScheduleView extends StatefulWidget {
   // Titre de section et texte d'état vide — surchargés par la vue « Demain ».
   final String title;
   final String? emptyText;
-  // Minimap (jauge d'Aujourd'hui) : la vue expose son « scroll vers HH:mm »
-  // au parent via ce registre — les offsets d'une liste de blocs ne sont pas
-  // linéaires en temps, seul la vue sait où vit chaque bloc.
-  final void Function(void Function(int minute) scrollToMinute)?
-      onRegisterScrollToMinute;
   // Onglet réellement affiché ? (IndexedStack : le build hors écran ne doit
   // pas consumer l'auto-scroll « maintenant », qui est un one-shot.)
   final bool visible;
@@ -90,7 +85,6 @@ class DailyScheduleView extends StatefulWidget {
       this.onOpenSource,
       this.title = 'Programme du jour',
       this.emptyText,
-      this.onRegisterScrollToMinute,
       this.visible = true,
       this.onlyToDo = false,
       this.onStop,
@@ -172,24 +166,6 @@ class _DailyScheduleViewState extends State<DailyScheduleView> with ProgramListD
   GlobalKey _keyFor(String id) =>
       _blockKeys.putIfAbsent(id, () => GlobalKey());
 
-  /// Saut minimap : scrolle vers le premier bloc qui commence à/at après
-  /// [minute] (sinon le dernier). Enregistré auprès du parent (jauge).
-  void _scrollToMinute(int minute) {
-    final blocks =
-        (_schedule?.blocks.where((b) => b.status != 'deleted').toList() ?? [])
-          ..sort((a, b) => blockStartMin(a).compareTo(blockStartMin(b)));
-    if (blocks.isEmpty) return;
-    final target = blocks.firstWhere(
-      (b) => blockStartMin(b) >= minute,
-      orElse: () => blocks.last,
-    );
-    final ctx = _blockKeys[target.id]?.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(ctx,
-          alignment: .2, duration: const Duration(milliseconds: 250));
-    }
-  }
-
   /// La vue peut afficher une autre date (planif de demain) : les effets de
   /// bord « jour courant » (todayBlocks, auto-coche) ne valent qu'aujourd'hui.
   /// Journée vécue : jusqu'à la bascule (5 h par défaut), « aujourd'hui » est
@@ -201,8 +177,6 @@ class _DailyScheduleViewState extends State<DailyScheduleView> with ProgramListD
   @override
   void initState() {
     super.initState();
-    // Expose « scroll vers HH:mm » au parent (saut minimap de la jauge).
-    widget.onRegisterScrollToMinute?.call(_scrollToMinute);
     if (widget.preview != null) {
       _schedule = _dayDoc = widget.preview;
       tellTray();

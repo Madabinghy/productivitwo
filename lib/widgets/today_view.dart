@@ -215,7 +215,7 @@ class TodayViewState extends State<TodayView> {
   List<BadgeState> _badgeSignals = const [];
   // Scroll de la page — la jauge-minimap saute la timeline à l'heure tapée.
   final _scroll = ScrollController();
-  Timer? _gaugeTick;
+  Timer? _minuteTick;
   /// « Pas maintenant » : enjeux repoussés (clé → fin, ms) et nombre de reports par clé.
   Map<String, int> _nowSnooze = {};
   Map<String, int> _nowPostpones = {};
@@ -269,9 +269,8 @@ class TodayViewState extends State<TodayView> {
     // Journée gagnée : à l'ouverture, deux journées perdues d'affilée font
     // redescendre le seuil d'un cran (sans rien demander).
     widget.logic.adaptDayGoalOnOpen(DateTime.now());
-    // La jauge suit le chrono en cours + le trait « maintenant » ; passage de
-    // minuit → le stream bascule sur le nouveau jour.
-    _gaugeTick = Timer.periodic(const Duration(minutes: 1), (_) {
+    // La page suit le chrono en cours et l'heure ; passage de minuit → le stream bascule sur le nouveau jour.
+    _minuteTick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
       if (widget.logic.livedTodayYmd != _schedDate) _subscribeSchedule();
       _clearPostpones();
@@ -287,7 +286,7 @@ class TodayViewState extends State<TodayView> {
 
   @override
   void dispose() {
-    _gaugeTick?.cancel();
+    _minuteTick?.cancel();
     _schedSub?.cancel();
     _nextSub?.cancel();
     _scroll.dispose();
@@ -556,153 +555,6 @@ class TodayViewState extends State<TodayView> {
     if (mounted) setState(() {});
   }
 
-  // ── Jauge verticale 00:00 → 23:59 (façon Waze) ────────────────────────────
-  //
-  // Le temps LOGGUÉ du jour (dont le chrono en cours), segmenté aux couleurs
-  // des DOMAINES — la composition de la journée en un coup d'œil, toute la
-  // journée visible sans scroller. Le vide reste neutre translucide (pas
-  // noir : le vide n'est pas une faute, et le noir disparaît en thème
-  // sombre). Tap/drag = minimap → la timeline saute à cette heure.
-
-  /// Segments loggués d'un JOUR donné (minuit → minuit), bornés à la journée.
-  List<({int start, int end, Color color})> _gaugeSegments(
-      DateTime day, DateTime now) {
-    final dayEnd = day.add(const Duration(days: 1));
-    final out = <({int start, int end, Color color})>[];
-    for (final s in widget.logic.state.sessions) {
-      final end = s.endAt ?? now;
-      if (!end.isAfter(day) || !s.startAt.isBefore(dayEnd)) continue;
-      Activity? a;
-      for (final x in widget.logic.state.activities) {
-        if (x.id == s.activityId) { a = x; break; }
-      }
-      if (a == null || a.deleted) continue;
-      final st = s.startAt.isBefore(day) ? 0 : s.startAt.difference(day).inMinutes;
-      final en = end.isAfter(dayEnd) ? 1440 : end.difference(day).inMinutes;
-      if (en - st < 1) continue;
-      out.add((
-        start: st,
-        end: en,
-        color: domainColor(a.domainId, widget.logic.state.activeDomains) ??
-            Colors.teal,
-      ));
-    }
-    return out;
-  }
-
-  // « Scroll vers HH:mm » exposé par la vue liste (les offsets d'une liste de
-  // blocs ne sont pas linéaires en temps — seule la vue sait où vit chaque bloc).
-  void Function(int minute)? _listScrollToMinute;
-
-  /// Saut minimap : minute du jour → scroll de la vue active.
-  /// Timeline : offset linéaire (1 h = 100 px, ~120 px d'en-tête avant 00:00).
-  /// Liste (blocs) : délégué à DailyScheduleView (bloc le plus proche).
-  void _jumpTo(int minute) {
-    // Aujourd'hui : le programme vit dans sa feuille, la jauge l'ouvre.
-    if (!_showTomorrow) {
-      _openProgramSheet();
-      return;
-    }
-    if (!_timeline) {
-      _listScrollToMinute?.call(minute);
-      return;
-    }
-    if (!_scroll.hasClients) return;
-    final target = (120.0 + minute / 60.0 * 100.0 - 220.0)
-        .clamp(0.0, _scroll.position.maxScrollExtent);
-    _scroll.animateTo(target,
-        duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-  }
-
-  /// Une bande verticale 00:00 → 23:59 d'un jour. [thin] = jauge d'HIER :
-  /// plus étroite, tamisée, sans trait ni interaction — le point de
-  /// comparaison, pas l'objet du jour.
-  Widget _gaugeStrip(
-    ColorScheme cs,
-    List<({int start, int end, Color color})> segments,
-    double h, {
-    int? nowMin,
-    bool thin = false,
-  }) {
-    double y(int min) => min / 1440.0 * h;
-    final opacity = thin ? .45 : .85;
-    return Container(
-      width: thin ? 7 : 14,
-      height: h,
-      decoration: BoxDecoration(
-        color: cs.onSurface.withOpacity(thin ? .05 : .08),
-        borderRadius: BorderRadius.circular(thin ? 4 : 7),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(children: [
-        for (final s in segments)
-          Positioned(
-            top: y(s.start),
-            left: thin ? 1 : 2,
-            right: thin ? 1 : 2,
-            height: (y(s.end) - y(s.start)).clamp(2.0, h),
-            child: Container(
-              decoration: BoxDecoration(
-                color: s.color.withOpacity(opacity),
-                borderRadius: BorderRadius.circular(thin ? 2 : 4),
-              ),
-            ),
-          ),
-        if (nowMin != null)
-          Positioned(
-            top: y(nowMin) - 1,
-            left: 0,
-            right: 0,
-            height: 2,
-            child: Container(color: const Color(0xFFE53935)),
-          ),
-      ]),
-    );
-  }
-
-  Widget _dayGauge(ColorScheme cs, DateTime now) {
-    final today = DateTime(now.year, now.month, now.day);
-    final segments = _gaugeSegments(today, now);
-    // Hier COLLÉ à aujourd'hui (bande fine et tamisée) : la comparaison des
-    // deux journées d'un coup d'œil — le benchmark, pas l'objet du jour.
-    final ySegments =
-        _gaugeSegments(today.subtract(const Duration(days: 1)), now);
-    final nowMin = now.hour * 60 + now.minute;
-    // À GAUCHE, CENTRÉES verticalement (demande user) : les jauges occupent
-    // la moitié de la hauteur, au milieu de la page — présentes d'un coup
-    // d'œil sans dominer le bord.
-    return Positioned(
-      top: 0,
-      bottom: 0,
-      left: 3,
-      width: 23,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          heightFactor: .5,
-          child: LayoutBuilder(builder: (gctx, box) {
-            final h = box.maxHeight;
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (d) => _jumpTo(
-                  (d.localPosition.dy / h * 1440).round().clamp(0, 1439)),
-              onVerticalDragUpdate: (d) => _jumpTo(
-                  (d.localPosition.dy / h * 1440).round().clamp(0, 1439)),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _gaugeStrip(cs, ySegments, h, thin: true),
-                  const SizedBox(width: 2),
-                  _gaugeStrip(cs, segments, h, nowMin: nowMin),
-                ],
-              ),
-            );
-          }),
-        ),
-      ),
-    );
-  }
-
   /// Sync agenda À LA DEMANDE (aujourd'hui + demain) : un RDV modifié côté
   /// Google est repris immédiatement dans les miroirs — utile juste avant de
   /// planifier demain, sans attendre la sync d'ouverture.
@@ -822,10 +674,9 @@ class TodayViewState extends State<TodayView> {
             controller: _scroll,
             // Padding bas généreux : dégage la rangée du FAB pour que les
             // derniers items du programme restent cochables.
-            // Gauche 30 px aujourd'hui : la jauge du jour (23 px, collée au
-            // bord) ne doit pas mordre sur le contenu. Bas : juste de quoi dégager les boutons flottants
+            // Bas : juste de quoi dégager les boutons flottants
             // (72 px), pour que le tableau de bord tienne sur l'écran sans défiler (2026-12-12).
-            padding: EdgeInsets.fromLTRB(_showTomorrow ? 16 : 30, 12, 16, _showTomorrow ? 140 : 96),
+            padding: EdgeInsets.fromLTRB(16, 12, 16, _showTomorrow ? 140 : 96),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1005,9 +856,6 @@ class TodayViewState extends State<TodayView> {
               ],
             ),
           ),
-          // Jauge 00:00 → 23:59 (façon Waze) : le loggué du jour aux couleurs
-          // des domaines, minimap tappable — uniquement sur Aujourd'hui.
-          if (!_showTomorrow) _dayGauge(cs, now),
           // Les lanceurs en bas à gauche, face aux boutons flottants (proposition B, 2026-12-12).
           if (kTodayLaunchersEnabled && !_showTomorrow && (_on(AppModule.modes) || _on(AppModule.planning))) _floatingLaunchers(cs),
         ],
@@ -2676,7 +2524,6 @@ class TodayViewState extends State<TodayView> {
       onLaunchTimed: tomorrow ? null : widget.onNowLaunchTimed,
       onStop: tomorrow ? null : widget.onStopTimer,
       onOpenSource: widget.onOpenSource,
-      onRegisterScrollToMinute: (fn) => _listScrollToMinute = fn,
       tray: tray,
       title: '',
       emptyText: tomorrow
