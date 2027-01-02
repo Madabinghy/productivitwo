@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
 import 'package:productivitwo_v1/widgets/routines_day_view.dart';
@@ -46,7 +45,6 @@ void main() {
 
   testWidgets('lanceur de routines : même règle', (t) async {
     SharedPreferences.setMockInitialValues({});
-    LauncherTabStore.resetForTest();
     t.view.physicalSize = const Size(900, 3600);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);

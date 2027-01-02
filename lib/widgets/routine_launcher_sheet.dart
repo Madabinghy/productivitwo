@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/utils/linked_routines.dart' show isPlanRoutine;
 import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/widgets/routines_organize_screen.dart' show showRoutinesOrganizeScreen;
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/domain_colors.dart';
@@ -21,6 +19,26 @@ import 'package:productivitwo_v1/widgets/undo_snack.dart';
 
 /// L'ambre des jours ratés qu'on rattrape.
 const _kCatchUp = Color(0xFFFFB866);
+
+/// Toutes les routines, en feuille (petit bouton de l'onglet Routines) : lancer un chrono ou cocher la laisse ouverte.
+Future<void> showAllRoutines(
+  BuildContext context, {
+  required AppLogic logic,
+  required RoutineLauncher Function(BuildContext sheet, ScrollController scroll) builder,
+}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: .75,
+        maxChildSize: .94,
+        minChildSize: .3,
+        expand: false,
+        // Reconstruite à chaque changement : le minuteur et le chrono en cours se lisent aussi ici.
+        builder: (_, scroll) => ListenableBuilder(listenable: logic.listenable, builder: (_, __) => builder(ctx, scroll)),
+      ),
+    );
 
 /// La liste des routines : rangée par domaine, ce qui reste à faire d'abord. Depuis le 2027-01-02 elle prend la
 /// place de la page (onglet Routines) au lieu de s'ouvrir en feuille : lancer un chrono ou un minuteur
@@ -44,6 +62,10 @@ class RoutineLauncher extends StatefulWidget {
   final VoidCallback? onBack;
   /// De la place en bas pour les boutons flottants.
   final double bottomPadding;
+  /// Faux (l'onglet) : seulement ce qui reste à faire. Vrai (la feuille) : les faites aussi, à leur place.
+  final bool everything;
+  /// Ouvre la feuille de toutes les routines.
+  final VoidCallback? onShowAll;
   const RoutineLauncher({
     super.key,
     required this.logic,
@@ -59,6 +81,8 @@ class RoutineLauncher extends StatefulWidget {
     this.onStop,
     this.onBack,
     this.bottomPadding = 32,
+    this.everything = false,
+    this.onShowAll,
   });
 
   /// Routines encore à faire (le nombre de « Focus ») sur celles du jour.
@@ -88,28 +112,8 @@ RoutineDay _routineDayOf(AppLogic logic) {
 
 class _RoutineLauncherState extends State<RoutineLauncher> {
   final _search = TextEditingController();
-  /// Focus (par défaut à chaque ouverture) = ce qui reste à faire ; Tout = les
-  /// faites aussi, à leur place dans leur domaine (retour user 2026-10-31,
-  /// comme le lanceur d'activités : plus de repli « Faites » tout en bas).
-  // Rouvert sur le dernier onglet choisi (Focus par défaut la première fois).
-  bool _focus = LauncherTabStore.peek(LauncherTabStore.kRoutines) ?? true;
-
-  void _setFocus(bool v) {
-    setState(() => _focus = v);
-    LauncherTabStore.save(LauncherTabStore.kRoutines, v);
-  }
 
   AppLogic get logic => widget.logic;
-
-  @override
-  void initState() {
-    super.initState();
-    if (LauncherTabStore.peek(LauncherTabStore.kRoutines) == null) {
-      LauncherTabStore.load(LauncherTabStore.kRoutines).then((v) {
-        if (mounted && v != _focus) setState(() => _focus = v);
-      });
-    }
-  }
 
   @override
   void dispose() {
@@ -161,8 +165,8 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
     final todo = slots.where((s) => !s.reached && !day.dismissed.contains(s.id)).toList();
     final done = slots.where((s) => s.reached || day.dismissed.contains(s.id)).toList();
     final nowLeft = day.of(day.current.key).where((s) => !s.reached && !day.dismissed.contains(s.id)).length;
-    // Une recherche cherche dans toutes, comme dans Tout.
-    final focusing = _focus && q.isEmpty;
+    // Une recherche cherche dans toutes.
+    final focusing = !widget.everything && q.isEmpty;
     final shown = focusing ? slots.where((s) => todo.contains(s) || _leaving.contains(s.id)).toList() : [...todo, ...done];
     // Sur 7 jours (2026-11-19) : tenues ce soir mais demain demandera quelque chose (prendre de l'avance),
     // et celles que l'avance couvre encore (repliées sur une ligne).
@@ -200,7 +204,13 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
       padding: EdgeInsets.fromLTRB(16, 4, 16, widget.bottomPadding),
       children: [
         Row(children: [
-          const Expanded(child: Text('Routines', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900))),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(widget.everything ? 'Toutes les routines' : 'Routines', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+            ),
+          ),
           // Organiser (moments, ordre) : vivait dans la fiche Routines d'Aujourd'hui, retirée le 2026-11-03.
           IconButton(
             tooltip: 'Organiser les routines',
@@ -252,8 +262,6 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
                   ),
           ),
         ),
-        const SizedBox(height: 10),
-        _focusToggle(cs, todo.length, searching: q.isNotEmpty),
         if (todo.isEmpty && done.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),
@@ -276,7 +284,7 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
                     onPressed: widget.onBack,
                     child: const Text('Revenir à Aujourd\'hui'),
                   ),
-                TextButton(onPressed: () => setState(() => _focus = false), child: const Text('Voir toutes les routines')),
+                if (widget.onShowAll != null) TextButton(onPressed: widget.onShowAll, child: const Text('Voir toutes les routines')),
               ]),
             ]),
           ),
@@ -357,7 +365,7 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
     return weeklyAheadDays(s.activity, logic.state.habitHits, DateTime.now(), dayStartMin: logic.dayStartMin);
   }
 
-  /// « 6 couvertes · Étirements jusqu'à samedi · … » : celles auxquelles on n'a plus à penser ; tap = Tout.
+  /// « 6 couvertes · Étirements jusqu'à samedi · … » : celles auxquelles on n'a plus à penser ; tap = toutes les routines.
   Widget _coveredLine(ColorScheme cs, List<(RoutineSlot, int)> covered) {
     final today = logic.livedToday;
     final names = [for (final c in covered.take(3)) '${c.$1.activity.name} jusqu\'à ${coveredUntilLabel(today, c.$2)}'];
@@ -370,7 +378,7 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => _focus = false),
+          onTap: widget.onShowAll,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Text.rich(
@@ -478,28 +486,6 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
       ]);
     });
   }
-
-  Widget _focusToggle(ColorScheme cs, int left, {required bool searching}) => Row(children: [
-        SegmentedButton<bool>(
-          segments: [
-            ButtonSegment(value: true, label: Text('Focus · $left'), icon: const Icon(Icons.center_focus_strong_rounded, size: 16)),
-            const ButtonSegment(value: false, label: Text('Tout')),
-          ],
-          selected: {_focus},
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(
-              visualDensity: VisualDensity.compact, textStyle: TextStyle(fontFamily: kAppFont, fontWeight: FontWeight.w800, fontSize: 13)),
-          onSelectionChanged: (v) => _setFocus(v.first),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            searching ? 'recherche dans toutes' : (_focus ? 'ce qui reste à faire aujourd\'hui' : 'les faites aussi, à leur place'),
-            maxLines: 2,
-            style: TextStyle(fontSize: 11.5, color: cs.onSurface.withValues(alpha: .5), fontWeight: FontWeight.w600),
-          ),
-        ),
-      ]);
 
   /// Ligne (2026-11-03, même grammaire que Journée parfaite et la fiche
   /// Routines) : anneau à la couleur du domaine, nom, UNE ligne d'infos,
