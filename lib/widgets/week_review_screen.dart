@@ -16,6 +16,7 @@ import 'package:productivitwo_v1/utils/watch_minimums.dart';
 import 'package:productivitwo_v1/utils/week_review.dart';
 import 'package:productivitwo_v1/widgets/watch_minimums_sheet.dart' show setActivityMinimum;
 import 'package:productivitwo_v1/widgets/weekly_review_sheet.dart' show showWeeklyReviewSheet;
+import '../gamification_flags.dart';
 
 const kReviewAccent = Color(0xFFA98BF0);
 const _kGreen = Color(0xFF4CBF75);
@@ -227,11 +228,11 @@ class _WeekReviewScreenState extends State<WeekReviewScreen> {
       _row(cs, '🧭 Posé la veille', '${cap.where((x) => x != null).length}/7',
           dots: [for (final x in cap) x == null ? null : (x == 'held' ? _kGreen : _kAmber)]),
       _row(cs, '☀ Journées parfaites', '$perfect'),
-      _sec(cs, 'TON CORPS ET TON ÉLAN'),
+      _sec(cs, kMoodModesEnabled ? 'TON CORPS ET TON ÉLAN' : 'TON CORPS'),
       _row(cs, '🌙 Sommeil', avg == null ? 'pas de nuit chronométrée' : '${fmtNight(avg)} · $shortN nuit${shortN > 1 ? 's' : ''} courte${shortN > 1 ? 's' : ''}',
           color: avg != null && avg < target - 30 ? _kAmber : null,
           dots: [for (final n in nights) n == null ? null : (n < target - 30 ? _kAmber : _kNight)]),
-      _row(cs, 'Ton temps dit',
+      if (kMoodModesEnabled) _row(cs, 'Ton temps dit',
           share.said == 0 ? 'rien de dit' : 'Normal ${share.pct(BandMode.normal)} % · Flemme ${share.pct(BandMode.low)} % · En forme ${share.pct(BandMode.high)} %'),
     ], button: 'Suivant', onButton: () => setState(() => _step = 1));
   }

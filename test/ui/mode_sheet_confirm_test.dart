@@ -5,9 +5,13 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/mode.dart';
 import 'package:productivitwo_v1/widgets/mode_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:productivitwo_v1/gamification_flags.dart';
 
 /// Feuille du mode : un tap sur un mode l'explique, seul le bouton le change.
 void main() {
+  setUp(() => kMoodModesEnabled = true);
+  tearDown(() => kMoodModesEnabled = false);
+
   testWidgets('toucher un mode explique, « Passer en … » change', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final logic = AppLogic(AppState(domains: [], activities: [], sessions: [], habitProgress: []), () {});

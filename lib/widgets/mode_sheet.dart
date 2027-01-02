@@ -19,6 +19,7 @@ import 'package:productivitwo_v1/widgets/badge_painter.dart' show BadgeView;
 import 'package:productivitwo_v1/widgets/elan_rows.dart' show elanColor;
 import 'package:productivitwo_v1/run_session_store.dart';
 import 'package:productivitwo_v1/widgets/now_card.dart' show NowPalette;
+import '../gamification_flags.dart';
 
 /// Feuille « Mode du jour » (lot 1 Modes et coups ; vue d'élan 2026-10,
 /// maquette « Élan visible ») : trois postures en tête, puis AUJOURD'HUI par
@@ -995,7 +996,7 @@ int _winsCache = 0;
 /// Chip « malgré tout » (fait en mode Flemme) ou « à fond » (En forme) pour une
 /// chose validée à [doneAt]. Dérivé, jamais stocké. Null en Normal.
 Widget? modeChipFor(BuildContext context, AppLogic logic, DateTime? doneAt) {
-  if (doneAt == null) return null;
+  if (doneAt == null || !kMoodModesEnabled) return null;
   final m = modeAt(logic.state.moodMarks, doneAt, logic.dayStartMin);
   if (m == DayMode.normal) return null;
   final dark = Theme.of(context).brightness == Brightness.dark;

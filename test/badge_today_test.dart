@@ -3,6 +3,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/badge_today.dart';
 import 'package:productivitwo_v1/utils/badges_logic.dart';
 import 'package:productivitwo_v1/utils/elan_logic.dart' show FlemmeWin;
+import 'package:productivitwo_v1/gamification_flags.dart';
 
 Activity _r(String id) => Activity(id: id, name: id, domainId: 'd', type: 'habit', habitFreq: HabitFreq.daily, habitTarget: 1);
 ScheduleBlock _b(String id, String status, {String? activityId, String kind = 'normal'}) =>
@@ -11,6 +12,9 @@ BadgeState _state(String id, {int value = 0, List<int> tiers = const [7], String
     BadgeState(def: BadgeDef(id: id, family: BadgeFamily.days, name: id, symbol: 'x', tiers: tiers, subjectId: subject), level: 0, value: value);
 
 void main() {
+  setUp(() => kMoodModesEnabled = true);
+  tearDown(() => kMoodModesEnabled = false);
+
   final now = DateTime(2026, 10, 28, 10, 20);
   final routines = [
     RoutineToday(_r('pompes'), 0, 1),

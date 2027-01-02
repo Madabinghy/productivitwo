@@ -6,6 +6,7 @@ import 'package:productivitwo_v1/utils/chain_session.dart' show PendingChain, kC
 import 'package:productivitwo_v1/utils/duration_fmt.dart' show fmtMin;
 import 'package:productivitwo_v1/utils/objective_day.dart' show ObjectiveDay;
 import 'package:productivitwo_v1/utils/objective_trajectory.dart' show isReadingDue;
+import '../gamification_flags.dart';
 
 /// « Ce qu'il manque aujourd'hui » par badge (2026-10) : à partir des données
 /// du jour vécu (routines quotidiennes dues, blocs du programme, pointage
@@ -159,6 +160,8 @@ BadgeToday badgeToday(BadgeState b, TodayFacts f) {
   final id = b.def.id;
   if (id.startsWith('serie-')) return _serie(b, f);
   if (id.startsWith('temps-')) return _temps(b, f);
+  // Modes éteints : rien à pointer, ces trois badges n'ont plus de levier du jour.
+  if (!kMoodModesEnabled && const {'maree-haute', 'barometre', 'malgre-tout'}.contains(id)) return BadgeToday.none;
   switch (id) {
     case 'journee-parfaite':
       return _parfaite(b, f);

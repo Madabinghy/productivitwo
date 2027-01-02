@@ -23,6 +23,7 @@ import 'package:productivitwo_v1/utils/held_weeks.dart';
 import 'package:productivitwo_v1/widgets/badge_painter.dart' show kBadgeBrass, kBadgeLockedBand, kBadgeLockedRim, kBadgeGaugeFill, kFrozenColor;
 import 'package:productivitwo_v1/widgets/fiche.dart';
 import 'package:productivitwo_v1/widgets/status_row.dart';
+import '../gamification_flags.dart';
 
 /// Onglet Stats « une carte, une fiche » (lot 3, 2026-10) : la carte MA
 /// SEMAINE (anneau = engagements des objectifs tenus, chrono de la semaine),
@@ -227,7 +228,7 @@ class _WeekStatsViewState extends State<WeekStatsView> {
     const days = ['LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI', 'DIMANCHE'];
     final n = w.engagements.length;
     final maxHits = w.dayHits.fold<int>(1, (m, v) => v > m ? v : m);
-    final elan = _elanMean(now);
+    final elan = kMoodModesEnabled ? _elanMean(now) : null;
     final muted = cs.onSurface.withValues(alpha: .55);
     return Material(
       color: cs.surfaceContainerHighest.withValues(alpha: .35),
@@ -240,7 +241,7 @@ class _WeekStatsViewState extends State<WeekStatsView> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Text('MA SEMAINE · ${days[now.weekday - 1]}', style: TextStyle(fontSize: 10.5, letterSpacing: .6, fontWeight: FontWeight.w700, color: muted))),
-              GestureDetector(
+              if (kMoodModesEnabled) GestureDetector(
                 onTap: () => showModeSheet(context, widget.logic, badges: widget.badges),
                 child: Text(elan == null ? 'Élan' : 'Élan $elan / 5', style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .75))),
               ),

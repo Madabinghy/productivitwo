@@ -1222,7 +1222,7 @@ class AppLogic implements HuntStore {
 
   void _checkFlemmeChrono() {
     final hook = onFlemmeVictory;
-    if (hook == null) return;
+    if (hook == null || !kMoodModesEnabled) return;
     final now = DateTime.now();
     for (final s in state.sessions) {
       if (s.deleted || s.endAt != null || _flemmeAnnounced.contains(s.id)) continue;
@@ -2632,7 +2632,7 @@ class AppLogic implements HuntStore {
   }
 
   /// Mode du jour = dernier pointage d'élan de la journée vécue (jamais stocké).
-  DayMode get mode => modeOf(state.moodMarks, DateTime.now(), dayStartMin);
+  DayMode get mode => !kMoodModesEnabled ? DayMode.normal : modeOf(state.moodMarks, DateTime.now(), dayStartMin);
 
   /// Recharge (2026-10-30, `utils/recharge.dart`) : depuis quand la personne
   /// recharge (sommeil commencé sans pointage depuis, chrono Sommeil qui tourne,

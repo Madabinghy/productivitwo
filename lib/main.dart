@@ -5434,7 +5434,7 @@ class _AppRootState extends State<AppRoot>
                 ),
                 // Élan (allègement 2026-10) : une fois par jour par défaut, à
                 // chaque moment sur demande.
-                StreamBuilder<Map<String, dynamic>>(
+                if (kMoodModesEnabled) StreamBuilder<Map<String, dynamic>>(
                   stream: _sync.streamMetaDoc(),
                   builder: (ctx, snap) {
                     final all = snap.data?['elanPromptsAll'] == true;

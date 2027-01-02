@@ -6,6 +6,7 @@ import 'package:productivitwo_v1/utils/mode.dart';
 import 'package:productivitwo_v1/utils/mode_colors.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
 import 'package:productivitwo_v1/widgets/elan_rows.dart' show elanColor;
+import '../gamification_flags.dart';
 
 /// Mode du jour côté web (Modes et coups lot 5) : même donnée que le mobile —
 /// poser un mode écrit un pointage d'élan (2 / 3 / 4) sur le créneau courant de
@@ -106,7 +107,7 @@ class WebModePill extends StatelessWidget {
 
 /// Chip « malgré tout » / « à fond » d'une chose faite à [doneAt] (null en Normal).
 Widget? webModeChip(List<MoodMark> marks, DateTime? doneAt, int dayStartMin) {
-  if (doneAt == null) return null;
+  if (doneAt == null || !kMoodModesEnabled) return null;
   final m = modeAt(marks, doneAt, dayStartMin);
   if (m == DayMode.normal) return null;
   final c = webModeColor(m);

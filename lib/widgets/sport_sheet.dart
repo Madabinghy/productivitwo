@@ -17,6 +17,7 @@ import 'package:productivitwo_v1/widgets/objective_readings_card.dart' show note
 import 'package:productivitwo_v1/widgets/objective_trajectory_sheet.dart' show showObjectiveTrajectorySheet;
 import 'package:productivitwo_v1/widgets/workout_history.dart' show showWorkoutsSheet;
 import 'package:productivitwo_v1/widgets/workout_screens.dart' show showWorkoutHub;
+import '../gamification_flags.dart';
 
 const kSportAccent = Color(0xFFF07C4C);
 const _kGreen = Color(0xFF4CBF75);
@@ -235,8 +236,11 @@ class _SportSheetState extends State<SportSheet> {
           ]),
         ])),
         if (objective != null) ..._weight(cs, title, objective, sessions, now),
-        title('LE LENDEMAIN D\'UNE SÉANCE', '30 jours'),
-        _card(cs, _impactView(cs, impact)),
+        // Compare la part de Flemme : sans les modes, rien à comparer.
+        if (kMoodModesEnabled) ...[
+          title('LE LENDEMAIN D\'UNE SÉANCE', '30 jours'),
+          _card(cs, _impactView(cs, impact)),
+        ],
         title('8 SEMAINES EN CASES', 'une case par jour'),
         _card(cs, Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _Grid(days: days.where((d) => d.ymd.compareTo(_plus(mondayOf(today), -49)) >= 0).toList(), today: today),

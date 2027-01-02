@@ -12,6 +12,7 @@ import 'package:productivitwo_v1/utils/mode_colors.dart';
 import 'package:productivitwo_v1/utils/sleep_stats.dart';
 import 'package:productivitwo_v1/widgets/fiche.dart' show showFiche;
 import 'package:productivitwo_v1/widgets/mode_sheet.dart' show kRechargeBand, kRechargeColor, kRechargeInk;
+import '../gamification_flags.dart';
 
 const _kOk = Color(0xFF7FB2E8);
 const _kShort = Color(0xFFF0B44C);
@@ -306,7 +307,7 @@ class _SleepSheetState extends State<SleepSheet> {
     // Retour user 2026-11-01 : dire ce qu'on compare avant de dire ce qu'il manque.
     final intro = Text(
       'On compare tes journées qui suivent une nuit longue (≥ ${fmtNight(imp.longMin)}) à celles qui suivent une nuit '
-      'courte (< ${fmtNight(imp.shortMin)}) : ton élan, ton temps en Flemme, tes actions faites.',
+      'courte (< ${fmtNight(imp.shortMin)}) : ${kMoodModesEnabled ? 'ton élan, ton temps en Flemme, ' : ''}tes actions faites.',
       style: mute,
     );
     if (!imp.enough) {
@@ -331,7 +332,7 @@ class _SleepSheetState extends State<SleepSheet> {
         const SizedBox(width: 8),
         Expanded(child: _side(cs, 'Après < ${fmtNight(imp.shortMin)}', imp.short, _kShort)),
       ]),
-      if (imp.sentence != null)
+      if (kMoodModesEnabled && imp.sentence != null)
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Text(imp.sentence!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
@@ -366,9 +367,9 @@ class _SleepSheetState extends State<SleepSheet> {
           TextSpan(text: label, style: TextStyle(color: c, fontWeight: FontWeight.w800)),
           TextSpan(text: ' · ${s.days} j', style: TextStyle(color: cs.onSurface.withValues(alpha: .5))),
         ]), style: const TextStyle(fontSize: 12)),
-        line('élan moyen', s.elan == null ? '—' : s.elan!.toStringAsFixed(1).replaceAll('.', ','), s.elan == null ? null : s.elan! / 5,
+        if (kMoodModesEnabled) line('élan moyen', s.elan == null ? '—' : s.elan!.toStringAsFixed(1).replaceAll('.', ','), s.elan == null ? null : s.elan! / 5,
             modeChipColor(DayMode.normal, dark: dark)),
-        line('en Flemme', s.lowShare == null ? '—' : '${(s.lowShare! * 100).round()} %', s.lowShare, modeChipColor(DayMode.low, dark: dark)),
+        if (kMoodModesEnabled) line('en Flemme', s.lowShare == null ? '—' : '${(s.lowShare! * 100).round()} %', s.lowShare, modeChipColor(DayMode.low, dark: dark)),
         line('actions faites', '${s.actions.toStringAsFixed(s.actions >= 10 ? 0 : 1).replaceAll('.', ',')} / j', s.actions / 8, _kOk),
         line('journées parfaites', '${s.perfect}', null, _kOk),
       ]),
@@ -823,7 +824,7 @@ class _NightSheet extends StatelessWidget {
           )
         else
           Text('Rien de dit ce jour-là.', style: TextStyle(fontSize: 12.5, color: mute)),
-        if (elanDay?.mean != null) kv('élan moyen', elanDay!.mean!.toStringAsFixed(1).replaceAll('.', ',')),
+        if (kMoodModesEnabled && elanDay?.mean != null) kv('élan moyen', elanDay!.mean!.toStringAsFixed(1).replaceAll('.', ',')),
         kv('victoires sur la flemme', '$wins'),
         kv('actions faites', '$actions'),
       ],

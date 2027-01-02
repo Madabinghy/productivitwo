@@ -949,7 +949,7 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
             final a = widget.logic.state.activities.where((x) => x.id == id).firstOrNull;
             if (a != null) routinePlusWithUndo(context, widget.logic, a);
           },
-          pointElan: () => showModeSheet(context, widget.logic, badges: widget.center),
+          pointElan: !kMoodModesEnabled ? null : () => showModeSheet(context, widget.logic, badges: widget.center),
         ),
       );
 }

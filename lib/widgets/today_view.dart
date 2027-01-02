@@ -842,7 +842,7 @@ class TodayViewState extends State<TodayView> {
                   ..._parallelSection(cs, stakes),
                   // Recharge : la nuit hors des modes (matin avant le premier geste, soir au sommeil).
                   if (_on(AppModule.sleep)) ...[
-                    RechargeCard(logic: widget.logic),
+                    if (kMoodModesEnabled) RechargeCard(logic: widget.logic),
                     _bedtimeCard(),
                   ],
                   PendingRunCard(logic: widget.logic, badges: widget.badges),
@@ -1008,7 +1008,7 @@ class TodayViewState extends State<TodayView> {
           // des domaines, minimap tappable — uniquement sur Aujourd'hui.
           if (!_showTomorrow) _dayGauge(cs, now),
           // Les lanceurs en bas à gauche, face aux boutons flottants (proposition B, 2026-12-12).
-          if (!_showTomorrow && (_on(AppModule.modes) || _on(AppModule.planning))) _floatingLaunchers(cs),
+          if (kTodayLaunchersEnabled && !_showTomorrow && (_on(AppModule.modes) || _on(AppModule.planning))) _floatingLaunchers(cs),
         ],
       ),
     );
@@ -1089,8 +1089,10 @@ class TodayViewState extends State<TodayView> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -.3, color: cs.onSurface)),
         ),
-        const SizedBox(width: 8),
-        ModePill(logic: widget.logic, badges: widget.badges),
+        if (kMoodModesEnabled) ...[
+          const SizedBox(width: 8),
+          ModePill(logic: widget.logic, badges: widget.badges),
+        ],
       ]);
     }
     const sub = 'Prépare la journée de demain';
@@ -1109,7 +1111,7 @@ class TodayViewState extends State<TodayView> {
       // Lanceurs Guérilla et Offensive (2026-10-30, à la place de Badges et ORION : les badges restent sur la
       // tuile BADGES et l'onglet Objectifs, ORION dans le menu ⋯). Point = une session à reprendre.
       // Le mode du jour centré au-dessus des deux lanceurs (2026-10-30).
-      Column(mainAxisSize: MainAxisSize.min, children: [
+      if (kTodayLaunchersEnabled) Column(mainAxisSize: MainAxisSize.min, children: [
         if (!_showTomorrow) ...[
           ModePill(logic: widget.logic, badges: widget.badges),
           const SizedBox(height: 8),
