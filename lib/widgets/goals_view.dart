@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/project_placing.dart';
 import 'package:productivitwo_v1/widgets/project_placing_sheet.dart';
 import 'package:productivitwo_v1/utils/actions_logic.dart' show flowTaskOf, focusToday, isFolderProject, clientRoots, inClient, rootProjectOf, kFlowTaskId;
@@ -1218,7 +1219,8 @@ class _GoalsViewState extends State<GoalsView> {
 
   Future<void> _place(Project p, PlacedBlock? from) async {
     final io = _placing!, logic = widget.logic!;
-    final pick = await showPlacingSheet(context, title: p.title, today: _livedToday, nowMin: logic.livedNowMinNow, io: io, current: from);
+    final pick = await showPlacingSheet(context, title: p.title, today: _livedToday, nowMin: logic.livedNowMinNow, io: io, current: from,
+        colorOf: (b) => blockDomainColor(b, activities: widget.activities, projects: _projects, domains: domains));
     if (pick == null || !mounted) return;
     final to = ymdDashOf(pick.day), old = from?.block;
     final start = clockOf(pick.start);
