@@ -54,6 +54,7 @@ import 'package:productivitwo_v1/widgets/block_tray.dart';
 import 'package:productivitwo_v1/widgets/day_timeline_view.dart';
 import 'package:productivitwo_v1/widgets/gcal_settings_sheet.dart';
 import 'package:productivitwo_v1/widgets/focus_screen.dart';
+import 'package:productivitwo_v1/widgets/next_actions_section.dart' show showCreateActionOrProjectSheet;
 import 'package:productivitwo_v1/widgets/now_card.dart';
 import 'package:productivitwo_v1/widgets/now_coach_zone.dart';
 import 'package:productivitwo_v1/widgets/plan_day_screen.dart';
@@ -1540,6 +1541,7 @@ class TodayViewState extends State<TodayView> {
     final bc = widget.badges;
     final board = stakes ?? StakeBoard.empty;
     final today = focusToday(now);
+    final aimed = actionsTile(projects: widget.logic.currentProjects, activities: st.activeActivities, today: today, parole: _paroleToday());
     final projectTile = projectsTile(widget.logic.currentProjects, today, sessions: st.sessions, skipped: _projectSkipped);
     final hours = _showTomorrow || !_on(AppModule.analysis) ? null : _hoursNow(now);
     final badges = _on(AppModule.game) ? badgesTile(bc?.deck, board) : null;
@@ -1551,7 +1553,9 @@ class TodayViewState extends State<TodayView> {
         badges: badges,
         weld: badges == null ? null : _weldTile(badges, now),
         perfect: minimumTile(widget.logic) ?? perfectDayTile(bc?.todayFacts()),
-        actions: actionsTile(projects: widget.logic.currentProjects, activities: st.activeActivities, today: today, parole: _paroleToday()),
+        // Toujours là : c'est aussi par elle qu'on ajoute une action du jour (plus de bouton flottant).
+        actions: aimed ??
+            (widget.sync == null ? null : const DashTile(label: 'ACTIONS', value: '+ Ajouter', sub: 'une action à faire aujourd\'hui')),
         projects: kTodayNowEnabled ? projectTile : null,
         onProgram: _openProgramSheet,
         // La tuile Routines est retirée (2026-11-03) : Journée parfaite dit ce qui manque
@@ -1565,7 +1569,7 @@ class TodayViewState extends State<TodayView> {
         // La tuile Badges ouvre l'album (ce qui se joue ce soir y est en tête, 2026-11-01).
         onBadges: bc == null ? null : _openBadges,
         onPerfect: bc == null ? null : _openPerfectDaySheet,
-        onActions: _openFocusedActionsSheet,
+        onActions: aimed == null ? _addFocusedAction : _openFocusedActionsSheet,
         onProjects: () => _openProjectTile(projectTile?.targetId),
       ),
     ];
@@ -1927,6 +1931,19 @@ class TodayViewState extends State<TodayView> {
     return d == null || d.ids.length < kParoleMin ? null : d;
   }
 
+  /// Une action visée aujourd'hui, ou une création libre (projet, action sans jour).
+  Future<bool> _addFocusedAction() async {
+    final sync = widget.sync;
+    if (sync == null) return false;
+    void redraw() {
+      if (mounted) setState(() {});
+    }
+    final created = await showNewFocusedAction(context,
+        logic: widget.logic, sync: sync, onOther: () => showCreateActionOrProjectSheet(context, logic: widget.logic, sync: sync, onCreated: redraw));
+    if (created) redraw();
+    return created;
+  }
+
   void _openFocusedActionsSheet() {
     showFiche<void>(context, builder: (ctx, scroll) {
       return StatefulBuilder(builder: (ctx, setLocal) {
@@ -1995,7 +2012,7 @@ class TodayViewState extends State<TodayView> {
                 alignment: Alignment.centerLeft,
                 child: FilledButton.tonalIcon(
                   onPressed: () async {
-                    final created = await showNewFocusedAction(context, logic: widget.logic, sync: widget.sync!);
+                    final created = await _addFocusedAction();
                     if (created && ctx.mounted) setLocal(() {});
                   },
                   icon: const Icon(Icons.add, size: 18),

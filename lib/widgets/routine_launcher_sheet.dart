@@ -23,7 +23,7 @@ import 'package:productivitwo_v1/widgets/undo_snack.dart';
 const _kCatchUp = Color(0xFFFFB866);
 
 /// La liste des routines : rangée par domaine, ce qui reste à faire d'abord. Depuis le 2027-01-02 elle prend la
-/// place de la page Aujourd'hui (`TodaySwitch`) au lieu de s'ouvrir en feuille : lancer un chrono ou un minuteur
+/// place de la page (onglet Routines) au lieu de s'ouvrir en feuille : lancer un chrono ou un minuteur
 /// ne quitte pas la liste, le temps se lit sur la ligne. Tap = le compteur, appui long = les gestes rares.
 class RoutineLauncher extends StatefulWidget {
   final AppLogic logic;

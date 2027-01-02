@@ -187,6 +187,9 @@ class ActivityLauncher extends StatefulWidget {
 
   /// Ouvert sur l'objectif du moment : lui en tête, puis ses activités ; « Toutes les activités » montre le reste.
   final LauncherGoal? goal;
+
+  /// En pleine page (onglet Activités) : de l'air en haut, et en bas pour le bouton flottant.
+  final bool asPage;
   const ActivityLauncher({
     super.key,
     required this.logic,
@@ -198,6 +201,7 @@ class ActivityLauncher extends StatefulWidget {
     required this.onStop,
     required this.onNew,
     this.goal,
+    this.asPage = false,
   });
 
   @override
@@ -291,7 +295,8 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
       });
     }
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && logic.runningActivity() != null) setState(() {});
+      // Onglet caché : rien à redessiner.
+      if (mounted && logic.runningActivity() != null && TickerMode.getNotifier(context).value) setState(() {});
     });
   }
 
@@ -346,7 +351,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
 
     return ListView(
       controller: widget.scroll,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      padding: EdgeInsets.fromLTRB(16, widget.asPage ? 8 : 0, 16, widget.asPage ? 110 : 32),
       children: [
         Row(children: [
           const Text('Activités', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),

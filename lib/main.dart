@@ -35,12 +35,12 @@ import 'package:productivitwo_v1/utils/finances.dart' show parseFinances;
 import 'package:productivitwo_v1/utils/groceries.dart' show parseGroceries;
 import 'package:productivitwo_v1/utils/workouts.dart' show Workout, parseGym;
 import 'package:productivitwo_v1/utils/freedom.dart' show parseFreedoms;
-import 'package:productivitwo_v1/widgets/focused_action_create.dart' show showNewFocusedAction;
 import 'package:productivitwo_v1/widgets/deep_work_sheet.dart' show showDeepWorkSheet;
 import 'package:productivitwo_v1/utils/account_switch.dart';
 import 'package:productivitwo_v1/widgets/account_guard.dart';
-import 'package:productivitwo_v1/widgets/activity_fab.dart';
+import 'package:productivitwo_v1/widgets/stop_chrono_button.dart';
 import 'package:productivitwo_v1/widgets/activity_launcher_sheet.dart';
+import 'package:productivitwo_v1/widgets/routines_day_view.dart' show kRoutineAccent;
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
 import 'package:productivitwo_v1/widgets/activity_picker.dart';
 import 'package:productivitwo_v1/utils/reading_due.dart' show readingsDue;
@@ -90,8 +90,6 @@ import 'package:productivitwo_v1/utils/sync_state.dart';
 import 'package:productivitwo_v1/widgets/data_settings_sheet.dart';
 import 'package:productivitwo_v1/widgets/settings_group.dart';
 import 'package:productivitwo_v1/widgets/sync_status.dart';
-import 'package:productivitwo_v1/widgets/next_actions_section.dart'
-    show showCreateActionOrProjectSheet;
 import 'package:productivitwo_v1/widgets/routine_detail_sheet.dart';
 import 'package:productivitwo_v1/widgets/day_review_sheet.dart';
 import 'package:productivitwo_v1/widgets/domain_session_screen.dart';
@@ -136,7 +134,6 @@ import 'package:productivitwo_v1/widgets/orion_screen.dart';
 import 'package:productivitwo_v1/widgets/habit_count_sheet.dart';
 import 'package:productivitwo_v1/widgets/proposals_sheet.dart';
 import 'package:productivitwo_v1/routines_mode_store.dart';
-import 'package:productivitwo_v1/widgets/today_switch.dart';
 import 'package:productivitwo_v1/widgets/today_view.dart';
 import 'package:productivitwo_v1/web/assistant_engine.dart';
 import 'package:productivitwo_v1/web/assistant_widget.dart';
@@ -161,7 +158,7 @@ import 'package:productivitwo_v1/widgets/modules_sheet.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/widgets/ui_sounds_setting.dart';
 
-enum _Tab { dashboard, projets, aujourdhui, actions, stats }
+enum _Tab { dashboard, projets, routines, activites, aujourdhui, actions, stats }
 
 class MiniRingThick extends StatelessWidget {
   const MiniRingThick({
@@ -2036,17 +2033,20 @@ class _AppRootState extends State<AppRoot>
   String? selectedDomainId;
   TimeScope scope = TimeScope.day;
   Timer? _heartbeat;
-  _Tab _tab = _Tab.aujourdhui;
+  /// L'onglet d'arrivée : Aujourd'hui, ou Routines si c'est là qu'on était resté (`RoutinesModeStore`).
+  _Tab _tab = RoutinesModeStore.on ? _Tab.routines : _Tab.aujourdhui;
+
+  /// Routines et Activités ne se construisent qu'à leur première ouverture, puis restent (défilement, recherche).
+  final _opened = <_Tab>{};
   // Onglet unique Aujourd'hui (handoff iOS 2026-09, PR 2) : toute navigation
   // « vers Maintenant » atterrit ici, carte MAINTENANT en tête.
   final _todayKey = GlobalKey<TodayViewState>();
   final _lifeKey = GlobalKey<LifeViewState>();
-  /// Aujourd'hui montre la liste des routines à la place de la page (2027-01-02, `TodaySwitch`). Le choix
-  /// reste jusqu'au prochain geste, app fermée comprise.
-  bool _routinesMode = RoutinesModeStore.on;
-  void _setRoutinesMode(bool v) {
-    setState(() => _routinesMode = v);
-    RoutinesModeStore.save(v);
+
+  /// Un onglet choisi par la personne : rester dans Routines est retenu, app fermée comprise.
+  void _openTab(_Tab t) {
+    setState(() => _tab = t);
+    RoutinesModeStore.save(t == _Tab.routines);
   }
 
   _Tab _goNowTab() {
@@ -4023,14 +4023,13 @@ class _AppRootState extends State<AppRoot>
   /// index — seule la barre change.
   // « Stats » = l'ancien Accueil (tableau de bord), promu onglet principal :
   // les stats de temps sont un moteur d'ouverture de l'app (constat user).
-  // Ordre de la barre (demande user 2026-10) : Actions AVANT Aujourd'hui,
-  // l'onglet d'arrivée reste tout à droite.
+  // Cinq onglets (2027-01-02, demande user) : Aujourd'hui, l'onglet d'arrivée, reste tout à droite.
   List<_Tab> get _visibleTabs => _state?.hideProjectsTab == true
       // « Ma vie » (2026-11-01) : Objectifs + Domaines fusionnés en un onglet.
-      // 3 onglets (2026-11-01) : les actions vivent dans Projets ; sans
+      // Les actions vivent dans Projets ; sans
       // l'onglet Projets, l'onglet Actions revient.
-      ? const [_Tab.dashboard, _Tab.actions, _Tab.aujourdhui]
-      : const [_Tab.dashboard, _Tab.projets, _Tab.aujourdhui];
+      ? const [_Tab.dashboard, _Tab.actions, _Tab.routines, _Tab.activites, _Tab.aujourdhui]
+      : const [_Tab.dashboard, _Tab.projets, _Tab.routines, _Tab.activites, _Tab.aujourdhui];
 
   int _tabIndex(_Tab t) {
     switch (t) {
@@ -4038,11 +4037,14 @@ class _AppRootState extends State<AppRoot>
       case _Tab.projets:     return 1;
       case _Tab.aujourdhui:  return 2;
       case _Tab.actions:     return 3;
+      case _Tab.routines:    return 4;
+      case _Tab.activites:   return 5;
       case _Tab.stats:       return 0; // fusionné dans Ma vie
     }
   }
 
   Widget _buildBody(BuildContext context) {
+    _opened.add(_tab);
     // Le focus de tâche (« Maintenant ») ne survit que tant que SON activité
     // tourne (ou qu'un décompte est actif). Sinon — session arrêtée par
     // n'importe quel bouton, étoile décochée, app relancée, OU lancement d'une
@@ -4152,12 +4154,7 @@ class _AppRootState extends State<AppRoot>
             },
           )),
           // Onglet Aujourd'hui : programme du jour + planif du lendemain.
-          _TabFreeze(active: active == 2, child: TodaySwitch(
-            routines: _routinesMode,
-            onChanged: _setRoutinesMode,
-            count: () => RoutineLauncher.countOf(logic),
-            routinesPage: _routinesPage(context),
-            today: _TabFreeze(active: active == 2 && !_routinesMode, child: TodayView(
+          _TabFreeze(active: active == 2, child: TodayView(
             onOpenCoach: _openCoachSpace,
             key: _todayKey,
             logic: logic,
@@ -4167,7 +4164,7 @@ class _AppRootState extends State<AppRoot>
             onOpenSource: _openBlockSource,
             // L'auto-scroll « maintenant » attend la 1ʳᵉ ouverture VISIBLE
             // (l'IndexedStack construit l'onglet dès le lancement).
-            visible: _tab == _Tab.aujourdhui && !_routinesMode,
+            visible: _tab == _Tab.aujourdhui,
             // Carte MAINTENANT en tête (handoff iOS 2026-09, PR 1).
             focusProject: _focusProject,
             focusTask: _focusTask,
@@ -4197,9 +4194,9 @@ class _AppRootState extends State<AppRoot>
               logic.stopActive(notify: false);
               setState(() {});
             },
-            onOpenRoutines: () => _showRoutines(),
-            onOpenActivities: () => _showLaunchActivitySheet(context),
-            onOpenGoal: (h, g) => _showLaunchActivitySheet(context, goal: (hours: h, priority: g)),
+            onOpenRoutines: () => _openTab(_Tab.routines),
+            onOpenActivities: () => _openTab(_Tab.activites),
+            onOpenGoal: (h, g) => _showGoalActivities(context, (hours: h, priority: g)),
             onOpenActions: () => setState(() => _tab = _visibleTabs.contains(_Tab.projets) ? _Tab.projets : _Tab.actions),
             onOpenProjects: _state?.hideProjectsTab == true ? null : () => setState(() => _tab = _Tab.projets),
             onOpenTask: (project, task) => showProjectSheet(
@@ -4230,13 +4227,13 @@ class _AppRootState extends State<AppRoot>
                 _focusTask = null;
               });
             },
-          )))),
+          )),
           // Onglet « Actions » (index 3) : liste GTD par projet + contexte du
           // moment — remplace « Projets » quand le Gantt est en retrait.
           _TabFreeze(active: active == 3, child: ActionsView(logic: logic)),
-          // Onglet « Stats » (index 4) : l'ancien Accueil (tableau de bord),
-          // promu onglet principal — jauges, temps, domaines, retards.
-          const SizedBox.shrink(), // Domaines : fusionné dans Ma vie (2026-11-01)
+          // Onglets Routines et Activités (2027-01-02) : leurs listes en pleine page.
+          _TabFreeze(active: active == 4, child: _opened.contains(_Tab.routines) ? _routinesPage(context) : const SizedBox.shrink()),
+          _TabFreeze(active: active == 5, child: _opened.contains(_Tab.activites) ? _activitiesPage(context) : const SizedBox.shrink()),
         ],
     );
   }
@@ -4282,48 +4279,67 @@ class _AppRootState extends State<AppRoot>
 
   // ---------- UI ----------
 
-  /// Lanceur d'activités (FAB) : `widgets/activity_launcher_sheet.dart`.
-  Future<void> _showLaunchActivitySheet(BuildContext context, {LauncherGoal? goal}) {
-    return showActivityLauncher(
-      context,
-      logic: logic,
-      goal: goal,
-      onStart: (a) {
-        logic.start(a.id);
-        logic.rev.value++;
-        setState(() => _tab = _goNowTab());
-      },
-      onStartTimed: (a, m) {
-        logic.start(a.id);
-        _startCountdown(m, a.name);
-        setState(() => _tab = _goNowTab());
-      },
-      onDeepWork: (a) => showDeepWorkSheet(
+  /// Les activités de l'objectif du moment, en feuille : en lancer une ramène à Aujourd'hui.
+  Future<void> _showGoalActivities(BuildContext context, LauncherGoal goal) => showActivityLauncher(
+        context,
+        logic: logic,
+        goal: goal,
+        onStart: (a) => _startFromLauncher(a, toNow: true),
+        onStartTimed: (a, m) => _startFromLauncher(a, minutes: m, toNow: true),
+        onDeepWork: (a) => _deepWorkFromLauncher(a, toNow: true),
+        onOpenFiche: _ficheFromLauncher,
+        onStop: _stopFromLauncher,
+        onNew: () => _createActivityDialog(domainId: null, isHabit: false),
+      );
+
+  /// L'onglet Activités : le lanceur en pleine page ; un chrono lancé n'en fait pas sortir.
+  Widget _activitiesPage(BuildContext context) => ActivityLauncher(
+        logic: logic,
+        asPage: true,
+        onStart: _startFromLauncher,
+        onStartTimed: (a, m) => _startFromLauncher(a, minutes: m),
+        onDeepWork: _deepWorkFromLauncher,
+        onOpenFiche: _ficheFromLauncher,
+        onStop: _stopFromLauncher,
+        onNew: () => _createActivityDialog(domainId: null, isHabit: false),
+      );
+
+  void _startFromLauncher(Activity a, {int? minutes, bool toNow = false}) {
+    // Un minuteur lancé pour autre chose ne doit pas sonner sur ce chrono.
+    if (_countdownEndsAt != null) _cancelCountdown();
+    logic.start(a.id);
+    if (minutes != null) _startCountdown(minutes, a.name);
+    logic.rev.value++;
+    setState(() {
+      if (toNow) _tab = _goNowTab();
+    });
+  }
+
+  void _deepWorkFromLauncher(Activity a, {bool toNow = false}) => showDeepWorkSheet(
         context,
         logic: logic,
         sync: _sync,
         date: logic.livedTodayYmd,
         preferActivityId: a.id,
-        onLaunch: (b) => _launchScheduledBlock(b, goToNow: true),
-      ),
-      onOpenFiche: (a) async {
-        await _openActivitySheet(a);
-        if (mounted) setState(() {});
-      },
-      onStop: () async {
-        _cancelCountdown();
-        final (_, name, delta) = await logic.stopActiveWithAdjustment();
-        if (!mounted) return;
-        setState(() {});
-        if (delta != null && delta > 0 && name != null) {
-          ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
-            content: Text('Objectif ajusté : $name +${delta}min'),
-            duration: const Duration(seconds: 3),
-          ));
-        }
-      },
-      onNew: () => _createActivityDialog(domainId: null, isHabit: false),
-    );
+        onLaunch: (b) => _launchScheduledBlock(b, goToNow: toNow),
+      );
+
+  Future<void> _ficheFromLauncher(Activity a) async {
+    await _openActivitySheet(a);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _stopFromLauncher() async {
+    _cancelCountdown();
+    final (_, name, delta) = await logic.stopActiveWithAdjustment();
+    if (!mounted) return;
+    setState(() {});
+    if (delta != null && delta > 0 && name != null) {
+      ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
+        content: Text('Objectif ajusté : $name +${delta}min'),
+        duration: const Duration(seconds: 3),
+      ));
+    }
   }
 
   Future<void> _createRoutineFromNow(BuildContext context) async {
@@ -4485,74 +4501,6 @@ class _AppRootState extends State<AppRoot>
     }
   }
 
-  Future<void> _showCaptureSheet(BuildContext context) async {
-    final ctrl = TextEditingController();
-    final submitted = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    Icon(Icons.lightbulb_outline,
-                        color: Colors.amber.shade600, size: 20),
-                    const SizedBox(width: 8),
-                    Text('Capturer une idée',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold,
-                            color: Theme.of(ctx).colorScheme.onSurface)),
-                  ]),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    maxLines: 3,
-                    minLines: 1,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      hintText: 'Ton idée, note rapide...',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
-                    ),
-                    onSubmitted: (_) => Navigator.pop(ctx, true),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.send_outlined, size: 16),
-                      label: const Text('Capturer'),
-                      onPressed: () => Navigator.pop(ctx, true),
-                      style: FilledButton.styleFrom(
-                          backgroundColor: Colors.amber.shade600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    final text = ctrl.text.trim();
-    if (submitted == true && text.isNotEmpty) {
-      final item = CaptureItem(text: text, createdAt: DateTime.now());
-      await _sync.saveCaptureItem(item);
-    }
-    ctrl.dispose();
-  }
-
   /// Minutes de sommeil des 7 dernières nuits (ancien → récent) + cible.
   /// Nuit attribuée au jour du RÉVEIL (fin de session) ; activités retenues :
   /// domaine « Sommeil » ou nom contenant « sommeil ».
@@ -4567,81 +4515,22 @@ class _AppRootState extends State<AppRoot>
     );
   }
 
-  bool _shouldShowFab() {
-    return _tab == _Tab.dashboard || _tab == _Tab.aujourdhui;
+  /// Le SEUL bouton flottant (2027-01-02, demande user) : arrêter le chrono en cours, sur tous les onglets.
+  Widget? _buildFab() {
+    final running = logic.runningActivity();
+    if (running == null) return null;
+    final open = logic.state.sessions.where((s) => s.endAt == null && !s.deleted && s.activityId == running.id).firstOrNull;
+    return StopChronoButton(name: running.name, since: open?.startAt, onStop: _stopFromFab);
   }
 
-  Widget _buildFab() {
-    // RANGÉE horizontale (ergonomie pouce) : la pile verticale masquait le
-    // contenu. Capture (GTD), créer action/projet, routine, ▶ activité.
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      // Alignés en bas : le petit ■ posé au-dessus du ▶ pendant un chrono ne fait pas remonter les autres.
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        // Les trois petits boutons restent centrés sur le ▶ (56 px), comme avant.
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-        // Dans la liste des routines : revenir et lancer une activité, rien d'autre (2027-01-02, demande user).
-        if (!_onRoutines) ...[
-        FloatingActionButton(
-          heroTag: 'fab_capture',
-          mini: true,
-          tooltip: 'Capturer une idée',
-          backgroundColor: Colors.amber.shade600,
-          foregroundColor: Colors.white,
-          onPressed: () => _showCaptureSheet(context),
-          child: const Icon(Icons.lightbulb_outline, size: 20),
-        ),
-        const SizedBox(width: 10),
-        FloatingActionButton(
-          heroTag: 'fab_create_action',
-          mini: true,
-          tooltip: _tab == _Tab.aujourdhui ? 'Action à faire aujourd\'hui' : 'Créer une action ou un projet',
-          // Depuis Aujourd'hui : l'action est visée aujourd'hui (2026-10-30) ;
-          // ailleurs, la création libre (action ou projet).
-          onPressed: () {
-            void createFree() => showCreateActionOrProjectSheet(
-                  context,
-                  logic: logic,
-                  sync: _sync,
-                  onCreated: () {
-                    if (mounted) setState(() {});
-                  },
-                );
-            if (_tab != _Tab.aujourdhui) return createFree();
-            showNewFocusedAction(context, logic: logic, sync: _sync, onOther: createFree).then((ok) {
-              if (ok && mounted) setState(() {});
-            });
-          },
-          child: const Icon(Icons.add_task, size: 20),
-        ),
-        const SizedBox(width: 10),
-        ],
-        FloatingActionButton(
-          heroTag: 'fab_now_routine',
-          mini: true,
-          tooltip: _onRoutines ? 'Revenir à Aujourd\'hui' : 'Mes routines',
-          foregroundColor: _onRoutines ? Colors.white : null,
-          backgroundColor: _onRoutines ? const Color(0xFF1B8A64) : null,
-          onPressed: _onRoutines ? () => _setRoutinesMode(false) : _showRoutines,
-          child: Icon(_onRoutines ? Icons.gps_fixed : Icons.repeat_rounded),
-        ),
-        const SizedBox(width: 10),
-          ]),
-        ),
-        // ▶ ouvre toujours le lanceur ; pendant un chrono, un petit ■ au-dessus l'arrête (2026-11-20).
-        ActivityFab(
-          runningName: logic.runningActivity()?.name,
-          onLaunch: () => _showLaunchActivitySheet(context),
-          onStop: _stopFromFab,
-        ),
-      ],
-    );
+  /// Ce qui reste à faire dans les routines, sur l'icône de leur onglet.
+  Widget _routinesIcon() {
+    const icon = Icon(Icons.repeat_rounded);
+    final n = RoutineLauncher.countOf(logic).left;
+    return n == 0 ? icon : Badge.count(count: n, backgroundColor: kRoutineAccent, textColor: const Color(0xFF2B1608), child: icon);
   }
 
-  /// Le petit ■ au-dessus du bouton flottant : arrête le chrono en cours, et dit ce qui s'arrête.
+  /// Arrête le chrono en cours, et dit ce qui s'arrête.
   void _stopFromFab() {
     final name = logic.runningActivity()?.name;
     _cancelCountdown();
@@ -4775,22 +4664,17 @@ class _AppRootState extends State<AppRoot>
     );
   }
 
-  bool get _onRoutines => _tab == _Tab.aujourdhui && _routinesMode;
-
-  /// Le bouton flottant des routines : leur liste prend la place d'Aujourd'hui.
-  void _showRoutines() {
-    _tab = _Tab.aujourdhui;
-    _setRoutinesMode(true);
-  }
-
   Widget _routinesPage(BuildContext context) => RoutineLauncher(
         logic: logic,
         sync: _sync,
-        bottomPadding: 120,
+        bottomPadding: 110,
         countdownEndsAt: _countdownEndsAt,
         countdownRoutineId: _countdownRoutineId,
         onStop: _stopFromFab,
-        onBack: () => _setRoutinesMode(false),
+        onBack: () {
+          _openTab(_Tab.aujourdhui);
+          _todayKey.currentState?.scrollToTop();
+        },
         onNew: () async {
           await _createRoutineFromNow(context);
           if (mounted) setState(() {});
@@ -5150,15 +5034,19 @@ class _AppRootState extends State<AppRoot>
             ? _visibleTabs.indexOf(_tab)
             : 0,
         onTap: (i) {
-          final tapped = _visibleTabs[i];
-          setState(() => _tab = tapped);
+          _openTab(_visibleTabs[i]);
+        },
+        // Routines et Activités gardent leur couleur, comme leurs pages.
+        selectedItemColor: switch (_tab) {
+          _Tab.routines => kRoutineAccent,
+          _Tab.activites => const Color(0xFF8FC9F7),
+          _ => null,
         },
         type: BottomNavigationBarType.fixed,
-        // 5 onglets (Maintenant fusionné dans Aujourd'hui) : les libellés
-        // tiennent à nouveau, y compris sur iPhone SE.
+        // Cinq libellés côte à côte : un peu plus petits sur un écran étroit.
         showUnselectedLabels: true,
-        selectedFontSize: 11,
-        unselectedFontSize: 11,
+        selectedFontSize: MediaQuery.sizeOf(context).width < 350 ? 9.5 : 10.5,
+        unselectedFontSize: MediaQuery.sizeOf(context).width < 350 ? 9.5 : 10.5,
         items: [
           for (final t in _visibleTabs)
             switch (t) {
@@ -5174,6 +5062,11 @@ class _AppRootState extends State<AppRoot>
                   icon: Icon(Icons.account_tree_outlined),
                   activeIcon: Icon(Icons.account_tree),
                   label: 'Projets'),
+              _Tab.routines => BottomNavigationBarItem(icon: _routinesIcon(), label: 'Routines'),
+              _Tab.activites => const BottomNavigationBarItem(
+                  icon: Icon(Icons.play_circle_outline_rounded),
+                  activeIcon: Icon(Icons.play_circle_rounded),
+                  label: 'Activités'),
               _Tab.aujourdhui => const BottomNavigationBarItem(
                   icon: Icon(Icons.gps_not_fixed),
                   activeIcon: Icon(Icons.gps_fixed),
@@ -5188,7 +5081,7 @@ class _AppRootState extends State<AppRoot>
         ],
       ),
 
-      floatingActionButton: _shouldShowFab() ? _buildFab() : null,
+      floatingActionButton: _buildFab(),
         ),
         // Confetti par-dessus tout
         Align(
