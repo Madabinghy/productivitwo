@@ -4749,9 +4749,7 @@ class _AppRootState extends State<AppRoot>
         ],
       ),
 
-      // Dans Routines, à gauche : à droite il cacherait les − et + des lignes.
-      floatingActionButtonLocation:
-          _tab == _Tab.routines ? FloatingActionButtonLocation.startFloat : FloatingActionButtonLocation.endFloat,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
 
       bottomNavigationBar: BottomNavigationBar(
