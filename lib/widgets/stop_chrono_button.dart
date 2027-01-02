@@ -1,20 +1,46 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:productivitwo_v1/app_font.dart';
 
-/// Le seul bouton flottant de l'app (2027-01-02) : pendant un chrono, son activité, son temps, et un tap l'arrête.
-class StopChronoButton extends StatefulWidget {
+/// Le seul bouton flottant de l'app (2027-01-02) : un petit ■ qui arrête le chrono. Le nom et le temps sont dans la bande ([RunningBand]).
+class StopChronoButton extends StatelessWidget {
   final String name;
-  final DateTime? since;
   final VoidCallback onStop;
-  const StopChronoButton({super.key, required this.name, required this.since, required this.onStop});
+  const StopChronoButton({super.key, required this.name, required this.onStop});
 
   @override
-  State<StopChronoButton> createState() => _StopChronoButtonState();
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return FloatingActionButton.small(
+      key: const ValueKey('fab-stop-activity'),
+      heroTag: 'fab_stop_activity',
+      tooltip: 'Arrêter $name',
+      backgroundColor: cs.error,
+      foregroundColor: cs.onError,
+      onPressed: onStop,
+      child: const Icon(Icons.stop_rounded),
+    );
+  }
 }
 
-class _StopChronoButtonState extends State<StopChronoButton> {
+/// Ce qui tourne, en haut de chaque onglet : le nom, le temps, et un ■ qui l'arrête.
+class RunningBand extends StatefulWidget {
+  final String name;
+  final DateTime? since;
+
+  /// Fin d'un minuteur : tant qu'elle n'est pas passée, la bande dit le temps qui reste, avec un petit minuteur.
+  final DateTime? endsAt;
+  final VoidCallback onStop;
+
+  /// Couleur du domaine de l'activité.
+  final Color? color;
+  const RunningBand({super.key, required this.name, required this.since, this.endsAt, required this.onStop, this.color});
+
+  @override
+  State<RunningBand> createState() => _RunningBandState();
+}
+
+class _RunningBandState extends State<RunningBand> {
   late final Timer _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
 
   @override
@@ -38,31 +64,36 @@ class _StopChronoButtonState extends State<StopChronoButton> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      label: 'Arrêter ${widget.name}',
-      excludeSemantics: true,
-      onTap: widget.onStop,
-      child: FloatingActionButton.extended(
-        key: const ValueKey('fab-stop-activity'),
-        heroTag: 'fab_stop_activity',
-        backgroundColor: cs.error,
-        foregroundColor: cs.onError,
-        onPressed: widget.onStop,
-        icon: const Icon(Icons.stop_rounded),
-        label: Row(mainAxisSize: MainAxisSize.min, children: [
-          // Un nom long se coupe, le temps reste entier.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .42),
-            child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: kAppFont, fontWeight: FontWeight.w700)),
-          ),
-          if (widget.since != null) ...[
-            const SizedBox(width: 8),
-            Text(_clock(DateTime.now().difference(widget.since!)),
-                style: TextStyle(fontFamily: kAppFont, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
-          ],
-        ]),
-      ),
+    final now = DateTime.now();
+    final left = widget.endsAt?.difference(now);
+    final counting = left != null && left > Duration.zero;
+    final shown = counting ? left : (widget.since == null ? null : now.difference(widget.since!));
+    final c = widget.color ?? cs.primary;
+    return Container(
+      color: c.withValues(alpha: .18),
+      padding: const EdgeInsets.only(left: 16),
+      child: Row(children: [
+        Icon(Icons.circle, size: 8, color: c),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(widget.name,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: cs.onSurface)),
+        ),
+        if (shown != null) ...[
+          const SizedBox(width: 8),
+          if (counting) ...[Icon(Icons.timer_outlined, size: 15, color: cs.onSurface), const SizedBox(width: 3)],
+          Text(_clock(shown),
+              style: TextStyle(
+                  fontSize: 13.5, fontWeight: FontWeight.w800, color: cs.onSurface, fontFeatures: const [FontFeature.tabularFigures()])),
+        ],
+        // Toute la hauteur de la bande est touchable, pas seulement le carré.
+        IconButton(
+          key: const ValueKey('band-stop-activity'),
+          tooltip: 'Arrêter ${widget.name}',
+          onPressed: widget.onStop,
+          icon: Icon(Icons.stop_rounded, color: cs.error),
+        ),
+      ]),
     );
   }
 }

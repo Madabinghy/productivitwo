@@ -1428,294 +1428,6 @@ class _RunningChipAppBarState extends State<RunningChipAppBar> {
   }
 }
 
-class RunningActivityBanner extends StatefulWidget {
-  final AppState? state;
-  final AppLogic logic;
-  final VoidCallback? onTap;
-  final DateTime? countdownEndsAt;
-
-  const RunningActivityBanner({
-    super.key,
-    required this.state,
-    required this.logic,
-    this.onTap,
-    this.countdownEndsAt,
-  });
-
-  @override
-  State<RunningActivityBanner> createState() => _RunningActivityBannerState();
-}
-
-class _RunningActivityBannerState extends State<RunningActivityBanner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse;
-  Timer? _clock;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    _clock?.cancel();
-    super.dispose();
-  }
-
-  String _fmt(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return h > 0 ? '${h}h $m:$s' : '$m:$s';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final st = widget.state;
-    if (st == null) return const SizedBox.shrink();
-
-    final session = st.sessions.lastWhereOrNull((s) => s.endAt == null);
-    if (session == null) return const SizedBox.shrink();
-
-    final activity = st.activities.firstWhereOrNull(
-            (a) => a.id == session.activityId) ??
-        Activity(domainId: '', name: 'Activité', habitTarget: 1);
-
-    final elapsed = DateTime.now().difference(session.startAt);
-    final cs = Theme.of(context).colorScheme;
-    final bandColor = domainColor(activity.domainId, st.activeDomains) ?? cs.primary;
-
-    // Countdown : calcul du temps restant
-    final endsAt = widget.countdownEndsAt;
-    final remaining = endsAt != null ? endsAt.difference(DateTime.now()) : null;
-    final isCountdown = remaining != null && remaining > Duration.zero;
-    final timeColor = isCountdown
-        ? (remaining.inSeconds < 60 ? Colors.red.shade400 : Colors.orange.shade600)
-        : bandColor;
-
-    return GestureDetector(
-      onTap: widget.onTap,
-      child: Container(
-        height: 38,
-        color: bandColor.withOpacity(0.18),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            AnimatedBuilder(
-              animation: _pulse,
-              builder: (_, __) => Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: bandColor.withOpacity(0.4 + 0.6 * _pulse.value),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                activity.name,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (isCountdown)
-              Icon(Icons.timer_outlined, size: 13, color: timeColor),
-            if (isCountdown) const SizedBox(width: 4),
-            Text(
-              isCountdown ? _fmt(remaining) : _fmt(elapsed),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: timeColor,
-              ),
-            ),
-            const SizedBox(width: 12),
-            GestureDetector(
-              onTap: () async {
-                final (_, name, delta) =
-                    await widget.logic.stopActiveWithAdjustment();
-                setState(() {});
-                if (delta != null && delta > 0 && name != null && mounted) {
-                  ScaffoldMessenger.of(context).showClosingSnackBar(SnackBar(
-                    content: Text('Objectif ajusté : $name +${delta}min'),
-                    duration: const Duration(seconds: 3),
-                  ));
-                }
-              },
-              child: Icon(Icons.stop_rounded,
-                  size: 20, color: bandColor),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class RunningBannerGlobal extends StatefulWidget {
-  final AppState? state; // mets ton vrai type
-  final AppLogic logic; // mets ton vrai type
-
-  const RunningBannerGlobal({
-    super.key,
-    required this.state,
-    required this.logic,
-  });
-
-  @override
-  State<RunningBannerGlobal> createState() => _RunningBannerGlobalState();
-}
-
-class _RunningBannerGlobalState extends State<RunningBannerGlobal> {
-  Timer? _t;
-
-  @override
-  void initState() {
-    super.initState();
-    _ensureTicking();
-  }
-
-  @override
-  void didUpdateWidget(covariant RunningBannerGlobal oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _ensureTicking(); // démarre/stoppe selon présence d'une session
-  }
-
-  void _ensureTicking() {
-    final st = widget.state;
-    final hasRunning = st != null && st.sessions.any((x) => x.endAt == null);
-
-    if (hasRunning) {
-      _t ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        setState(() {}); // rebuild seulement CE widget
-      });
-    } else {
-      _t?.cancel();
-      _t = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  String _fmt(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final sec = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return h > 0 ? "${h}h ${m}m ${sec}s" : "${m}m ${sec}s";
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final st = widget.state;
-    if (st == null) return const SizedBox.shrink();
-
-    final activeSessions = st.sessions.where((x) => x.endAt == null).toList();
-    if (activeSessions.isEmpty) return const SizedBox.shrink();
-
-    final s = activeSessions.last;
-
-    final a = st.activities.firstWhere(
-      (x) => x.id == s.activityId,
-      orElse: () => Activity(domainId: '', name: 'Activité', habitTarget: 1),
-    );
-
-    final dur = DateTime.now().difference(s.startAt);
-    final domainCol = domainColor(a.domainId, st.activeDomains);
-    final runColor = domainCol ?? Colors.green;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 84),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: runColor.withOpacity(0.10),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: runColor.withOpacity(0.25), width: 1),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(Icons.play_arrow_rounded, color: runColor, size: 24),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    a.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 16),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    "En cours depuis",
-                    style: TextStyle(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withOpacity(0.75),
-                      fontSize: 13,
-                    ),
-                  ),
-                  Text(
-                    _fmt(dur),
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 104,
-              height: 40,
-              child: FilledButton.icon(
-                onPressed: () =>
-                    widget.logic.stopActive(), // pas besoin de setState ici
-                icon: const Icon(Icons.stop, size: 18),
-                label: const Text("Stop"),
-                style: FilledButton.styleFrom(
-                  backgroundColor: runColor,
-                  foregroundColor: Colors.white,
-                  shape: const StadiumBorder(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Bouton doré « Challenge me » en tête du lanceur d'activité.
 /// Feuille « Modifier la session » (début, fin, activité, bloc du programme,
 /// suppression), partagée par « Dernières 24 h » et la fiche activité.
@@ -4515,13 +4227,23 @@ class _AppRootState extends State<AppRoot>
     );
   }
 
-  /// Le SEUL bouton flottant (2027-01-02, demande user) : arrêter le chrono en cours, sur tous les onglets.
-  Widget? _buildFab() {
-    final running = logic.runningActivity();
-    if (running == null) return null;
-    final open = logic.state.sessions.where((s) => s.endAt == null && !s.deleted && s.activityId == running.id).firstOrNull;
-    return StopChronoButton(name: running.name, since: open?.startAt, onStop: _stopFromFab);
-  }
+  /// Ce qui tourne (2027-01-02, demandes user) : la bande en haut de tous les onglets, et un petit ■ flottant, sauf dans Routines
+  /// où il cacherait les − / + des lignes. Relu à chaque seconde : le minuteur change sans redessiner la page.
+  Widget _runningChrono({required bool band}) => ValueListenableBuilder<int>(
+        valueListenable: _tick,
+        builder: (_, __, ___) {
+          final running = logic.runningActivity();
+          if (running == null || (!band && _tab == _Tab.routines)) return const SizedBox.shrink();
+          if (!band) return StopChronoButton(name: running.name, onStop: _stopFromFab);
+          return RunningBand(
+            name: running.name,
+            since: logic.state.sessions.where((s) => s.endAt == null && !s.deleted && s.activityId == running.id).firstOrNull?.startAt,
+            endsAt: _countdownEndsAt,
+            onStop: _stopFromFab,
+            color: domainColor(running.domainId, logic.state.activeDomains),
+          );
+        },
+      );
 
   /// Ce qui reste à faire dans les routines, sur l'icône de leur onglet.
   Widget _routinesIcon() {
@@ -4993,37 +4715,10 @@ class _AppRootState extends State<AppRoot>
               ),
             ),
           if (!_authLost) SyncBanner(onOpen: _openSyncSheet),
-          ValueListenableBuilder<int>(
-            valueListenable: _tick,
-            builder: (_, __, ___) {
-              final running = logic.runningActivity();
-              if (running == null) return const SizedBox.shrink();
-              return RunningActivityBanner(
-                state: _state,
-                logic: logic,
-                countdownEndsAt: _countdownEndsAt,
-                onTap: () => setState(() => _tab = _goNowTab()),
-              );
-            },
-          ),
+          _runningChrono(band: true),
           Expanded(child: _buildBody(context)),
         ],
       ),
-      /* Stack(
-        children: [
-          Padding(
-            padding: EdgeInsets.only(top: _hasRunningSession ? 92.0 : 0.0),
-            child: _buildBody(context),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: SafeArea(
-              bottom: false,
-              child: _runningBannerGlobal(),
-            ),
-          ),
-        ],
-      ), */
 
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
 
@@ -5081,7 +4776,7 @@ class _AppRootState extends State<AppRoot>
         ],
       ),
 
-      floatingActionButton: _buildFab(),
+      floatingActionButton: _runningChrono(band: false),
         ),
         // Confetti par-dessus tout
         Align(

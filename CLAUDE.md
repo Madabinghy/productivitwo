@@ -3439,14 +3439,16 @@ feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le
 `clearSnooze` lève les deux. Confirmation avec « Annuler » dans la feuille même, puis « Cachées · n » repliée en bas du lanceur (« Remettre »).
 La « pause jusqu'à » de la fiche masque toujours sans geler.
 
-## Cinq onglets en bas, un seul bouton flottant (2027-01-02, maquette validée, mobile)
+## Cinq onglets en bas, une bande et un petit ■ (2027-01-02, maquette validée, mobile)
 
 Organisation · Projets · Routines · Activités · Aujourd'hui (toujours tout à droite ; Actions à la place de Projets avec `hideProjectsTab`). REMPLACE la
 bascule « Aujourd'hui | Routines », la feuille du lanceur d'activités et tous les boutons flottants décrits ailleurs. ROUTINES (`RoutineLauncher`) et
 ACTIVITÉS (`ActivityLauncher(asPage: true)`) sont des pages : lancer un chrono ou un minuteur n'en fait JAMAIS sortir ; une routine tenue garde son ✓ un
 instant puis se replie. L'icône Routines porte ce qui reste à faire. Rester dans Routines est retenu, app fermée comprise (`RoutinesModeStore`, écrit
-seulement par `_openTab` = un choix de la personne). Un SEUL bouton flottant, sur tous les onglets et seulement pendant un chrono : « ■ Louange 01:15 »
-(`StopChronoButton`) ; ne pas en remettre d'autre. Les anciens boutons : noter une idée = l'ampoule de la barre du haut ; une action du jour = la tuile
+seulement par `_openTab` = un choix de la personne). Pendant un chrono : la BANDE en haut de tous les onglets dit
+ce qui tourne et son temps (`RunningBand` ; le temps qui RESTE pendant un minuteur), et un petit ■ flottant l'arrête (`StopChronoButton`, sans nom,
+trop de place), sauf dans Routines ; ne pas remettre d'autre bouton flottant, ni de carte EN COURS dans Activités (elle reste dans la feuille de
+l'objectif, qui cache la bande). Les anciens boutons : noter une idée = l'ampoule de la barre du haut ; une action du jour = la tuile
 Actions / Parole d'Aujourd'hui, toujours là (« + Ajouter » quand rien n'est visé) ; action ou projet = le + de la barre de Projets. La feuille des
 activités ne sert plus qu'à l'objectif du moment (`_showGoalActivities`). Tests : `test/ui/routines_page_test.dart`, `test/stop_chrono_button_test.dart`.
 
