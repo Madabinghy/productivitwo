@@ -5,10 +5,10 @@ import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/widgets/activity_launcher_sheet.dart';
 
-/// Lanceur d'activités : chrono en cours en tête, ▶ lance, dormantes repliées.
+/// Lanceur d'activités : ▶ lance, ■ sur la ligne en cours, dormantes repliées.
 void main() {
   setUp(LauncherTabStore.resetForTest);
-  testWidgets('ActivityLauncher : focus par défaut, en cours, ▶ lance, peu utilisées repliées', (tester) async {
+  testWidgets('ActivityLauncher : focus par défaut, ▶ lance, peu utilisées repliées', (tester) async {
     final now = DateTime.now();
     final prod = Activity(id: 'prod', domainId: 'b', name: 'Productivitwo', goalMin: 10);
     final reseau = Activity(id: 'reseau', domainId: 'b', name: 'Réseau', goalMin: 1);
@@ -39,7 +39,8 @@ void main() {
     ));
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('EN COURS'), findsOneWidget);
+    expect(find.text('EN COURS'), findsNothing); // la bande en haut le dit déjà
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget); // ■ sur sa ligne
     // Focus par défaut : les activités pas couvertes pour la Montre suisse
     // (Productivitwo 5 / 10 min, Rénovation rien) ; Réseau l'est (30 min sur 7 j).
     expect(find.text('Focus · 2'), findsOneWidget);

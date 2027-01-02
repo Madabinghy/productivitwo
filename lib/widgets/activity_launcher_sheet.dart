@@ -373,7 +373,6 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
         ),
         const SizedBox(height: 12),
         if (_justHidden != null) _hiddenBanner(cs, now),
-        if (running != null) _liveCard(cs, running, now),
         TextField(
           controller: _search,
           onChanged: (_) => setState(() {}),
@@ -608,7 +607,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
           ),
       ]);
 
-  /// Chrono en cours : le seul élément « hero » du lanceur.
+  /// Chrono en cours, dans la feuille de l'objectif seulement : elle cache la bande et le ■ qui l'arrêtent.
   Widget _liveCard(ColorScheme cs, Activity running, DateTime now) {
     final open = logic.state.sessions.where((s) => s.endAt == null && !s.deleted && s.activityId == running.id).firstOrNull;
     final elapsed = open == null ? Duration.zero : now.difference(open.startAt);
