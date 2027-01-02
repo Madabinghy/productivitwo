@@ -6,7 +6,6 @@ import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/now_choice.dart';
 import 'package:productivitwo_v1/utils/day_flow.dart';
-import 'package:productivitwo_v1/widgets/day_flow_card.dart';
 import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:productivitwo_v1/widgets/now_choice_line.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
@@ -1406,7 +1405,8 @@ class TodayViewState extends State<TodayView> {
     final badges = _on(AppModule.game) ? badgesTile(bc?.deck, board) : null;
     return [
       DashboardTiles(
-        day: _showTomorrow ? null : _dayFlow(now),
+        program: _dayTile(now),
+        onProgram: _openProgramSheet,
         objectives: widget.sync == null ? null : objectivesTile([for (final r in ranked) (r.objective.title, r.weekPercent)],
             readingsDue: live.where((o) => o.status == 'active' && isReadingDue(o, now)).length, ended: _showTomorrow ? 0 : endedObjectives(_objectives, now).length),
         badges: badges,
@@ -1433,16 +1433,14 @@ class TodayViewState extends State<TodayView> {
     ];
   }
 
-  Widget _dayFlow(DateTime now) => DayFlowCard(
-        flow: dayFlow(
-          projects: widget.logic.currentProjects,
-          activities: widget.logic.state.activities,
-          sessions: widget.logic.state.sessions,
-          blocks: _liveBlocks,
-          now: now,
-          dayStartMin: widget.logic.dayStartMin,
-        ),
-        onTap: _openProgramSheet,
+  /// Ma journée : le temps fait, puis la prochaine chose.
+  ProgramTile _dayTile(DateTime now) => dayTile(
+        projects: widget.logic.currentProjects,
+        activities: widget.logic.state.activities,
+        sessions: widget.logic.state.sessions,
+        blocks: _liveBlocks,
+        now: now,
+        dayStartMin: widget.logic.dayStartMin,
       );
 
   void _openBadges() {

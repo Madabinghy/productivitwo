@@ -148,7 +148,7 @@ void main() {
       onRoutines: () => opened = 'routines',
     )));
     expect(find.text('TON TABLEAU DE BORD'), findsNothing);
-    expect(find.text('PROGRAMME'), findsOneWidget);
+    expect(find.text('MA JOURNÉE'), findsOneWidget);
     // Le trait « maintenant » de la bande, dans le bloc en cours.
     expect(find.byKey(const Key('program-now')), findsOneWidget);
     await t.tap(find.text('ROUTINES'));
@@ -168,7 +168,7 @@ void main() {
       onPerfect: () => opened = 'perfect',
     )));
     await t.pump();
-    final labels = ['PROGRAMME', 'DISCIPLINE', 'PAROLE', 'OBJECTIFS', 'BADGES'];
+    final labels = ['MA JOURNÉE', 'DISCIPLINE', 'PAROLE', 'OBJECTIFS', 'BADGES'];
     final boxes = [for (final l in labels) box(t, l), t.getRect(find.byKey(const Key('mode-tile')))];
     for (final b in boxes) {
       expect(b.width, closeTo(168, .5));
@@ -199,8 +199,8 @@ void main() {
       objectives: const DashTile(label: 'OBJECTIFS', value: '1 / 1 au rythme', sub: 'tous au rythme'),
     )));
     expect(box(t, 'OBJECTIFS').width, closeTo(344, .5));
-    expect(box(t, 'OBJECTIFS').top, greaterThan(box(t, 'PROGRAMME').bottom));
-    expect(box(t, 'REMONTÉE').height, closeTo(box(t, 'PROGRAMME').height, .5));
+    expect(box(t, 'OBJECTIFS').top, greaterThan(box(t, 'MA JOURNÉE').bottom));
+    expect(box(t, 'REMONTÉE').height, closeTo(box(t, 'MA JOURNÉE').height, .5));
     expect(find.byKey(const ValueKey('tile-step-3')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
@@ -224,7 +224,7 @@ void main() {
     final hero = t.getRect(find.byKey(const Key('hours-hero')));
     expect(hero.width, closeTo(344, .5));
     expect(hero.height, lessThanOrEqualTo(420));
-    expect(hero.bottom, lessThan(box(t, 'PROGRAMME').top));
+    expect(hero.bottom, lessThan(box(t, 'MA JOURNÉE').top));
     String text(String k) => t.widget<Text>(find.byKey(ValueKey(k))).data!;
     expect(text('rank-tile-level'), '7 JOURS · RANG 18');
     expect(text('rank-tile-name'), 'Forgeron irrécupérable');

@@ -198,7 +198,7 @@ void main() {
     expect(find.text('12 jours sur 21'), findsOneWidget);
     expect(find.text('BADGES'), findsNothing);
     final tile = t.getRect(find.byKey(const Key('weld-tile')));
-    expect(tile.bottom, lessThan(t.getRect(find.text('PROGRAMME')).top));
+    expect(tile.bottom, lessThan(t.getRect(find.text('MA JOURNÉE')).top));
     expect(tile.top, closeTo(t.getRect(find.byKey(const Key('mode-tile'))).top, 1));
     await shot('a');
 

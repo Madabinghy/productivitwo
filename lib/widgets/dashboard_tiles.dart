@@ -24,8 +24,6 @@ class DashboardTiles extends StatelessWidget {
   final Widget? modeTile;
   /// La carte de routine qui se soude, à la place de la tuile Badges (mobile) : avec le mode, juste sous [hero].
   final Widget? weld;
-  /// « Ma journée », sur toute la largeur, à la place de la tuile Programme (mobile).
-  final Widget? day;
   final DashTile? actions;
   final DashTile? projects;
   final VoidCallback? onProgram;
@@ -56,7 +54,6 @@ class DashboardTiles extends StatelessWidget {
     this.hero,
     this.modeTile,
     this.weld,
-    this.day,
     this.onActions,
     this.onProjects,
   });
@@ -104,7 +101,6 @@ class DashboardTiles extends StatelessWidget {
     final rows = <Widget>[
       if (hero != null) hero!,
       if (head) pair(weld!, modeTile!),
-      if (day != null) day!,
       for (var k = 0; k < cells.length; k += 2)
         // Une tuile seule en fin de grille prend toute la largeur.
         k + 1 < cells.length ? pair(cells[k], cells[k + 1]) : cells[k],

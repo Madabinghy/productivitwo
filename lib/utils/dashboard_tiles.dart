@@ -46,7 +46,7 @@ class ProgramTile extends DashTile {
   /// Trait rouge « maintenant » sur la bande (2026-11-02) : position 0..1, null
   /// avant le premier bloc ou après le dernier. Même pondération que la bande.
   final double? nowAt;
-  const ProgramTile({required super.value, required super.sub, required this.strip, this.nowAt, super.badge}) : super(label: 'PROGRAMME');
+  const ProgramTile({required super.value, required super.sub, required this.strip, this.nowAt, super.badge}) : super(label: 'MA JOURNÉE');
 }
 
 /// Poids d'un bloc sur la bande (le widget utilise le même).
