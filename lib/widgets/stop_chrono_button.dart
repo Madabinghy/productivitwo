@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:productivitwo_v1/widgets/routines_day_view.dart' show kRoutineAccent;
 
 /// Le bouton flottant de l'app (2027-01-02) : un petit ■ qui arrête le chrono. Le nom et le temps sont dans la bande ([RunningBand]).
 class StopChronoButton extends StatelessWidget {
@@ -37,6 +38,23 @@ class AllActivitiesButton extends StatelessWidget {
         foregroundColor: const Color(0xFF0D1A12),
         onPressed: onTap,
         child: const Icon(Icons.play_arrow_rounded),
+      );
+}
+
+/// Le petit bouton de l'onglet Routines seulement : toutes les routines, les faites aussi.
+class AllRoutinesButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const AllRoutinesButton({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => FloatingActionButton.small(
+        key: const ValueKey('fab-all-routines'),
+        heroTag: 'fab_all_routines',
+        tooltip: 'Toutes les routines',
+        backgroundColor: kRoutineAccent,
+        foregroundColor: const Color(0xFF2B1608),
+        onPressed: onTap,
+        child: const Icon(Icons.format_list_bulleted_rounded),
       );
 }
 

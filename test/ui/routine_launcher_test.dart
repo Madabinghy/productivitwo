@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
+import 'package:productivitwo_v1/widgets/stop_chrono_button.dart';
 
-/// Lanceur de routines (FAB) : Focus = à faire par domaine, Tout = les faites aussi,
+/// Lanceur de routines (FAB) : l'onglet = à faire par domaine, la feuille = les faites aussi,
 /// le + compte une occurrence, la ligne ouvre le compteur.
 void main() {
-  setUp(LauncherTabStore.resetForTest);
   testWidgets('RoutineLauncher : Focus sans les faites, + = +1, ligne = compteur', (tester) async {
     Activity r(String id, String dom, {int target = 1}) => Activity(
         id: id, domainId: dom, name: id, role: ActivityRole.generic, type: 'habit', goalMin: 1, habitFreq: HabitFreq.daily, habitTarget: target, createdAt: DateTime(2026, 1, 1));
@@ -27,8 +26,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Focus · 2'), findsOneWidget);
-    expect(find.text('Café'), findsNothing); // faite : seulement dans Tout
+    expect(find.textContaining('Focus'), findsNothing); // plus de choix dans l'onglet
+    expect(find.text('Tout'), findsNothing);
+    expect(find.text('Café'), findsNothing); // faite : seulement dans la feuille
     expect(find.text('MUSCULATION'), findsOneWidget);
     // Le + des Pompes compte une occurrence tout de suite.
     await tester.tap(find.byIcon(Icons.add_rounded).last);
@@ -43,9 +43,28 @@ void main() {
     expect(find.text('2 / 20'), findsWidgets);
     Navigator.of(tester.element(find.text('2 / 20').last)).pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tout'));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+        floatingActionButton: Builder(
+          builder: (context) => AllRoutinesButton(
+            onTap: () => showAllRoutines(context,
+                logic: logic,
+                builder: (_, scroll) => RoutineLauncher(
+                    logic: logic, sync: FirestoreSync(), scroll: scroll, everything: true, onNew: () {}, onChrono: (_) {}, onTimer: (_) {})),
+          ),
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fab-all-routines')));
+    await tester.pumpAndSettle();
+    expect(find.text('Toutes les routines'), findsOneWidget);
     expect(find.text('Café'), findsOneWidget); // la faite, à sa place dans Santé
+    // Un changement venu d'ailleurs se lit dans la feuille ouverte.
+    logic.incHabit('Pompes', 3, logic.livedToday);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp(r'5\s/\s20'), findRichText: true), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -55,10 +74,8 @@ void main() {
     final logic = AppLogic(st, () {})..dayStartMin = 0;
     logic.incHabit('Café', 1, logic.livedToday);
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: RoutineLauncher(logic: logic, sync: FirestoreSync(), onNew: () {}, onChrono: (_) {}, onTimer: (_) {})),
+      home: Scaffold(body: RoutineLauncher(everything: true, logic: logic, sync: FirestoreSync(), onNew: () {}, onChrono: (_) {}, onTimer: (_) {})),
     ));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Voir toutes les routines'));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.add_rounded).last);
     await tester.pumpAndSettle();

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/routines_mode_store.dart';
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
@@ -12,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    LauncherTabStore.resetForTest();
   });
 
   Activity routine(String id, {int? timer, String? linked}) => Activity(
@@ -97,11 +95,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Café'), findsNothing);
     for (final a in logic.state.activities) {
-      if (a.id != 'Café') logic.incHabit(a.id, 1, logic.livedToday);
+      if (a.id != 'Café' && a.id != 'Lecture') logic.incHabit(a.id, 1, logic.livedToday);
     }
-    await t.tap(find.text('Tout'));
-    await t.pumpAndSettle();
-    await t.tap(find.textContaining('Focus'));
+    await t.tap(find.byIcon(Icons.add_rounded).first);
     await t.pumpAndSettle();
     expect(find.text('16 routines tenues'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('launcher-back')));

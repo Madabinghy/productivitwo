@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/badges_logic.dart' show routineSeries;
 import 'package:productivitwo_v1/utils/routine_cover.dart';
@@ -26,7 +25,6 @@ void main() {
 
   testWidgets('Focus en trois étages : à faire, prendre de l\'avance, couvertes', (t) async {
     SharedPreferences.setMockInitialValues({});
-    LauncherTabStore.resetForTest();
     t.view.physicalSize = const Size(900, 3600);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -51,9 +49,10 @@ void main() {
       ...hits('gainage', [1, 1, 1, 1, 1, 3, 0]),
     ]);
 
+    var opened = 0;
     await t.pumpWidget(MaterialApp(
         home: Scaffold(
-            body: RoutineLauncher(logic: logic, sync: FirestoreSync(), onNew: () {}, onChrono: (_) {}, onTimer: (_) {}))));
+            body: RoutineLauncher(onShowAll: () => opened++, logic: logic, sync: FirestoreSync(), onNew: () {}, onChrono: (_) {}, onTimer: (_) {}))));
     await t.pump();
 
     // À faire : la part du jour, et la jauge de ce que les coches du jour achètent.
@@ -79,12 +78,17 @@ void main() {
     expect(covered, findsOneWidget);
     expect(find.descendant(of: covered, matching: find.textContaining('1 couverte · Gainage jusqu\'à demain soir', findRichText: true)), findsOneWidget);
 
-    // La ligne des couvertes ouvre « Tout », où la routine dit jusqu'où elle est tranquille.
+    // La ligne des couvertes ouvre toutes les routines, où la routine dit jusqu'où elle est tranquille.
     await t.tap(covered);
+    expect(opened, 1);
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: RoutineLauncher(
+                key: const ValueKey('all'), everything: true, logic: logic, sync: FirestoreSync(), onNew: () {}, onChrono: (_) {}, onTimer: (_) {}))));
     await t.pump();
     expect(find.text('Gainage'), findsOneWidget);
     expect(find.textContaining(nb('✓ couverte jusqu\'à demain soir'), findRichText: true), findsOneWidget);
-    // En « Tout », une couverte garde sa jauge : ce soir et demain déjà acquis.
+    // Là, une couverte garde sa jauge : ce soir et demain déjà acquis.
     expect(find.descendant(of: find.byKey(const ValueKey('launcher-cover-bar-gainage')), matching: find.text('ce soir + dem.')), findsOneWidget);
     expect(find.byKey(const ValueKey('launcher-ahead')), findsNothing);
     expect(t.takeException(), isNull);
@@ -114,7 +118,6 @@ void main() {
 
   testWidgets('Rattrapable : « À rattraper » quand la routine est tenue et qu\'un jour raté attend', (t) async {
     SharedPreferences.setMockInitialValues({});
-    LauncherTabStore.resetForTest();
     t.view.physicalSize = const Size(900, 3600);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
