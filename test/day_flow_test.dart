@@ -10,7 +10,6 @@ import 'package:productivitwo_v1/utils/day_flow.dart';
 import 'package:productivitwo_v1/utils/dashboard_tiles.dart';
 import 'package:productivitwo_v1/web/theme_tokens.dart';
 import 'package:productivitwo_v1/widgets/dashboard_tiles.dart';
-import 'package:productivitwo_v1/widgets/day_flow_card.dart';
 
 void main() {
   final day = DateTime(2027, 1, 4);
@@ -28,9 +27,8 @@ void main() {
   Session s(String id, DateTime from, DateTime? to, {String? action}) => Session(id: '$id$from', activityId: id, startAt: from, endAt: to, actionId: action);
   ScheduleBlock b(String start, int dur, String title, {String? action, String? activity, String status = 'pending'}) => ScheduleBlock(
       startTime: start, durationMin: dur, title: title, status: status, activityId: activity, projectId: action == null ? null : 'p', taskId: action == null ? null : 't', actionId: action);
-  DayFlow flow({List<Session> sessions = const [], List<ScheduleBlock> blocks = const [], DateTime? now, List<Project>? projects}) =>
-      dayFlow(projects: projects ?? [proj()], activities: acts, sessions: sessions, blocks: blocks, now: now ?? at(10, 42), dayStartMin: 300);
-  List<String> say(Iterable<FlowItem> l) => [for (final x in l) '${x.clock} ${x.title}${x.sub.isEmpty ? '' : ' · ${x.sub}'}'];
+  ProgramTile tile({List<Session> sessions = const [], List<ScheduleBlock> blocks = const [], DateTime? now, List<Project>? projects}) =>
+      dayTile(projects: projects ?? [proj()], activities: acts, sessions: sessions, blocks: blocks, now: now ?? at(10, 42), dayStartMin: 300);
 
   final sessions = [
     s('Sommeil', at(0), at(6)),
@@ -51,23 +49,23 @@ void main() {
     b('22:00', 420, 'Sommeil'),
   ];
 
-  test('le fil : fait (chronos, actions, rendez-vous), maintenant, ensuite ; jamais ce qui est raté', () {
-    final f = flow(sessions: sessions, blocks: blocks);
-    expect(say(f.done), ['08:10 Louange · 30 min', '09:05 Choisir trois images · 25 min · Publier mon app', '09:40 Rendez-vous · 20 min']);
-    expect(say([f.now!]), ['10:30 Écrire la fiche de l’app · encore 33 min · Publier mon app']);
-    expect(say(f.next), ['14:00 Envoyer la fiche à la relecture · 30 min · Publier mon app', '16:00 Sport · 1 h']);
-    expect(f.count, '1 action · 2 en 7 jours');
+  test('le temps fait, puis la prochaine chose ; jamais ce qui est raté', () {
+    final t = tile(sessions: sessions, blocks: blocks);
+    expect((t.value, t.sub, t.badge), ('1 h 16 de fait', 'puis 14:00 Envoyer la fiche à la relecture', '1 action'));
+    expect([for (final p in t.strip) (p.durationMin, p.mark)], [(76, TileMark.on), (33, TileMark.current), (90, TileMark.off)]);
+    // Le chrono en cours compte.
+    expect(tile(sessions: [s('Code', at(10, 30), null)]).value, '12 min de fait');
   });
 
-  test('le chrono passe devant le bloc ; rien = vide', () {
-    final f = flow(sessions: [s('Code', at(10, 30), null, action: 'fiche')]);
-    expect(say([f.now!]), ['10:30 Écrire la fiche de l’app · 12 min au chrono · Publier mon app']);
-    expect(say(f.done), ['09:35 Choisir trois images · Publier mon app']);
-    final none = flow(projects: const []);
-    expect((none.isEmpty, none.count), (true, null));
+  test('rien de fait : ce qui vient ; rien du tout : ajouter', () {
+    final t = tile(projects: const [], blocks: [b('16:00', 60, 'Sport')]);
+    expect((t.value, t.sub, t.badge), ('Sport', 'à 16:00', null));
+    final none = tile(projects: const []);
+    expect((none.value, none.sub, none.strip.length), ('Rien de prévu', 'touche pour ajouter un bloc', 0));
+    expect(tile(sessions: sessions).sub, 'plus rien de prévu ensuite');
   });
 
-  testWidgets('la carte : deux faites, maintenant, la suite ; « plus tôt » se déplie, le reste ouvre le programme', (t) async {
+  testWidgets('la tuile garde la taille des autres et ouvre le programme', (t) async {
     final dir = Platform.environment['SHOT_DIR'];
     await t.runAsync(() async {
       final inter = FontLoader('Inter');
@@ -78,12 +76,12 @@ void main() {
       final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
       if (icons.existsSync()) await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
     });
-    t.view.physicalSize = const Size(780, 1300);
+    t.view.physicalSize = const Size(780, 520);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final shot = GlobalKey();
     var taps = 0;
-    Widget host(DayFlow f, {double scale = 1}) => RepaintBoundary(
+    Widget host({double scale = 1}) => RepaintBoundary(
         key: shot,
         child: MaterialApp(
             debugShowCheckedModeBanner: false,
@@ -94,15 +92,13 @@ void main() {
                     body: SingleChildScrollView(
                         padding: const EdgeInsets.all(16),
                         child: DashboardTiles(
-                          day: DayFlowCard(flow: f, onTap: () => taps++),
-                          perfect: const DashTile(label: 'DISCIPLINE', value: 'Il manque 4', sub: '3 routines · 1 bloc'),
+                          program: tile(sessions: sessions, blocks: blocks),
+                          onProgram: () => taps++,
+                          perfect: const DashTile(label: 'DISCIPLINE', value: 'Il manque 4', sub: '3 routines · 1 bloc', mini: [TileMark.on, TileMark.on, TileMark.off, TileMark.off]),
+                          actions: const DashTile(label: 'ACTIONS', value: '+ Ajouter', sub: 'une action à faire aujourd\'hui'),
                           objectives: const DashTile(label: 'OBJECTIFS', value: '2 / 3 au rythme', sub: 'Budget à 40 %'),
                         ))))));
-    await t.pumpWidget(host(flow(sessions: sessions, blocks: blocks)));
-    expect(find.text('Louange'), findsNothing);
-    for (final k in ['done-0', 'done-1', 'now-2', 'next-3', 'next-4']) {
-      expect(find.byKey(ValueKey('day-flow-$k')), findsOneWidget);
-    }
+    await t.pumpWidget(host());
     if (dir != null) {
       await t.runAsync(() async {
         final img = await (shot.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
@@ -110,15 +106,9 @@ void main() {
         File('$dir/ma-journee.png').writeAsBytesSync(png!.buffer.asUint8List());
       });
     }
-    await t.tap(find.text('+ 1 plus tôt'));
-    await t.pump();
-    expect(find.text('Louange'), findsOneWidget);
-    expect(taps, 0);
-    await t.tap(find.text('Écrire la fiche de l’app'));
+    await t.tap(find.text('MA JOURNÉE'));
     expect(taps, 1);
-    await t.pumpWidget(host(flow(sessions: sessions, blocks: blocks), scale: 1.5));
-    await t.pumpWidget(host(const DayFlow()));
-    expect(find.textContaining('Rien de prévu'), findsOneWidget);
+    await t.pumpWidget(host(scale: 1.5));
     expect(t.takeException(), isNull);
   });
 }

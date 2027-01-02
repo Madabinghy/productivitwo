@@ -2237,12 +2237,10 @@ action placée un autre jour n'est plus réclamée dans POUR AUJOURD'HUI. **Dans
 faire maintenant », `NowChoice.action` : titre sur deux lignes, durée, projet ; texte = page focus) ; déjà faite, son bloc laisse la place à la suite. Pas
 dans l'onglet Activités : ce n'est pas là que l'utilisateur la cherche.
 
-**« Ma journée »** (2027-01-02, maquette validée : « un flux de ce qu'il y a à faire, dans l'ensemble de ce que j'ai fait ») : REMPLACE la tuile Programme
-d'Aujourd'hui, sur toute la largeur, sous la carte soudée et le mode (`DashboardTiles.day`, `DayFlowCard`, `widgets/day_flow_card.dart` ; tap = la
-feuille Programme). Un seul fil : ce qui est fait (les deux derniers, « + n plus tôt » déplie), maintenant, la suite (deux, « + n ensuite ») ; en haut,
-les actions cochées aujourd'hui et sur 7 jours. Logique pure `dayFlow` (`utils/day_flow.dart`), rien de stocké : chronos (ceux d'une action
-cochée réunis en une ligne), actions cochées, blocs faits que rien d'autre ne dit ; un bloc passé sans être fait n'y est JAMAIS (pas de reproche), ni le
-sommeil. Même choix du bloc et du titre que la ligne du haut (`blockToDo`, `openAim`). Tests : `test/day_flow_test.dart`.
+**« Ma journée »** (2027-01-02) : REMPLACE la tuile Programme d'Aujourd'hui, à la même place et à la même taille (tap = la feuille Programme) : le temps
+fait aujourd'hui (chronos hors sommeil, rendez-vous cochés), une barre fait / en cours / à venir, « puis 14:00 … », et les actions cochées dans le coin.
+Un fil en liste sur toute la largeur a été essayé une heure puis RETIRÉ (« ça prend beaucoup de place pour rien » : trop de petites choses dans une
+journée) : ne pas le reproposer. Jamais ce qui est raté. Logique pure `dayTile` (`utils/day_flow.dart`), rien de stocké. Tests : `test/day_flow_test.dart`.
 
 ## Ma vie (2026-11-01, maquette validée « Onglet Ma vie »)
 
