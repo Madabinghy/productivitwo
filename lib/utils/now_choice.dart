@@ -21,6 +21,26 @@ enum NowKind {
   free,
 }
 
+/// Une action et d'où elle vient : sa tâche de projet, ou l'activité qui la porte.
+typedef NowAction = ({TaskAction action, Project? project, ProjectTask? task, Activity? owner});
+
+NowAction? findAction(String? id, Iterable<Project> projects, Iterable<Activity> activities) {
+  if (id == null || id.isEmpty) return null;
+  for (final p in projects) {
+    for (final t in p.tasks) {
+      for (final a in t.actions) {
+        if (a.id == id) return (action: a, project: p, task: t, owner: null);
+      }
+    }
+  }
+  for (final o in activities.where((a) => !a.deleted)) {
+    for (final a in o.ownActions) {
+      if (a.id == id) return (action: a, project: null, task: null, owner: o);
+    }
+  }
+  return null;
+}
+
 class NowChoice {
   final NowKind kind;
   final String title;
@@ -30,7 +50,10 @@ class NowChoice {
   final String why;
   final Activity? activity;
   final ScheduleBlock? block;
-  const NowChoice(this.kind, this.title, this.minutes, this.why, {this.activity, this.block});
+
+  /// L'action placée dans ce bloc.
+  final NowAction? action;
+  const NowChoice(this.kind, this.title, this.minutes, this.why, {this.activity, this.block, this.action});
 }
 
 /// Une activité candidate : ce qui lui manque sur 7 jours, et les jours depuis son dernier chrono (null = jamais).
@@ -91,15 +114,23 @@ NowChoice chooseNow({
   required List<NowCandidate> behind,
   required int reserveMin,
   List<Activity> activities = const [],
+  List<Project> projects = const [],
 }) {
-  final b = blockOfNow(blocks, nowMin);
+  List<NowAction> aims(ScheduleBlock b) => [for (final id in b.targetActionIds) findAction(id, projects, activities)].nonNulls.toList();
+  // Un bloc posé pour une action déjà faite laisse la place à la suite.
+  final b = blockOfNow(blocks.where((b) {
+    final l = b.timeBlock == null ? aims(b) : const <NowAction>[];
+    return l.isEmpty || l.length < b.targets.length || l.any((x) => !x.action.done);
+  }), nowMin);
   if (b != null) {
     final s = blockStartMin(b), end = s + b.durationMin;
     final a = activities.where((x) => x.id == b.activityId && !x.deleted).firstOrNull;
-    final name = b.title.trim().isEmpty ? a?.name ?? 'Bloc' : b.title.trim();
+    final x = b.timeBlock != null ? null : aims(b).where((x) => !x.action.done).firstOrNull;
+    final from = x?.project?.title ?? x?.owner?.name;
+    final name = x != null ? x.action.title : b.title.trim().isEmpty ? a?.name ?? 'Bloc' : b.title.trim();
     return s <= nowMin
-        ? NowChoice(NowKind.block, name, end - nowMin, 'à ton programme jusqu’à ${_clock(end)}', activity: a, block: b)
-        : NowChoice(NowKind.block, name, b.durationMin, 'à ton programme à ${_clock(s)}', activity: a, block: b);
+        ? NowChoice(NowKind.block, name, end - nowMin, from == null ? 'à ton programme jusqu’à ${_clock(end)}' : 'jusqu’à ${_clock(end)} · $from', activity: a, block: b, action: x)
+        : NowChoice(NowKind.block, name, b.durationMin, from == null ? 'à ton programme à ${_clock(s)}' : 'à ${_clock(s)} · $from', activity: a, block: b, action: x);
   }
   final free = freeBefore(blocks, nowMin);
   if (wellGapMin > 0 && well.isNotEmpty) {

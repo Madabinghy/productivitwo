@@ -8,7 +8,10 @@ class NowRunning {
   final int doneMin;
   final String since;
   final int? leftMin, totalMin;
-  const NowRunning({required this.name, required this.doneMin, required this.since, this.leftMin, this.totalMin});
+
+  /// [name] est le titre d'une action.
+  final bool action;
+  const NowRunning({required this.name, required this.doneMin, required this.since, this.leftMin, this.totalMin, this.action = false});
 
   String get span => leftMin == null ? spanExact(doneMin) : 'encore ${spanExact(leftMin!)}';
   String get why => leftMin == null || totalMin == null ? 'en cours depuis $since' : 'sur ${spanExact(totalMin!)}';
@@ -74,6 +77,8 @@ class NowChoiceLine extends StatelessWidget {
     const big = TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -.3, height: 1.2);
     final nameText = Text(name, key: const ValueKey('now-name'), maxLines: 1, overflow: TextOverflow.ellipsis, style: big.copyWith(color: first ? ink : cs.onSurface));
     final spanText = Text(span, key: const ValueKey('now-span'), maxLines: 1, style: big.copyWith(color: first ? cs.onSurface : ink));
+    final whyStyle = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.3, color: cs.onSurface.withValues(alpha: .65));
+    final action = r?.action ?? c!.action != null;
     return Row(children: [
       Semantics(
         button: true,
@@ -98,6 +103,20 @@ class NowChoiceLine extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                if (action) ...[
+                  // Le titre d'une action est une phrase : deux lignes, la durée dessous.
+                  Text(name, key: const ValueKey('now-name'), maxLines: 2, overflow: TextOverflow.ellipsis, style: big.copyWith(fontSize: 18, letterSpacing: -.2)),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: span, style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+                      TextSpan(text: ' · $why'),
+                    ]),
+                    key: const ValueKey('now-why'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: whyStyle,
+                  ),
+                ] else ...[
                 // Un nom long rapetisse un peu, puis se coupe : la durée reste toujours lisible.
                 LayoutBuilder(
                   builder: (context, box) => FittedBox(
@@ -114,7 +133,8 @@ class NowChoiceLine extends StatelessWidget {
                     key: const ValueKey('now-why'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.3, color: cs.onSurface.withValues(alpha: .65))),
+                    style: whyStyle),
+                ],
               ]),
             ),
           ),

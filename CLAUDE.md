@@ -2225,9 +2225,17 @@ mot mal compris) : dates dépassées, un projet à la fois (je le reprends = dat
 (`PlacingLine`, `project-placing` : « Pas encore placé · Placer », puis « Demain à 10:30 · 45 min · Changer »). Le programme entier n'est PAS recopié dans
 Projets (doublon, choix assumé), et les prochains projets n'ont pas la ligne. Feuille « Quand ? » (`widgets/project_placing_sheet.dart`) : aujourd'hui ·
 demain · lundi · une date (60 jours), durée, et TOUTE la journée heure par heure, même vide (retour user) : glisser le bloc,
-toucher une heure libre, ou « Choisir l'heure » ; heure prise = la plus proche, et on le dit. Proposition : 9 h ou après, jamais 4 h 30 ; aujourd'hui plein = demain. Le bloc vise le projet
-entier, avec son activité de temps (`projectBlock`) ; l'écriture suit l'affichage, « Annuler ». Un rendez-vous, une séance, un bloc commencé ne se changent pas
+toucher une heure libre, ou « Choisir l'heure » ; heure prise = la plus proche, et on le dit. Proposition : 9 h ou après, jamais 4 h 30 ; aujourd'hui plein = demain. Le bloc vise l'action
+affichée, avec son activité de temps (`projectBlock`) ; l'écriture suit l'affichage, « Annuler ». Un rendez-vous, une séance, un bloc commencé ne se changent pas
 d'ici. Pur : `utils/project_placing.dart`. Tests : `test/project_placing_test.dart` (`PlacingIo`).
+
+**Une action placée quitte le focus** (2027-01-02, demande user) : « Placer » pose un bloc qui vise L'ACTION en grand (`taskId` + `actionId`, son titre),
+et la suivante prend sa place ; celles déjà placées se lisent dessous avec leur heure (« Changer », « Commencer » à l'heure dite, « Retirer du
+programme », qui demande pourquoi si c'est aujourd'hui). Rien de stocké : `placedActions` relit le programme (`AppLogic.todayBlocks` + `aheadBlocks`,
+posés par Claude, le web ou le téléphone), donc un bloc retiré, sauté ou passé sans être fait rend l'action au focus. Chrono en cours = elle reste. Une
+action placée un autre jour n'est plus réclamée dans POUR AUJOURD'HUI. **Dans Aujourd'hui**, elle arrive à son heure en haut de la page (« Quoi
+faire maintenant », `NowChoice.action` : titre sur deux lignes, durée, projet ; texte = page focus) ; déjà faite, son bloc laisse la place à la suite. Pas
+dans l'onglet Activités : ce n'est pas là que l'utilisateur la cherche.
 
 ## Ma vie (2026-11-01, maquette validée « Onglet Ma vie »)
 

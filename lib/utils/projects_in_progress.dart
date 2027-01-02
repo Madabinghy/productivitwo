@@ -65,13 +65,13 @@ bool _open(ProjectTask t) => t.status != 'done' && t.status != 'skipped';
 int actionMinutes(TaskAction a) => a.estimatedMin ?? kDefaultTaskEstimatedMin;
 
 /// Par quoi commencer : celle dont le chrono tourne, puis visée aujourd'hui, puis déjà entamée, puis la plus courte,
-/// parmi les premières du plan. « Une autre » passe à la suivante.
-List<OpenAction> starterActions(Project p, DateTime today, {Set<String> running = const {}}) {
+/// parmi les premières du plan. « Une autre » passe à la suivante. [placed] : déjà au programme, elles laissent leur place.
+List<OpenAction> starterActions(Project p, DateTime today, {Set<String> running = const {}, Set<String> placed = const {}}) {
   final all = <OpenAction>[
     for (final t in ganttOrder(p))
       if (_open(t))
         for (final a in t.actions)
-          if (!a.done) (task: t, action: a),
+          if (!a.done && (!placed.contains(a.id) || running.contains(a.id))) (task: t, action: a),
   ];
   final ready = all.where((x) => !isUpcomingTask(x.task, today) || running.contains(x.action.id)).toList();
   final list = ready.isEmpty ? all : ready;

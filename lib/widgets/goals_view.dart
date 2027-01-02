@@ -8,6 +8,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/project_placing.dart';
 import 'package:productivitwo_v1/widgets/project_placing_sheet.dart';
+import 'package:productivitwo_v1/widgets/remove_block_sheet.dart';
 import 'package:productivitwo_v1/utils/actions_logic.dart' show flowTaskOf, focusToday, isFolderProject, clientRoots, inClient, rootProjectOf, kFlowTaskId;
 import 'package:productivitwo_v1/utils/domain_colors.dart';
 import 'package:productivitwo_v1/utils/palier_colors.dart';
@@ -315,6 +316,7 @@ class _GoalsViewState extends State<GoalsView> {
     final sessions = split ? workSessions(_projects, now, overrides: _sides) : const <WorkSession>[];
     final empty = ranked.isEmpty && done.isEmpty && archived.isEmpty && paused.isEmpty;
     final running = runningTargets(widget.sessions);
+    _readPlaced();
     BrickRow rowOf(Project p) => projectBricks(p, now, runningTaskIds: running.taskIds, runningActionIds: running.actionIds);
     final liveRows = {for (final m in live) m.project.id: rowOf(m.project)};
     final wall = _weekWall(now);
@@ -327,7 +329,7 @@ class _GoalsViewState extends State<GoalsView> {
     final waiting = work ? live : live.where((m) => !currentIds.contains(m.project.id)).toList();
     final later = upcoming.where((m) => work || !currentIds.contains(m.project.id)).toList();
     final main = shownCurrent.firstOrNull;
-    final starters = main == null ? const <OpenAction>[] : starterActions(main.project, focusToday(now), running: running.actionIds);
+    final starters = main == null ? const <OpenAction>[] : starterActions(main.project, focusToday(now), running: running.actionIds, placed: _placed.keys.toSet());
     final starter = starters.isEmpty ? null : starters[(_turn[main!.project.id] ?? 0) % starters.length];
     final wallCard = WeekWallCard(
       key: ValueKey('wall-${_side.name}'),
@@ -376,7 +378,7 @@ class _GoalsViewState extends State<GoalsView> {
                 if (work) wallCard else ..._resumeBanner(now),
                 ..._captures(),
                 if (main != null) ..._currentTop(cs, main, shownCurrent.skip(1).toList(), starters, starter, rowOf(main.project), now, running.actionIds),
-                ..._actionsTop(cs, now, running.actionIds, lead: work ? sessions.isEmpty : main == null, hide: starter?.action.id),
+                ..._actionsTop(cs, now, running.actionIds, lead: work ? sessions.isEmpty : main == null, hide: starter?.action.id, main: main?.project.id),
                 if (work) ..._workTop(cs, now, sessions),
                 if (empty)
                   Padding(
@@ -995,8 +997,9 @@ class _GoalsViewState extends State<GoalsView> {
     ];
   }
 
-  /// POUR AUJOURD'HUI (5 au plus), sans l'action déjà en grand ([hide]).
-  List<Widget> _actionsTop(ColorScheme cs, DateTime now, Set<String> runningActions, {required bool lead, String? hide}) {
+  /// POUR AUJOURD'HUI (5 au plus), sans l'action déjà en grand ([hide]), ni celles du projet [main] déjà écrites sur sa
+  /// carte avec leur heure, ni celles placées un autre jour.
+  List<Widget> _actionsTop(ColorScheme cs, DateTime now, Set<String> runningActions, {required bool lead, String? hide, String? main}) {
     final logic = widget.logic;
     if (logic == null) return const [];
     final today = focusToday(now);
@@ -1004,9 +1007,14 @@ class _GoalsViewState extends State<GoalsView> {
     final program = {for (final b in logic.todayBlocks) if (b.status == 'pending') ...b.targetActionIds};
     final all = todayActions(projects: _projects, activities: widget.activities, today: today, paroleIds: parole, programActionIds: program, noLateFrom: _waiting);
     // Les actions sans projet restent du côté de « Mes projets ».
+    bool elsewhere(TodayAction x) {
+      final at = _placed[x.action.id];
+      return at != null && ((main != null && x.project?.id == main) || (at.at.day.isAfter(today) && x.reason != TodayReason.parole));
+    }
+
     final list = [
       for (final x in all)
-        if (x.action.id != hide && (!_split || (x.project == null ? _side == ProjectSide.own : _sideOf(x.project!) == _side))) x,
+        if (x.action.id != hide && !elsewhere(x) && (!_split || (x.project == null ? _side == ProjectSide.own : _sideOf(x.project!) == _side))) x,
     ];
     _inToday = {for (final x in list) x.action.id, if (hide != null) hide};
     final shown = _todayAll ? list : list.take(_kTodayMax).toList();
@@ -1134,6 +1142,7 @@ class _GoalsViewState extends State<GoalsView> {
     final ticked = fullyTickedTasks(p);
     final week = _doneWeek[p.id] ?? 0;
     final modes = widget.logic?.moduleOn(AppModule.modes) ?? false;
+    final placedHere = _placed.values.any((x) => x.project?.id == p.id);
     return [
       if (modes && starter != null) _deepHeader('EN COURS', 'Deep work', kPressingFront, 'projects-deep-current', projectId: p.id) else const ListSectionTitle('EN COURS'),
       CurrentProjectCard(
@@ -1147,14 +1156,14 @@ class _GoalsViewState extends State<GoalsView> {
         starter: starter?.action.title,
         minutes: starter == null ? 0 : actionMinutes(starter.action),
         running: starter != null && running.contains(starter.action.id),
-        next: next == null ? null : 'Ensuite : ${next.action.title} · ${spanExact(actionMinutes(next.action))}',
+        next: next == null ? (starter == null && placedHere ? 'Toutes ses actions ont leur place.' : null) : 'Ensuite : ${next.action.title} · ${spanExact(actionMinutes(next.action))}',
         onStart: starter == null ? null : () => _focus(starter.action, project: p, task: starter.task),
         onDone: starter == null ? null : () => _done(starter.action, project: p),
         onOther: starters.length < 2 ? null : () => setState(() => _turn[p.id] = (_turn[p.id] ?? 0) + 1),
         onOpen: () => _openPlan(p),
         onLongPress: () => _openFiche(p),
         onLater: () => _later(p),
-        placing: _placingLine(p),
+        placing: _placingLines(p, starter),
         footer: ticked.isNotEmpty
             ? _rowButton(Icons.done_all_rounded, ticked.length == 1 ? 'Clôturer « ${shortTaskTitle(ticked.first)} »' : 'Clôturer ${ticked.length} tâches toutes cochées',
                 () => _closeTicked(p, ticked))
@@ -1162,7 +1171,7 @@ class _GoalsViewState extends State<GoalsView> {
                 ? null
                 : row.total > 0 && row.done == row.total
                     ? _rowButton(Icons.check_rounded, 'Terminer le projet', () => _finishProject(p), filled: true)
-                    : _rowButton(Icons.add_rounded, 'Définir la prochaine action', () => _defineNext(p), filled: true),
+                    : _rowButton(Icons.add_rounded, placedHere ? 'Ajouter une action' : 'Définir la prochaine action', () => _defineNext(p), filled: !placedHere),
       ),
       if (also.isNotEmpty) ...[
         const ListSectionTitle('AUSSI EN COURS · 3 AU PLUS'),
@@ -1173,66 +1182,91 @@ class _GoalsViewState extends State<GoalsView> {
 
   // ── Placer le projet en cours dans une journée (2027-01-02) ─────────────────
   late final PlacingIo? _placing = widget.placingIo ?? (widget.preview == null ? PlacingIo.of(_sync) : null);
-  /// Les jours à venir relus à chaque retour sur l'onglet ; aujourd'hui vient du programme en direct.
-  Map<DateTime, List<ScheduleBlock>> _placedByDay = const {};
-
   DateTime get _livedToday => widget.logic?.livedToday ?? DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
 
+  /// Les actions déjà au programme, par id : elles quittent la grande carte tant qu'elles y sont.
+  Map<String, PlacedAction> _placed = const {};
+
+  void _readPlaced() {
+    final logic = widget.logic;
+    _placed = logic == null
+        ? const {}
+        : {for (final x in placedActions(_projects, widget.activities, placedDays(logic), _livedToday, logic.livedNowMinNow)) x.action.id: x};
+  }
+
+  /// Les jours à venir, relus à chaque retour sur l'onglet ; aujourd'hui vient du programme en direct.
   Future<void> _loadPlaced() async {
-    final io = _placing;
-    if (io == null || widget.logic == null) return;
-    final today = _livedToday;
-    try {
-      final list = await io.range(ymdDashOf(today), ymdDashOf(today.add(const Duration(days: 60))));
-      if (mounted) setState(() => _placedByDay = {for (final d in list) DateTime.parse(d.date): d.blocks});
-    } catch (e) {
-      debugPrint('programme des jours illisible : $e');
-    }
+    final io = _placing, logic = widget.logic;
+    if (io == null || logic == null) return;
+    await loadAhead(logic, io);
+    if (mounted) setState(() {});
   }
 
-  Map<DateTime, List<ScheduleBlock>> _placedDays() {
-    final live = widget.logic?.todayBlocks ?? const <ScheduleBlock>[];
-    return {..._placedByDay, if (live.isNotEmpty) _livedToday: live};
-  }
-
-  Widget? _placingLine(Project p) {
+  /// Quand faire l'action affichée, puis ce qui est déjà placé (3 au plus).
+  Widget? _placingLines(Project p, OpenAction? starter) {
     final logic = widget.logic;
     if (_placing == null || logic == null) return null;
     final today = _livedToday, nowMin = logic.livedNowMinNow;
-    final days = _placedDays();
-    final at = nextPlaced(p.id, days, today, nowMin);
-    if (at == null) {
-      return PlacingLine(
-          text: doneOn(p.id, days[today] ?? const []) ? 'Déjà fait aujourd\'hui' : 'Pas encore placé', action: 'Placer', onTap: () => _place(p, null));
-    }
+    final days = placedDays(logic);
+    final blocks = placedFor(p.id, days, today, nowMin);
+    final lines = [
+      if (starter != null && !_placed.containsKey(starter.action.id))
+        PlacingLine(text: 'Pas encore placée', action: 'Placer', onTap: () => _place(p, null, target: starter))
+      else if (starter == null && blocks.isEmpty)
+        PlacingLine(text: doneOn(p.id, days[today] ?? const []) ? 'Déjà fait aujourd\'hui' : 'Pas encore placé', action: 'Placer', onTap: () => _place(p, null)),
+      for (final at in blocks.take(3)) _placedLine(p, at, today, nowMin),
+    ];
+    if (lines.isEmpty) return null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (i, x) in lines.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: x),
+      if (blocks.length > 3)
+        Padding(
+          padding: const EdgeInsets.only(top: 8, left: 4),
+          child: Text('+ ${blocks.length - 3} au programme', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .62))),
+        ),
+    ]);
+  }
+
+  Widget _placedLine(Project p, PlacedBlock at, DateTime today, int nowMin) {
+    final mine = [for (final x in _placed.values) if (x.at.block.id == at.block.id && x.project?.id == p.id) x];
+    final now = isRunningNow(at, today, nowMin) ? mine.firstOrNull : null;
     final free = canReplace(at, p, today, nowMin);
-    return PlacingLine(text: placedLabel(at, today, nowMin), placed: true, action: free ? 'Changer' : null, onTap: free ? () => _place(p, at) : null);
+    return PlacingLine(
+      text: placedLabel(at, today, nowMin),
+      sub: mine.isEmpty ? null : mine.map((x) => x.action.title).join(' · '),
+      placed: true,
+      action: now != null ? 'Commencer' : (free ? 'Changer' : null),
+      onTap: now != null ? () => _focus(now.action, project: p, task: now.task) : (free ? () => _place(p, at) : null),
+    );
   }
 
   /// Montre le changement tout de suite, l'écriture suit (elle attend le réseau toute seule).
   void _showBlocks(DateTime day, List<ScheduleBlock> Function(List<ScheduleBlock>) change) {
     final logic = widget.logic!;
-    final blocks = change([...?_placedDays()[day]]);
-    _placedByDay = {..._placedByDay, day: blocks};
+    final blocks = change([...?placedDays(logic)[day]]);
+    logic.aheadBlocks = {...logic.aheadBlocks, day: blocks};
     if (day == _livedToday) logic.todayBlocks = blocks;
   }
 
-  Future<void> _place(Project p, PlacedBlock? from) async {
+  void _write(Future<void> Function() f) => unawaited(f().catchError((Object e) {
+        debugPrint('bloc du projet non enregistré : $e');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showClosingSnackBar(const SnackBar(content: Text('Le programme n\'a pas été enregistré. Réessaie.')));
+        _loadPlaced();
+      }));
+
+  Future<void> _place(Project p, PlacedBlock? from, {OpenAction? target}) async {
     final io = _placing!, logic = widget.logic!;
-    final pick = await showPlacingSheet(context, title: p.title, today: _livedToday, nowMin: logic.livedNowMinNow, io: io, current: from,
+    final pick = await showPlacingSheet(context, title: target?.action.title ?? from?.block.title ?? p.title, today: _livedToday, nowMin: logic.livedNowMinNow, io: io,
+        current: from, dur: target == null ? 45 : placingDuration(actionMinutes(target.action)),
         colorOf: (b) => blockDomainColor(b, activities: widget.activities, projects: _projects, domains: domains));
     if (pick == null || !mounted) return;
+    if (pick.removed) return _unplace(from!);
     final to = ymdDashOf(pick.day), old = from?.block;
     final start = clockOf(pick.start);
-    void write(Future<void> Function() f) => unawaited(f().catchError((Object e) {
-          debugPrint('bloc du projet non enregistré : $e');
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showClosingSnackBar(const SnackBar(content: Text('Le programme n\'a pas été enregistré. Réessaie.')));
-          _loadPlaced();
-        }));
     void retime(ScheduleBlock b, String s, int d) {
       _showBlocks(pick.day, (l) => [for (final x in l) x.id == b.id ? (ScheduleBlock.from({...x.toJson(), 'startTime': s, 'durationMin': d})) : x]);
-      write(() => io.retime(to, b.id, s, d));
+      _write(() => io.retime(to, b.id, s, d));
     }
 
     VoidCallback undo;
@@ -1242,36 +1276,60 @@ class _GoalsViewState extends State<GoalsView> {
       retime(old, start, pick.dur);
       undo = () => retime(old, s, d);
     } else {
-      final b = old == null ? projectBlock(p, pick.start, pick.dur, widget.activities) : movedCopy(old, pick.start, pick.dur);
+      final b = old == null ? projectBlock(p, pick.start, pick.dur, widget.activities, target: target) : movedCopy(old, pick.start, pick.dur);
       _showBlocks(pick.day, (l) => [...l, b]);
       if (old != null) _showBlocks(from!.day, (l) => [for (final x in l) if (x.id != old.id) x]);
-      write(() async {
+      _write(() async {
         await io.add(to, b);
         if (old != null) await io.status(ymdDashOf(from!.day), old.id, 'skipped', moved: true);
       });
       undo = () {
         _showBlocks(pick.day, (l) => [for (final x in l) if (x.id != b.id) x]);
         if (old != null) _showBlocks(from!.day, (l) => [...l, old]);
-        write(() async {
+        _write(() async {
           await io.status(to, b.id, 'deleted');
           if (old != null) await io.status(ymdDashOf(from!.day), old.id, 'pending');
         });
       };
     }
-    setState(() {});
+    // « Une autre » repart du début : l'action placée n'est plus dans la liste.
+    setState(() => _turn.remove(p.id));
     final word = dayWord(pick.day, _livedToday);
-    _say('Placé $word à $start', undo);
+    _say('${target == null ? 'Placé' : 'Placée'} $word à $start', undo);
+  }
+
+  /// Retire le bloc : ses actions reviennent sur la carte. Un bloc d'aujourd'hui demande pourquoi, comme au programme.
+  Future<void> _unplace(PlacedBlock at) async {
+    final io = _placing!, b = at.block, ymd = ymdDashOf(at.day);
+    var why = RemoveBlockChoice.mistake;
+    if (at.day == _livedToday) {
+      final c = await showRemoveBlockSheet(context, b);
+      if (c == null || !mounted) return;
+      if (c == RemoveBlockChoice.move) {
+        final p = _projects.where((p) => p.id == b.projectId).firstOrNull;
+        if (p != null) await _place(p, at);
+        return;
+      }
+      why = c;
+    }
+    _showBlocks(at.day, (l) => [for (final x in l) if (x.id != b.id) x]);
+    _write(() => io.drop(ymd, b.id, why, true));
+    setState(() {});
+    _say('Retiré du programme', () {
+      _showBlocks(at.day, (l) => [...l, b]);
+      _write(() => io.drop(ymd, b.id, why, false));
+    });
   }
 
   Widget _alsoRow(ProjectMoment m, DateTime now) {
     final p = m.project;
-    final s = starterActions(p, focusToday(now), running: runningTargets(widget.sessions).actionIds).firstOrNull;
+    final s = starterActions(p, focusToday(now), running: runningTargets(widget.sessions).actionIds, placed: _placed.keys.toSet()).firstOrNull;
     return ProjectLineCard(
       key: ValueKey('also-${p.id}'),
       title: p.title,
-      sub: s?.action.title ?? 'Pas encore d\'action',
+      sub: s?.action.title ?? (_placed.values.any((x) => x.project?.id == p.id) ? 'Tout est placé au programme' : 'Pas encore d\'action'),
       icon: s == null ? null : Icons.play_arrow_rounded,
-      label: s == null ? 'Définir' : spanExact(actionMinutes(s.action)),
+      label: s == null ? 'Ajouter' : spanExact(actionMinutes(s.action)),
       onLabel: s == null
           ? () => _defineNext(p)
           : () {

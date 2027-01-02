@@ -13,6 +13,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
 import 'package:productivitwo_v1/utils/lived_day.dart' show ymdDashOf;
 import 'package:productivitwo_v1/utils/project_placing.dart';
+import 'package:productivitwo_v1/utils/projects_in_progress.dart' show starterActions;
 import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow;
 import 'package:productivitwo_v1/widgets/goals_view.dart';
 import 'package:productivitwo_v1/widgets/project_placing_sheet.dart';
@@ -20,8 +21,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 final monday = DateTime(2027, 1, 4);
 DateTime plus(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
-ScheduleBlock block(String id, String at, int dur, {String? project, String status = 'pending', String? gcal, String? task}) =>
-    ScheduleBlock(id: id, startTime: at, durationMin: dur, title: id, projectId: project, taskId: task, status: status, gcalEventId: gcal);
+ScheduleBlock block(String id, String at, int dur, {String? project, String status = 'pending', String? gcal, String? task, String? action}) =>
+    ScheduleBlock(id: id, startTime: at, durationMin: dur, title: id, projectId: project, taskId: task, actionId: action, status: status, gcalEventId: gcal);
 Project proj(String id, {String? activity}) => Project(
     id: id,
     title: id,
@@ -30,7 +31,10 @@ Project proj(String id, {String? activity}) => Project(
     startDate: DateTime(2026, 12, 1),
     linkedActivityId: activity,
     tasks: [
-      ProjectTask(id: 't', title: 't', startDate: DateTime(2026, 12, 1), actions: [TaskAction(id: 'a', title: 'Écrire la fiche', estimatedMin: 10)])
+      ProjectTask(id: 't', title: 't', startDate: DateTime(2026, 12, 1), actions: [
+        TaskAction(id: 'a', title: 'Écrire la fiche', estimatedMin: 10),
+        TaskAction(id: 'b', title: 'Choisir trois images', estimatedMin: 20),
+      ])
     ]);
 
 void main() {
@@ -99,6 +103,28 @@ void main() {
     expect((c.id == 'a', c.startTime, c.durationMin, c.projectId, c.taskId, c.timeBlock), (false, '14:00', 60, 'p', 't', 'deep'));
   });
 
+  test('une action placée quitte le focus, et revient si le bloc saute, disparaît ou passe', () {
+    final p = proj('p');
+    List<String> placed(ScheduleBlock b, {int now = 0, DateTime? day}) =>
+        [for (final x in placedActions([p], const [], {day ?? monday: [b]}, monday, now)) x.action.id];
+    List<String> focus(List<String> placed, {Set<String> running = const {}}) =>
+        [for (final x in starterActions(p, monday, placed: placed.toSet(), running: running)) x.action.id];
+    final b = block('x', '10:00', 30, project: 'p', task: 't', action: 'a');
+    expect(focus(placed(b)), ['b']);
+    expect(focus(placed(b), running: {'a'}), ['a', 'b']); // son chrono tourne : elle reste sous les yeux
+    expect(focus(placed(b, now: 615)), ['b']);
+    expect(focus(placed(b, now: 630)), ['a', 'b']);
+    expect(focus(placed(b, day: plus(monday, -1))), ['a', 'b']);
+    for (final s in ['skipped', 'deleted', 'done']) {
+      expect(placed(block('x', '10:00', 30, project: 'p', task: 't', action: 'a', status: s)), isEmpty);
+    }
+    expect(placed(block('x', '10:00', 30, project: 'p', task: 't')), ['a']); // la tâche seule : sa première action
+    expect(placed(block('x', '10:00', 30, project: 'p')), isEmpty);
+    final own = Activity(id: 'act', domainId: 'd', name: 'Code', ownActions: [TaskAction(id: 'o', title: 'o')]);
+    expect(placedActions(const [], [own], {monday: [ScheduleBlock(startTime: '10:00', durationMin: 30, title: '', activityId: 'act', actionId: 'o')]}, monday, 0).single.owner, own);
+    expect([placingDuration(10), placingDuration(31), placingDuration(200)], [30, 45, 90]);
+  });
+
   Future<void> capture(WidgetTester t, GlobalKey key, String name) async {
     final dir = Platform.environment['SHOT_DIR'];
     if (dir == null) return;
@@ -132,13 +158,14 @@ void main() {
       window: () async => const DayWindow(480, 1320),
       add: (ymd, b) async {
         (store[ymd] ??= []).add(b);
-        log.add('ajoute $ymd ${b.startTime} ${b.durationMin} ${b.projectId}');
+        log.add('ajoute $ymd ${b.startTime} ${b.durationMin} ${b.actionId}');
       },
       retime: (ymd, id, s, d) async {
         store[ymd] = [for (final b in store[ymd]!) b.id == id ? ScheduleBlock.from({...b.toJson(), 'startTime': s, 'durationMin': d}) : b];
         log.add('déplace $ymd $s $d');
       },
       status: (ymd, id, st, {bool moved = false}) async => log.add('$st $ymd${moved ? ' déplacé' : ''}'),
+      drop: (ymd, id, why, on) async => log.add('${on ? 'retire' : 'remet'} $ymd ${why.name}'),
     );
     await t.pumpWidget(RepaintBoundary(
         key: key,
@@ -157,13 +184,16 @@ void main() {
               return GoalsView(preview: [proj('Publier mon app')], placingIo: io, domains: state.domains, logic: logic);
             }))));
     await t.pumpAndSettle();
-    expect(find.text('Pas encore placé'), findsOneWidget);
+    expect(find.text('Pas encore placée'), findsOneWidget);
+    final starter = find.descendant(of: find.byKey(const ValueKey('current-project')), matching: find.textContaining('Pour démarrer'));
+    expect(starter, findsOneWidget);
     await capture(t, key, 'placer-1');
 
-    final line = find.byKey(const ValueKey('project-placing')), go = find.byKey(const ValueKey('placing-go'));
-    await t.tap(line);
+    final line = find.byKey(const ValueKey('project-placed')), go = find.byKey(const ValueKey('placing-go'));
+    await t.tap(find.byKey(const ValueKey('project-placing')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('placing-day-Demain')));
+    await t.tap(find.byKey(const ValueKey('placing-dur-45')));
     await t.pumpAndSettle();
     expect(find.text('Placer demain à 09:00'), findsOneWidget);
     await capture(t, key, 'placer-2');
@@ -210,6 +240,10 @@ void main() {
     expect(find.text('Demain à 13:15 · 45 min'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
     await t.pumpAndSettle();
+    // La suivante a pris sa place ; la première se lit avec son heure.
+    expect(find.text('Pas encore placée'), findsOneWidget);
+    expect(find.descendant(of: line, matching: find.text('Écrire la fiche')), findsOneWidget);
+    expect(find.text('Pour démarrer · 20 min'), findsOneWidget);
     await capture(t, key, 'placer-3');
 
     // Même jour : il change d'heure. L'heure tenue reste proposée, la durée change.
@@ -242,14 +276,30 @@ void main() {
     await t.tap(find.text('Annuler'));
     await t.pumpAndSettle();
     expect(find.text('Demain à 13:15 · 1 h'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+    await t.pumpAndSettle();
+
+    // Retirée du programme : elle revient, « Annuler » la remet.
+    await t.tap(line);
+    await t.pumpAndSettle();
+    await capture(t, key, 'placer-4');
+    await t.tap(find.byKey(const ValueKey('placing-remove')));
+    await t.pumpAndSettle();
+    expect(line, findsNothing);
+    expect(find.text('Pour démarrer · 10 min'), findsOneWidget);
+    await t.tap(find.text('Annuler'));
+    await t.pumpAndSettle();
+    expect(line, findsOneWidget);
     final y1 = ymdDashOf(tomorrow), y2 = ymdDashOf(later);
     expect(log, [
-      'ajoute $y1 13:15 45 Publier mon app',
+      'ajoute $y1 13:15 45 a',
       'déplace $y1 13:15 60',
-      'ajoute $y2 09:00 60 Publier mon app',
+      'ajoute $y2 09:00 60 a',
       'skipped $y1 déplacé',
       'deleted $y2',
       'pending $y1',
+      'retire $y1 mistake',
+      'remet $y1 mistake',
     ]);
     set(() {});
     await t.pump(const Duration(seconds: 7));
