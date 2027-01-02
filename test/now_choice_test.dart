@@ -44,6 +44,26 @@ void main() {
     }
   });
 
+  test('une action placée arrive à son heure, et laisse la place une fois faite', () {
+    final a = TaskAction(id: 'a', title: 'Écrire la fiche');
+    final p = Project(id: 'p', title: 'Publier mon app', domainId: 'd', createdBy: 't', startDate: old, tasks: [ProjectTask(id: 't', title: 'T', startDate: old, actions: [a])]);
+    NowChoice at(int min) => chooseNow(
+        blocks: [ScheduleBlock(startTime: '10:30', durationMin: 45, title: 'Bloc', projectId: 'p', taskId: 't', actionId: 'a', activityId: 'king')],
+        nowMin: min,
+        wellGapMin: 0,
+        activities: [lire, king],
+        projects: [p],
+        reserveMin: 0,
+        well: const [],
+        behind: [(activity: lire, missingMin: 23, idleDays: 3)]);
+    expect(at(600).title, 'Lecture');
+    final x = at(621);
+    expect((x.title, x.minutes, x.why, x.action?.task?.id), ('Écrire la fiche', 45, 'à 10:30 · Publier mon app', 't'));
+    expect(at(645).why, 'jusqu’à 11:15 · Publier mon app');
+    a.done = true;
+    expect(at(645).title, 'Lecture');
+  });
+
   test('un bloc de temps, une nuit ou un repas garde son propre lancement', () {
     final deep = c([block('09:45', 60, title: 'Deep work', timeBlock: 'deep')]);
     expect((startsTimed(deep), nothingToStart(deep)), (false, false));
@@ -97,7 +117,7 @@ void main() {
 
     await load('Inter', [for (final w in ['Regular', 'SemiBold', 'Bold', 'ExtraBold', 'Black']) 'assets/fonts/Inter-$w.ttf']);
     if (dir != null) await load('MaterialIcons', ['${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
-    t.view.physicalSize = const Size(780, 1100);
+    t.view.physicalSize = const Size(780, 1400);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final shot = GlobalKey();
@@ -112,6 +132,10 @@ void main() {
       line(const NowChoice(NowKind.free, 'de détente', 240, 'tout est couvert, profite'), pink, start: false),
       line(null, violet, r: const NowRunning(name: 'Lecture', doneMin: 13, since: '9:47', leftMin: 12, totalMin: 25)),
       line(null, green, r: const NowRunning(name: 'Interventions', doneMin: 83, since: '8:37')),
+      line(
+          NowChoice(NowKind.block, 'Écrire la fiche de l’app pour les stores', 45, 'jusqu’à 11:15 · Publier mon app',
+              action: (action: TaskAction(id: 'a', title: ''), project: null, task: null, owner: null)),
+          green),
     ];
     Widget host(double width, double scale) => RepaintBoundary(
         key: shot,

@@ -2,7 +2,7 @@ import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/utils/block_push.dart' show snapUp;
 import 'package:productivitwo_v1/utils/interventions.dart' show isMilestoneTask;
 import 'package:productivitwo_v1/utils/planning.dart' show PlanGap, freeGaps;
-import 'package:productivitwo_v1/utils/projects_in_progress.dart' show dayMonth;
+import 'package:productivitwo_v1/utils/projects_in_progress.dart' show OpenAction, dayMonth;
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin;
 import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
@@ -25,20 +25,22 @@ class PlacedBlock {
 bool _aims(ScheduleBlock b, String projectId) => b.targets.any((t) => t.projectId == projectId);
 
 /// Le prochain bloc du projet qui n'est pas fini. [byDay] : jour → blocs ; [nowMin] = la minute de [today].
-PlacedBlock? nextPlaced(String projectId, Map<DateTime, List<ScheduleBlock>> byDay, DateTime today, int nowMin) {
-  PlacedBlock? best;
-  for (final e in byDay.entries) {
-    if (e.key.isBefore(today)) continue;
-    for (final b in e.value) {
-      if (b.status != 'pending' || b.isPrep || !_aims(b, projectId)) continue;
-      if (e.key == today && blockEndMin(b) <= nowMin) continue;
-      if (best == null || e.key.isBefore(best.day) || (e.key == best.day && blockStartMin(b) < blockStartMin(best.block))) {
-        best = PlacedBlock(e.key, b);
-      }
-    }
-  }
-  return best;
-}
+PlacedBlock? nextPlaced(String projectId, Map<DateTime, List<ScheduleBlock>> byDay, DateTime today, int nowMin) =>
+    placedFor(projectId, byDay, today, nowMin).firstOrNull;
+
+/// Tous ses blocs à faire qui ne sont pas finis, le plus proche d'abord.
+List<PlacedBlock> placedFor(String projectId, Map<DateTime, List<ScheduleBlock>> byDay, DateTime today, int nowMin) =>
+    [for (final x in _ahead(byDay, today, nowMin)) if (_aims(x.block, projectId)) x];
+
+List<PlacedBlock> _ahead(Map<DateTime, List<ScheduleBlock>> byDay, DateTime today, int nowMin) => [
+      for (final e in byDay.entries)
+        if (!e.key.isBefore(today))
+          for (final b in e.value)
+            if (b.status == 'pending' && !b.isPrep && (e.key != today || blockEndMin(b) > nowMin)) PlacedBlock(e.key, b),
+    ]..sort((a, b) {
+        final c = a.day.compareTo(b.day);
+        return c != 0 ? c : blockStartMin(a.block).compareTo(blockStartMin(b.block));
+      });
 
 bool doneOn(String projectId, List<ScheduleBlock> blocks) => blocks.any((b) => b.status == 'done' && _aims(b, projectId));
 
@@ -111,15 +113,63 @@ int? firstStart(List<PlanGap> gaps, int dur, DayWindow w) {
       nearestStart(gaps, dur, w.endMin);
 }
 
-/// Le bloc posé : il vise le projet entier, et porte son activité de temps pour que le chrono parte sans question.
-ScheduleBlock projectBlock(Project p, int start, int dur, Iterable<Activity> activities) => ScheduleBlock(
-      startTime: clockOf(start),
-      durationMin: dur,
-      title: p.title,
-      category: 'project',
-      projectId: p.id,
-      activityId: activities.any((a) => a.id == p.linkedActivityId && !a.isHabit && !a.deleted) ? p.linkedActivityId : null,
-    );
+/// Le bloc posé : il vise [target] (une action ; sans elle, le projet entier) et porte une activité de temps pour que le
+/// chrono parte sans question.
+ScheduleBlock projectBlock(Project p, int start, int dur, Iterable<Activity> activities, {OpenAction? target}) {
+  bool time(String? id) => activities.any((a) => a.id == id && !a.isHabit && !a.deleted);
+  return ScheduleBlock(
+    startTime: clockOf(start),
+    durationMin: dur,
+    title: target?.action.title ?? p.title,
+    category: 'project',
+    projectId: p.id,
+    taskId: target?.task.id,
+    actionId: target?.action.id,
+    activityId: [target?.action.linkedActivityId, p.linkedActivityId].where(time).firstOrNull,
+  );
+}
+
+/// Une action qui a sa place au programme.
+class PlacedAction {
+  final PlacedBlock at;
+  final TaskAction action;
+  final Project? project;
+  final ProjectTask? task;
+  final Activity? owner; // action propre d'une activité
+  const PlacedAction(this.at, this.action, {this.project, this.task, this.owner});
+}
+
+/// Les actions ouvertes placées dans un bloc à faire, par heure. Rien de stocké : un bloc retiré, sauté ou passé sans être
+/// fait ne compte plus, et l'action revient d'elle-même. Un bloc qui vise une tâche sans dire l'action tient pour sa
+/// première action ouverte ; une séance 🎯 garde son écran à elle.
+List<PlacedAction> placedActions(
+    Iterable<Project> projects, Iterable<Activity> activities, Map<DateTime, List<ScheduleBlock>> byDay, DateTime today, int nowMin) {
+  final out = <PlacedAction>[], seen = <String>{};
+  void add(PlacedAction x) {
+    if (seen.add(x.action.id)) out.add(x);
+  }
+
+  for (final at in _ahead(byDay, today, nowMin)) {
+    final b = at.block;
+    if (b.projectId == null) {
+      final owner = activities.where((a) => a.id == b.activityId && !a.deleted).firstOrNull;
+      final action = owner?.ownActions.where((a) => a.id == b.actionId && !a.done).firstOrNull;
+      if (action != null) add(PlacedAction(at, action, owner: owner));
+      continue;
+    }
+    for (final t in b.targets) {
+      final p = projects.where((p) => p.id == t.projectId && p.status == 'active').firstOrNull;
+      final task = p?.tasks.where((x) => x.id == t.taskId && x.status != 'done' && x.status != 'skipped').firstOrNull;
+      if (task == null || isMilestoneTask(task)) continue;
+      final action = task.actions.where((a) => !a.done && (t.actionId == null || a.id == t.actionId)).firstOrNull;
+      if (action != null) add(PlacedAction(at, action, project: p, task: task));
+    }
+  }
+  return out;
+}
+
+/// La plus petite durée proposée où l'action tient.
+int placingDuration(int minutes) => kPlacingDurations.where((m) => m >= minutes).firstOrNull ?? kPlacingDurations.last;
 
 /// La copie d'un bloc pour un autre jour : tout ce qu'il porte, sous un nouvel id.
 ScheduleBlock movedCopy(ScheduleBlock b, int start, int dur) {

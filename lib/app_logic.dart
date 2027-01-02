@@ -313,6 +313,9 @@ class AppLogic implements HuntStore {
   /// Utilisé pour masquer « Programmer pour plus tard » quand un défi existe déjà.
   List<ScheduleBlock> todayBlocks = [];
 
+  /// Le programme des jours à venir (relu par Projets et Activités) : ce qui y est déjà placé.
+  Map<DateTime, List<ScheduleBlock>> aheadBlocks = const {};
+
   /// Accès Firestore pour les écritures autoritatives d'or (posé après
   /// construction dans main.dart). Null tant que non configuré.
   FirestoreSync? sync;

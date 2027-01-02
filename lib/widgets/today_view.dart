@@ -869,15 +869,25 @@ class TodayViewState extends State<TodayView> {
     VoidCallback? open(HoursKind kind) => widget.onOpenGoal == null
         ? null
         : () => widget.onOpenGoal!(h, WeekPriority(kind, goal.minutes, rank: goal.rank, level: goal.level, reserve: goal.reserve, reserveWhy: goal.reserveWhy));
+    // Une action : sa page focus (étapes, « Action faite »), pour que le temps et la coche restent ensemble.
+    VoidCallback? focus(NowAction? x, Activity? chrono) => x == null
+        ? null
+        : () async {
+            await showActionFocusScreen(context,
+                logic: logic, action: x.action, project: x.project, task: x.task, ownerActivity: x.owner, chronoActivity: chrono, sync: widget.sync);
+            if (mounted) setState(() {});
+          };
     final a = logic.runningActivity();
     final s = a == null ? null : st.sessions.where((x) => !x.deleted && x.endAt == null && x.activityId == a.id).lastOrNull;
     if (a != null && s != null) {
       final ends = widget.countdownEndsAt, total = widget.countdownTotalSec;
       final timed = ends != null && total != null && ends.isAfter(now);
+      final x = findAction(s.actionId, logic.currentProjects, st.activities);
       return NowChoiceLine(
         key: const ValueKey('now-line'),
         running: NowRunning(
-          name: a.name,
+          name: x?.action.title ?? a.name,
+          action: x != null,
           doneMin: math.max(0, now.difference(s.startAt).inMinutes),
           since: '${s.startAt.hour}:${s.startAt.minute.toString().padLeft(2, '0')}',
           leftMin: timed ? (ends.difference(now).inSeconds + 59) ~/ 60 : null,
@@ -885,7 +895,7 @@ class TodayViewState extends State<TodayView> {
         ),
         color: domainColor(a.domainId, st.activeDomains) ?? cs.primary,
         onRound: widget.onStopTimer,
-        onOpen: open(goal.kind == HoursKind.well ? HoursKind.well : HoursKind.active),
+        onOpen: focus(x, a) ?? open(goal.kind == HoursKind.well ? HoursKind.well : HoursKind.active),
       );
     }
     final c = nowChoiceNow(logic, goal, now: now);
@@ -907,7 +917,7 @@ class TodayViewState extends State<TodayView> {
       choice: c,
       color: color ?? cs.primary,
       onRound: start,
-      onOpen: open(switch (c.kind) {
+      onOpen: focus(c.action, c.activity ?? st.activities.where((a) => a.id == (c.action?.action.linkedActivityId ?? c.action?.project?.linkedActivityId)).firstOrNull) ?? open(switch (c.kind) {
         NowKind.well => HoursKind.well,
         NowKind.free when c.minutes > 0 => HoursKind.leisure,
         _ => HoursKind.active,

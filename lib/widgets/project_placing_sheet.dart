@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:productivitwo_v1/app_font.dart';
+import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/ui_sounds.dart';
@@ -12,6 +13,7 @@ import 'package:productivitwo_v1/utils/project_placing.dart';
 import 'package:productivitwo_v1/utils/today_logic.dart' show blockEndMin, blockStartMin, overlapColumns;
 import 'package:productivitwo_v1/utils/week_capacity.dart' show DayWindow, kDefaultDayWindow;
 import 'package:productivitwo_v1/utils/week_hours.dart' show spanExact;
+import 'package:productivitwo_v1/widgets/remove_block_sheet.dart' show RemoveBlockChoice;
 
 /// Le bleu du temps posé au programme.
 const _blue = Color(0xFF8FD0FF);
@@ -27,7 +29,11 @@ class PlacingIo {
 
   /// [moved] : le bloc quitte ce jour pour un autre (il ne compte pas comme raté).
   final Future<void> Function(String ymd, String id, String status, {bool moved}) status;
-  const PlacingIo({required this.range, required this.day, required this.window, required this.add, required this.retime, required this.status});
+
+  /// Enlève un bloc pour cette raison, ou le remet ([on] = false).
+  final Future<void> Function(String ymd, String id, RemoveBlockChoice why, bool on) drop;
+  const PlacingIo(
+      {required this.range, required this.day, required this.window, required this.add, required this.retime, required this.status, required this.drop});
 
   factory PlacingIo.of(FirestoreSync s) => PlacingIo(
         range: s.fetchDailySchedulesRange,
@@ -39,30 +45,56 @@ class PlacingIo {
           await s.updateBlockStatus(ymd, id, status);
           if (moved) await s.updateBlockSkipReason(ymd, id, 'reporte');
         },
+        drop: (ymd, id, why, on) => switch (why) {
+          RemoveBlockChoice.letGo => s.setBlockLetGo(ymd, id, on),
+          RemoveBlockChoice.prevented => s.setBlockCancelled(ymd, id, on),
+          _ => s.updateBlockStatus(ymd, id, on ? 'deleted' : 'pending'),
+        },
       );
+}
+
+/// Le programme d'aujourd'hui en direct, et celui des jours à venir.
+Map<DateTime, List<ScheduleBlock>> placedDays(AppLogic logic) =>
+    {...logic.aheadBlocks, if (logic.todayBlocks.isNotEmpty) logic.livedToday: logic.todayBlocks};
+
+/// Relit les 60 jours à venir.
+Future<void> loadAhead(AppLogic logic, PlacingIo io) async {
+  final today = logic.livedToday;
+  try {
+    final list = await io.range(ymdDashOf(today), ymdDashOf(today.add(const Duration(days: 60))));
+    logic.aheadBlocks = {for (final d in list) DateTime.parse(d.date): d.blocks};
+  } catch (e) {
+    debugPrint('programme des jours illisible : $e');
+  }
 }
 
 /// Ce qui a été choisi.
 class Placing {
   final DateTime day;
   final int start, dur;
-  const Placing(this.day, this.start, this.dur);
+
+  /// « Retirer du programme ».
+  final bool removed;
+  const Placing(this.day, this.start, this.dur, {this.removed = false});
 }
 
-/// La ligne du projet en cours : quand il est prévu, et le geste pour le placer.
+/// La ligne du projet en cours : quand l'action est prévue, et le geste pour la placer.
 class PlacingLine extends StatelessWidget {
   final String text;
+
+  /// L'action placée là.
+  final String? sub;
   final bool placed;
   final String? action;
   final VoidCallback? onTap;
-  const PlacingLine({super.key, required this.text, this.placed = false, this.action, this.onTap});
+  const PlacingLine({super.key, required this.text, this.sub, this.placed = false, this.action, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final c = placed ? cs.primary : (cs.brightness == Brightness.dark ? _blue : const Color(0xFF1F6FA8));
     return Material(
-      key: const ValueKey('project-placing'),
+      key: ValueKey(placed ? 'project-placed' : 'project-placing'),
       color: c.withValues(alpha: .08),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: c.withValues(alpha: .35))),
       child: InkWell(
@@ -75,7 +107,13 @@ class PlacingLine extends StatelessWidget {
             child: Row(children: [
               Icon(Icons.schedule_rounded, size: 20, color: c),
               const SizedBox(width: 10),
-              Expanded(child: Text(text, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(text, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                  if (sub != null)
+                    Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.3, color: cs.onSurface.withValues(alpha: .7))),
+                ]),
+              ),
               if (action != null) ...[
                 const SizedBox(width: 8),
                 Text(action!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c)),
@@ -90,13 +128,13 @@ class PlacingLine extends StatelessWidget {
 
 /// « Quand ? » : un jour, une durée, et la journée où poser le bloc. Null = refermé sans rien changer.
 Future<Placing?> showPlacingSheet(BuildContext context,
-        {required String title, required DateTime today, required int nowMin, required PlacingIo io, PlacedBlock? current, Color? Function(ScheduleBlock)? colorOf}) =>
+        {required String title, required DateTime today, required int nowMin, required PlacingIo io, PlacedBlock? current, int dur = 45, Color? Function(ScheduleBlock)? colorOf}) =>
     showModalBottomSheet<Placing>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (_) => _PlacingSheet(title: title, today: today, nowMin: nowMin, io: io, current: current, colorOf: colorOf),
+      builder: (_) => _PlacingSheet(title: title, today: today, nowMin: nowMin, io: io, current: current, dur: dur, colorOf: colorOf),
     );
 
 class _PlacingSheet extends StatefulWidget {
@@ -105,8 +143,9 @@ class _PlacingSheet extends StatefulWidget {
   final int nowMin;
   final PlacingIo io;
   final PlacedBlock? current;
+  final int dur;
   final Color? Function(ScheduleBlock)? colorOf;
-  const _PlacingSheet({required this.title, required this.today, required this.nowMin, required this.io, this.current, this.colorOf});
+  const _PlacingSheet({required this.dur, required this.title, required this.today, required this.nowMin, required this.io, this.current, this.colorOf});
 
   @override
   State<_PlacingSheet> createState() => _PlacingSheetState();
@@ -114,7 +153,7 @@ class _PlacingSheet extends StatefulWidget {
 
 class _PlacingSheetState extends State<_PlacingSheet> {
   late DateTime _day = widget.current?.day ?? widget.today;
-  late int _dur = widget.current?.block.durationMin ?? 45;
+  late int _dur = widget.current?.block.durationMin ?? widget.dur;
   DayWindow? _window;
   List<ScheduleBlock>? _blocks;
   bool _failed = false;
@@ -342,6 +381,13 @@ class _PlacingSheetState extends State<_PlacingSheet> {
                     ? (ready ? 'Plus de trou de ${spanExact(_dur)} $word' : 'Placer')
                     : 'Placer $word à ${clockOf(start)}')),
           ),
+          if (widget.current != null)
+            TextButton(
+              key: const ValueKey('placing-remove'),
+              onPressed: () => Navigator.pop(context, Placing(_day, 0, 0, removed: true)),
+              style: TextButton.styleFrom(foregroundColor: text3, minimumSize: const Size(0, 44)),
+              child: const Text('Retirer du programme'),
+            ),
         ]),
       ),
     );

@@ -57,6 +57,7 @@ NowChoice nowChoiceNow(AppLogic logic, WeekPriority goal, {DateTime? now, int? n
     blocks: blocks,
     nowMin: min,
     activities: st.activities,
+    projects: logic.currentProjects,
     wellGapMin: goal.kind == HoursKind.well ? goal.minutes : 0,
     well: [for (final x in all) if (x.$1 == HoursKind.well) x.$2],
     behind: [for (final x in all) if (isActiveKind(x.$1) && x.$2.missingMin > 0) x.$2],
