@@ -135,6 +135,7 @@ import 'package:productivitwo_v1/gold_engine.dart';
 import 'package:productivitwo_v1/widgets/orion_screen.dart';
 import 'package:productivitwo_v1/widgets/habit_count_sheet.dart';
 import 'package:productivitwo_v1/widgets/proposals_sheet.dart';
+import 'package:productivitwo_v1/routines_mode_store.dart';
 import 'package:productivitwo_v1/widgets/today_switch.dart';
 import 'package:productivitwo_v1/widgets/today_view.dart';
 import 'package:productivitwo_v1/web/assistant_engine.dart';
@@ -889,6 +890,7 @@ void main() async {
   } catch (e) {
     devLog.error('Alarm.init FAIL', tag: 'MAIN', error: e);
   }
+  await RoutinesModeStore.load();
   runApp(const ProductivitwoApp());
 }
 
@@ -2039,10 +2041,15 @@ class _AppRootState extends State<AppRoot>
   // « vers Maintenant » atterrit ici, carte MAINTENANT en tête.
   final _todayKey = GlobalKey<TodayViewState>();
   final _lifeKey = GlobalKey<LifeViewState>();
-  /// Aujourd'hui montre la liste des routines à la place de la page (2027-01-02, `TodaySwitch`).
-  bool _routinesMode = false;
+  /// Aujourd'hui montre la liste des routines à la place de la page (2027-01-02, `TodaySwitch`). Le choix
+  /// reste jusqu'au prochain geste, app fermée comprise.
+  bool _routinesMode = RoutinesModeStore.on;
+  void _setRoutinesMode(bool v) {
+    setState(() => _routinesMode = v);
+    RoutinesModeStore.save(v);
+  }
+
   _Tab _goNowTab() {
-    _routinesMode = false;
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _todayKey.currentState?.scrollToTop());
     return _Tab.aujourdhui;
@@ -4147,7 +4154,7 @@ class _AppRootState extends State<AppRoot>
           // Onglet Aujourd'hui : programme du jour + planif du lendemain.
           _TabFreeze(active: active == 2, child: TodaySwitch(
             routines: _routinesMode,
-            onChanged: (v) => setState(() => _routinesMode = v),
+            onChanged: _setRoutinesMode,
             count: () => RoutineLauncher.countOf(logic),
             routinesPage: _routinesPage(context),
             today: _TabFreeze(active: active == 2 && !_routinesMode, child: TodayView(
@@ -4576,6 +4583,8 @@ class _AppRootState extends State<AppRoot>
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
+        // Dans la liste des routines : revenir et lancer une activité, rien d'autre (2027-01-02, demande user).
+        if (!_onRoutines) ...[
         FloatingActionButton(
           heroTag: 'fab_capture',
           mini: true,
@@ -4609,13 +4618,14 @@ class _AppRootState extends State<AppRoot>
           child: const Icon(Icons.add_task, size: 20),
         ),
         const SizedBox(width: 10),
+        ],
         FloatingActionButton(
           heroTag: 'fab_now_routine',
           mini: true,
           tooltip: _onRoutines ? 'Revenir à Aujourd\'hui' : 'Mes routines',
           foregroundColor: _onRoutines ? Colors.white : null,
           backgroundColor: _onRoutines ? const Color(0xFF1B8A64) : null,
-          onPressed: _onRoutines ? () => setState(() => _routinesMode = false) : _showRoutines,
+          onPressed: _onRoutines ? () => _setRoutinesMode(false) : _showRoutines,
           child: Icon(_onRoutines ? Icons.gps_fixed : Icons.repeat_rounded),
         ),
         const SizedBox(width: 10),
@@ -4768,10 +4778,10 @@ class _AppRootState extends State<AppRoot>
   bool get _onRoutines => _tab == _Tab.aujourdhui && _routinesMode;
 
   /// Le bouton flottant des routines : leur liste prend la place d'Aujourd'hui.
-  void _showRoutines() => setState(() {
-        _tab = _Tab.aujourdhui;
-        _routinesMode = true;
-      });
+  void _showRoutines() {
+    _tab = _Tab.aujourdhui;
+    _setRoutinesMode(true);
+  }
 
   Widget _routinesPage(BuildContext context) => RoutineLauncher(
         logic: logic,
@@ -4780,7 +4790,7 @@ class _AppRootState extends State<AppRoot>
         countdownEndsAt: _countdownEndsAt,
         countdownRoutineId: _countdownRoutineId,
         onStop: _stopFromFab,
-        onBack: () => setState(() => _routinesMode = false),
+        onBack: () => _setRoutinesMode(false),
         onNew: () async {
           await _createRoutineFromNow(context);
           if (mounted) setState(() {});
@@ -5141,11 +5151,7 @@ class _AppRootState extends State<AppRoot>
             : 0,
         onTap: (i) {
           final tapped = _visibleTabs[i];
-          setState(() {
-            // Retoucher Aujourd'hui depuis la liste des routines = revenir à la page.
-            if (tapped == _Tab.aujourdhui && _tab == tapped) _routinesMode = false;
-            _tab = tapped;
-          });
+          setState(() => _tab = tapped);
         },
         type: BottomNavigationBarType.fixed,
         // 5 onglets (Maintenant fusionné dans Aujourd'hui) : les libellés

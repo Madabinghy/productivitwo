@@ -3443,8 +3443,10 @@ La « pause jusqu'à » de la fiche masque toujours sans geler.
 
 Le bouton flottant des routines n'ouvre plus de feuille : leur liste (`RoutineLauncher`) PREND LA PLACE de la page Aujourd'hui (retour user : les
 routines passaient au second plan). `TodaySwitch` (`widgets/today_switch.dart`) = la bascule en haut avec le nombre à faire, les deux côtés restent vivants
-(défilement gardé). Le bouton flottant fait l'aller-retour (viseur vert = revenir), retoucher l'onglet Aujourd'hui aussi ; toute arrivée par `_goNowTab()`
-(notification, widget, lancement) montre la page (`_routinesMode = false`). Lancer un chrono ou un minuteur NE QUITTE PAS la liste : temps et ■ sur la
+(défilement gardé). Le bouton flottant fait l'aller-retour (viseur vert = revenir). Le côté choisi
+est PERSISTANT (`RoutinesModeStore`, `today_routines_mode` sur l'appareil, lu avant le premier affichage) : ni une relance, ni un changement d'onglet, ni
+`_goNowTab()` ne le change, seulement la bascule, le bouton ou « Revenir ». Dans la liste, deux boutons flottants seulement : revenir et ▶ activités (ni
+idée, ni action, ni modes). Lancer un chrono ou un minuteur NE QUITTE PAS la liste : temps et ■ sur la
 ligne. Une routine tenue garde son ✓ un instant puis se replie ; tout fait = « Revenir à Aujourd'hui ». `showRoutineLauncher` est supprimé. Les ACTIVITÉS
 gardent leur feuille (à revoir après essai). Ce que ce fichier dit du lanceur « en feuille » décrit l'état d'avant. Tests : `test/ui/today_switch_test.dart`.
 
