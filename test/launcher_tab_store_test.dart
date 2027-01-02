@@ -11,6 +11,5 @@ void main() {
     expect(LauncherTabStore.peek(LauncherTabStore.kRoutines), isFalse);
     LauncherTabStore.resetForTest();
     expect(await LauncherTabStore.load(LauncherTabStore.kRoutines), isFalse);
-    expect(await LauncherTabStore.load(LauncherTabStore.kActivities), isTrue);
   });
 }

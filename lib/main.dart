@@ -4004,10 +4004,23 @@ class _AppRootState extends State<AppRoot>
         onNew: () => _createActivityDialog(domainId: null, isHabit: false),
       );
 
-  /// L'onglet Activités : le lanceur en pleine page ; un chrono lancé n'en fait pas sortir.
+  /// Toutes les activités, en feuille (petit ▶ de l'onglet Activités) ; en lancer une laisse dans l'onglet.
+  Future<void> _showAllActivities() => showActivityLauncher(
+        context,
+        logic: logic,
+        onStart: _startFromLauncher,
+        onStartTimed: (a, m) => _startFromLauncher(a, minutes: m),
+        onDeepWork: _deepWorkFromLauncher,
+        onOpenFiche: _ficheFromLauncher,
+        onStop: _stopFromLauncher,
+        onNew: () => _createActivityDialog(domainId: null, isHabit: false),
+      );
+
+  /// L'onglet Activités : le focus du lanceur en pleine page ; un chrono lancé n'en fait pas sortir.
   Widget _activitiesPage(BuildContext context) => ActivityLauncher(
         logic: logic,
         asPage: true,
+        onShowAll: _showAllActivities,
         onStart: _startFromLauncher,
         onStartTimed: (a, m) => _startFromLauncher(a, minutes: m),
         onDeepWork: _deepWorkFromLauncher,
@@ -4776,7 +4789,12 @@ class _AppRootState extends State<AppRoot>
         ],
       ),
 
-      floatingActionButton: _runningChrono(band: false),
+      floatingActionButton: _tab == _Tab.activites
+          ? Column(mainAxisSize: MainAxisSize.min, children: [
+              _runningChrono(band: false),
+              AllActivitiesButton(onTap: _showAllActivities),
+            ])
+          : _runningChrono(band: false),
         ),
         // Confetti par-dessus tout
         Align(

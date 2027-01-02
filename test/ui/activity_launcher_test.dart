@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/widgets/activity_launcher_sheet.dart';
+import 'package:productivitwo_v1/widgets/stop_chrono_button.dart';
 
 /// Lanceur d'activités : ▶ lance, ■ sur la ligne en cours, dormantes repliées.
 void main() {
-  setUp(LauncherTabStore.resetForTest);
-  testWidgets('ActivityLauncher : focus par défaut, ▶ lance, peu utilisées repliées', (tester) async {
+  testWidgets('ActivityLauncher : l’onglet = le focus seul, le petit ▶ ouvre toutes les activités', (tester) async {
     final now = DateTime.now();
     final prod = Activity(id: 'prod', domainId: 'b', name: 'Productivitwo', goalMin: 10);
     final reseau = Activity(id: 'reseau', domainId: 'b', name: 'Réseau', goalMin: 1);
@@ -25,9 +24,20 @@ void main() {
     final logic = AppLogic(st, () {})..dayStartMin = 0;
     Activity? started;
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
+      home: Builder(builder: (context) => Scaffold(
+        floatingActionButton: AllActivitiesButton(
+          onTap: () => showActivityLauncher(context,
+              logic: logic,
+              onStart: (a) => started = a,
+              onStartTimed: (_, __) {},
+              onDeepWork: (_) {},
+              onOpenFiche: (_) async {},
+              onStop: () async {},
+              onNew: () {}),
+        ),
         body: ActivityLauncher(
           logic: logic,
+          asPage: true,
           onStart: (a) => started = a,
           onStartTimed: (_, __) {},
           onDeepWork: (_) {},
@@ -35,7 +45,7 @@ void main() {
           onStop: () async {},
           onNew: () {},
         ),
-      ),
+      )),
     ));
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -43,7 +53,8 @@ void main() {
     expect(find.byIcon(Icons.stop_rounded), findsOneWidget); // ■ sur sa ligne
     // Focus par défaut : les activités pas couvertes pour la Montre suisse
     // (Productivitwo 5 / 10 min, Rénovation rien) ; Réseau l'est (30 min sur 7 j).
-    expect(find.text('Focus · 2'), findsOneWidget);
+    expect(find.textContaining('2 à couvrir sur 7 jours'), findsOneWidget);
+    expect(find.byType(SegmentedButton<bool>), findsNothing);
     expect(find.text('Réseau'), findsNothing);
     expect(find.textContaining("aujourd'hui · reste"), findsWidgets);
     expect(find.text('Peu utilisées · 1'), findsNothing);
@@ -51,12 +62,18 @@ void main() {
     await tester.pump();
     expect(find.text('Réseau'), findsOneWidget); // la recherche cherche dans toutes
     await tester.enterText(find.byType(TextField), '');
-    await tester.tap(find.text('Tout'));
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('fab-all-activities')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Toutes les activités'), findsOneWidget);
     expect(find.text('Peu utilisées · 1'), findsOneWidget);
-    expect(find.text('Rénovation'), findsOneWidget); // aperçu du repli seulement
-    await tester.tap(find.byIcon(Icons.play_arrow_rounded).first);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Rénovation')), findsOneWidget); // aperçu du repli seulement
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.byIcon(Icons.play_arrow_rounded)).first);
     expect(started?.id, 'reseau');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(BottomSheet), findsNothing); // on reste dans l'onglet
     await tester.pumpWidget(const SizedBox());
   });
 }
