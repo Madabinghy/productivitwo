@@ -1,10 +1,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Dernier onglet choisi (Focus ou Tout) des lanceurs de routines et
-/// d'activités (retour user 2026-11-01) : rouverts sur le même onglet.
+/// Dernier onglet choisi (Focus ou Tout) du lanceur de routines
+/// (retour user 2026-11-01) : rouvert sur le même onglet.
 class LauncherTabStore {
   static const kRoutines = 'launcher_focus_routines';
-  static const kActivities = 'launcher_focus_activities';
   static final Map<String, bool> _cache = {};
 
   /// Valeur en mémoire (null tant que pas lue depuis le lancement).

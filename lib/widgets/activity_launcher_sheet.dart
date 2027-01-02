@@ -3,13 +3,11 @@ import 'package:productivitwo_v1/widgets/gains_section.dart' show GainRow, gains
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:productivitwo_v1/app_font.dart';
 import 'package:productivitwo_v1/utils/game_rules.dart';
 import 'package:productivitwo_v1/widgets/info_dot.dart';
 import 'package:productivitwo_v1/widgets/focus_gauge_guide.dart';
 import 'package:productivitwo_v1/utils/focus_gauge.dart';
 import 'package:productivitwo_v1/app_logic.dart';
-import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
 import 'package:productivitwo_v1/now_choice_now.dart' show watchPaceNow;
 import 'package:productivitwo_v1/utils/budget_window.dart';
@@ -188,8 +186,11 @@ class ActivityLauncher extends StatefulWidget {
   /// Ouvert sur l'objectif du moment : lui en tête, puis ses activités ; « Toutes les activités » montre le reste.
   final LauncherGoal? goal;
 
-  /// En pleine page (onglet Activités) : de l'air en haut, et en bas pour le bouton flottant.
+  /// En pleine page (onglet Activités) : le focus seul ; de l'air en haut, et en bas pour les boutons flottants.
   final bool asPage;
+
+  /// Page seulement : ouvre la feuille de toutes les activités (même geste que le petit ▶).
+  final VoidCallback? onShowAll;
   const ActivityLauncher({
     super.key,
     required this.logic,
@@ -202,6 +203,7 @@ class ActivityLauncher extends StatefulWidget {
     required this.onNew,
     this.goal,
     this.asPage = false,
+    this.onShowAll,
   });
 
   @override
@@ -215,16 +217,8 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
   Map<String, String> _startOf = const {};
   Activity? _justHidden;
   bool _hiddenOpen = false;
-  // Focus (défaut à chaque ouverture) = seulement les activités dont la cible
-  // du jour n'est pas atteinte, toujours rangées par domaine. Une recherche
-  // montre tout.
-  // Rouvert sur le dernier onglet choisi (Focus par défaut la première fois).
-  bool _focus = LauncherTabStore.peek(LauncherTabStore.kActivities) ?? true;
-
-  void _setFocus(bool v) {
-    setState(() => _focus = v);
-    LauncherTabStore.save(LauncherTabStore.kActivities, v);
-  }
+  /// L'onglet = le focus seul (pas encore couvertes sur 7 jours) ; la feuille du ▶ = toutes. Une recherche cherche dans toutes.
+  bool get _focus => widget.asPage;
   Map<String, ActivityPace> _watch = const {};
   bool _focusing = false;
   Timer? _tick;
@@ -289,11 +283,6 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
   @override
   void initState() {
     super.initState();
-    if (LauncherTabStore.peek(LauncherTabStore.kActivities) == null) {
-      LauncherTabStore.load(LauncherTabStore.kActivities).then((v) {
-        if (mounted && v != _focus) setState(() => _focus = v);
-      });
-    }
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       // Onglet caché : rien à redessiner.
       if (mounted && logic.runningActivity() != null && TickerMode.getNotifier(context).value) setState(() {});
@@ -351,12 +340,21 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
 
     return ListView(
       controller: widget.scroll,
-      padding: EdgeInsets.fromLTRB(16, widget.asPage ? 8 : 0, 16, widget.asPage ? 110 : 32),
+      padding: EdgeInsets.fromLTRB(16, widget.asPage ? 8 : 0, 16, widget.asPage ? 140 : 32),
       children: [
         Row(children: [
-          const Text('Activités', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-          if (focusing) _gaugeInfo(cs, toReach) else const InfoDot(kRuleActivityPace),
-          const Spacer(),
+          Expanded(
+            child: Row(children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(widget.asPage ? 'Activités' : 'Toutes les activités', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+                ),
+              ),
+              if (focusing) _gaugeInfo(cs, toReach) else const InfoDot(kRuleActivityPace),
+            ]),
+          ),
           TextButton.icon(
             onPressed: widget.onNew,
             icon: const Icon(Icons.add, size: 18),
@@ -368,6 +366,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
           TextSpan(children: [
             TextSpan(text: todayTotal == 0 ? 'Rien' : fmtMin(todayTotal), style: TextStyle(fontWeight: FontWeight.w900, color: cs.onSurface)),
             const TextSpan(text: ' chronométré aujourd\'hui'),
+            if (focusing && toReach.isNotEmpty) TextSpan(text: ' · ${toReach.length} à couvrir sur 7 jours'),
           ]),
           style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: .65)),
         ),
@@ -388,8 +387,6 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
                 : IconButton(icon: const Icon(Icons.close_rounded, size: 18), onPressed: () => setState(() => _search.clear())),
           ),
         ),
-        const SizedBox(height: 10),
-        _focusToggle(cs, toReach.length),
         if (focusing && toReach.isEmpty && logic.minimumNow != null)
           // Au minimum, les activités ne réclament rien : la Montre suisse est en pause, rien n'est « couvert ».
           Container(
@@ -408,7 +405,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
               const SizedBox(height: 6),
               const Text('Au minimum, tes activités ne réclament aucun temps : rien n’est en retard, rien ne se perd. '
                   'Elle reprend dès que tu remontes.', style: TextStyle(fontSize: 13.5, height: 1.45, color: Color(0xFFE8CFB0))),
-              TextButton(onPressed: () => setState(() => _focus = false), child: const Text('Voir toutes les activités')),
+              TextButton(onPressed: widget.onShowAll, child: const Text('Voir toutes les activités')),
             ]),
           )
         else if (focusing && toReach.isEmpty)
@@ -418,7 +415,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
               Icon(Icons.check_circle_rounded, size: 36, color: cs.primary),
               const SizedBox(height: 8),
               const Text('Tout est couvert pour la Montre suisse', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              TextButton(onPressed: () => setState(() => _focus = false), child: const Text('Voir toutes les activités')),
+              TextButton(onPressed: widget.onShowAll, child: const Text('Voir toutes les activités')),
             ]),
           )
         else if (rows.isEmpty)
@@ -502,10 +499,7 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
         const SizedBox(height: 8),
         TextButton(
           key: const ValueKey('goal-all'),
-          onPressed: () => setState(() {
-            _goal = null;
-            _focus = false;
-          }),
+          onPressed: () => setState(() => _goal = null),
           child: const Text('Toutes les activités'),
         ),
       ],
@@ -573,30 +567,6 @@ class _ActivityLauncherState extends State<ActivityLauncher> {
               ),
         ],
       ];
-
-  Widget _focusToggle(ColorScheme cs, int toReach) {
-    final searching = _search.text.trim().isNotEmpty;
-    return Row(children: [
-      SegmentedButton<bool>(
-        segments: [
-          ButtonSegment(value: true, label: Text('Focus · $toReach'), icon: const Icon(Icons.center_focus_strong_rounded, size: 16)),
-          const ButtonSegment(value: false, label: Text('Tout')),
-        ],
-        selected: {_focus},
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(visualDensity: VisualDensity.compact, textStyle: TextStyle(fontFamily: kAppFont, fontWeight: FontWeight.w800, fontSize: 13)),
-        onSelectionChanged: (s) => _setFocus(s.first),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text(
-          searching ? 'recherche dans toutes' : (_focus ? 'pas encore couvertes sur 7 jours · Montre suisse' : 'toutes les activités'),
-          maxLines: 2,
-          style: TextStyle(fontSize: 11.5, color: cs.onSurface.withValues(alpha: .5), fontWeight: FontWeight.w600),
-        ),
-      ),
-    ]);
-  }
 
   Widget _sectionHeader(ColorScheme cs, String name, Color? color, String? right, {Color? textColor}) => Row(children: [
         Expanded(child: ActivityDomainHeader(name: name, color: color, padding: const EdgeInsets.fromLTRB(4, 16, 4, 4))),

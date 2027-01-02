@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-/// Le seul bouton flottant de l'app (2027-01-02) : un petit ■ qui arrête le chrono. Le nom et le temps sont dans la bande ([RunningBand]).
+/// Le bouton flottant de l'app (2027-01-02) : un petit ■ qui arrête le chrono. Le nom et le temps sont dans la bande ([RunningBand]).
 class StopChronoButton extends StatelessWidget {
   final String name;
   final VoidCallback onStop;
@@ -21,6 +21,23 @@ class StopChronoButton extends StatelessWidget {
       child: const Icon(Icons.stop_rounded),
     );
   }
+}
+
+/// Le petit ▶ de l'onglet Activités seulement : toutes les activités, quand celle qu'on cherche n'est pas dans le focus.
+class AllActivitiesButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const AllActivitiesButton({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => FloatingActionButton.small(
+        key: const ValueKey('fab-all-activities'),
+        heroTag: 'fab_all_activities',
+        tooltip: 'Toutes les activités',
+        backgroundColor: const Color(0xFF3FC7A0),
+        foregroundColor: const Color(0xFF0D1A12),
+        onPressed: onTap,
+        child: const Icon(Icons.play_arrow_rounded),
+      );
 }
 
 /// Ce qui tourne, en haut de chaque onglet : le nom, le temps, et un ■ qui l'arrête.
