@@ -3439,6 +3439,15 @@ feuille de l'objectif) → CACHER JUSQU'À : Demain · Lundi · Une date… = le
 `clearSnooze` lève les deux. Confirmation avec « Annuler » dans la feuille même, puis « Cachées · n » repliée en bas du lanceur (« Remettre »).
 La « pause jusqu'à » de la fiche masque toujours sans geler.
 
+## La bascule « Aujourd'hui | Routines » (2027-01-02, maquette validée « Bascule », mobile)
+
+Le bouton flottant des routines n'ouvre plus de feuille : leur liste (`RoutineLauncher`) PREND LA PLACE de la page Aujourd'hui (retour user : les
+routines passaient au second plan). `TodaySwitch` (`widgets/today_switch.dart`) = la bascule en haut avec le nombre à faire, les deux côtés restent vivants
+(défilement gardé). Le bouton flottant fait l'aller-retour (viseur vert = revenir), retoucher l'onglet Aujourd'hui aussi ; toute arrivée par `_goNowTab()`
+(notification, widget, lancement) montre la page (`_routinesMode = false`). Lancer un chrono ou un minuteur NE QUITTE PAS la liste : temps et ■ sur la
+ligne. Une routine tenue garde son ✓ un instant puis se replie ; tout fait = « Revenir à Aujourd'hui ». `showRoutineLauncher` est supprimé. Les ACTIVITÉS
+gardent leur feuille (à revoir après essai). Ce que ce fichier dit du lanceur « en feuille » décrit l'état d'avant. Tests : `test/ui/today_switch_test.dart`.
+
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
 On sonorise ce qui VALIDE quelque chose, jamais la navigation. `UiSounds.play(UiSound.check | plus | hit)` (`lib/ui_sounds.dart`) :
