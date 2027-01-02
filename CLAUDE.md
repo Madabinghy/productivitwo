@@ -766,7 +766,7 @@ d'Aujourd'hui, au-dessus de MAINTENANT — depuis le 2026-11-06 (retour user) il
 l'ancienne carte « journée gagnée » (`_dayWinCard`, retirée le 2026-10-30 ; `adaptDayGoalOnOpen` tourne toujours) ; **les enjeux ne sont plus
 sur la page** (2026-10-30) : tap sur « Ta journée » (ou sur « Ce soir », compact sur la page : `EveningLedgerCard(compact: true)`) =
 feuille `_openStakesSheet` (tableau ou bilan complet du soir + `StakesList` — le soir, ENCORE POSSIBLE CE SOIR passe EN TÊTE, le bilan dessous ; un +1 garde la feuille ouverte, chrono / focus la ferment) ; le **programme du jour n'est plus sur la
-page** (2026-10-30) : la tuile PROGRAMME (toujours présente, « Rien de prévu » sans bloc) et la jauge du bord gauche ouvrent la
+page** (2026-10-30) : la tuile PROGRAMME (toujours présente, « Rien de prévu » sans bloc) ouvre la
 feuille `_openProgramSheet` (`showFiche` + `_programSection` : en-tête, liste ou frise, bascule) ; « Demain » bascule DANS la
 feuille (2026-10-30, `_openProgramSheet` : état local `tomorrow`, `_programSection(tomorrow:, onToggleDay:)`), la page ne bouge pas. Le passage auto en « fait » des blocs de routine (`_maybeAutoWin`) ne tourne que feuille ouverte
 (`_parallelSection(cs, stakes)` → `widgets/dashboard_tiles.dart` `DashboardTiles`, logique pure `utils/dashboard_tiles.dart`) : PROGRAMME
@@ -3461,6 +3461,8 @@ Recharge, de « malgré tout » / « à fond », ni de ligne d'élan dans Sommei
 Guérilla et Offensive s'ouvrent encore depuis un bloc de temps, un projet ou une session à reprendre ; Planifier depuis la routine « Planifier ma
 journée » et la carte du coucher. Ce que ce fichier dit ailleurs des modes et de ces ronds décrit l'état d'avant. Un test qui porte sur
 le mode met `kMoodModesEnabled = true`.
+**Les deux jauges verticales du bord gauche sont retirées** (même jour, demande user : elles mangeaient la largeur) : le contenu prend 16 px de marge des
+deux côtés. Les heures de la journée aux couleurs des domaines se lisent sur la pilule 24 h de la barre du haut (tap = le détail).
 
 ## Petits sons de l'interface (2026-12-12, premier lot : trois sons, demande user « comme un jeu vidéo »)
 
