@@ -3463,8 +3463,9 @@ ACTIVITÉS (`ActivityLauncher(asPage: true)`) sont des pages : lancer un chrono 
 instant puis se replie. L'icône Routines porte ce qui reste à faire. Rester dans Routines est retenu, app fermée comprise (`RoutinesModeStore`, écrit
 seulement par `_openTab` = un choix de la personne). Pendant un chrono : la BANDE en haut de tous les onglets dit
 ce qui tourne et son temps (`RunningBand` ; le temps qui RESTE pendant un minuteur), et un petit ■ flottant l'arrête (`StopChronoButton`, sans nom,
-trop de place), sauf dans Routines. ACTIVITÉS ne montre que le focus (à couvrir sur 7 jours, plus de choix Focus / Tout) ; un petit ▶ flottant, dans
-cet onglet seulement (`AllActivitiesButton`, sous le ■), ouvre TOUTES les activités en feuille (`_showAllActivities`). Ne pas remettre d'autre bouton flottant, ni de carte EN COURS dans Activités (elle reste dans la feuille de
+trop de place), sauf dans Routines. Plus de choix Focus / Tout : ACTIVITÉS ne montre que ce qui reste à couvrir sur 7 jours, ROUTINES que ce qui reste à
+faire, et un petit bouton flottant propre à l'onglet ouvre TOUTES les activités (▶, `AllActivitiesButton`, sous le ■, `_showAllActivities`) ou TOUTES les
+routines (`AllRoutinesButton`, `_showAllRoutines`, `RoutineLauncher(everything: true)` ; à droite, choix d'Emeric : la marge basse de la liste laisse remonter la dernière ligne) en feuille. Ne pas remettre d'autre bouton flottant, ni de carte EN COURS dans Activités (elle reste dans la feuille de
 l'objectif, qui cache la bande). Les anciens boutons : noter une idée = l'ampoule de la barre du haut ; une action du jour = la tuile
 Actions / Parole d'Aujourd'hui, toujours là (« + Ajouter » quand rien n'est visé) ; action ou projet = le + de la barre de Projets. La feuille des
 activités sert à ce ▶ et à l'objectif du moment (`_showGoalActivities`). Tests : `test/ui/routines_page_test.dart`, `test/stop_chrono_button_test.dart`.

@@ -4399,18 +4399,31 @@ class _AppRootState extends State<AppRoot>
     );
   }
 
-  Widget _routinesPage(BuildContext context) => RoutineLauncher(
+  Widget _routinesPage(BuildContext context) => _routineList(context);
+
+  /// Toutes les routines, en feuille (petit bouton de l'onglet Routines).
+  Future<void> _showAllRoutines() =>
+      showAllRoutines(context, logic: logic, builder: (sheet, scroll) => _routineList(context, sheet: sheet, scroll: scroll));
+
+  /// L'onglet (ce qui reste à faire), ou la feuille [sheet] (toutes) : mêmes gestes.
+  RoutineLauncher _routineList(BuildContext context, {BuildContext? sheet, ScrollController? scroll}) => RoutineLauncher(
         logic: logic,
         sync: _sync,
-        bottomPadding: 110,
+        scroll: scroll,
+        everything: sheet != null,
+        onShowAll: sheet == null ? _showAllRoutines : null,
+        bottomPadding: sheet == null ? 110 : 32,
         countdownEndsAt: _countdownEndsAt,
         countdownRoutineId: _countdownRoutineId,
         onStop: _stopFromFab,
-        onBack: () {
-          _openTab(_Tab.aujourdhui);
-          _todayKey.currentState?.scrollToTop();
-        },
+        onBack: sheet != null
+            ? null
+            : () {
+                _openTab(_Tab.aujourdhui);
+                _todayKey.currentState?.scrollToTop();
+              },
         onNew: () async {
+          if (sheet != null) Navigator.pop(sheet);
           await _createRoutineFromNow(context);
           if (mounted) setState(() {});
         },
@@ -4425,7 +4438,10 @@ class _AppRootState extends State<AppRoot>
         onChanged: () {
           if (mounted) setState(() {});
         },
-        onPlan: () => showPlanScreen(context, logic, badges: _badges),
+        onPlan: () {
+          if (sheet != null) Navigator.pop(sheet);
+          showPlanScreen(context, logic, badges: _badges);
+        },
       );
 
   @override
@@ -4734,6 +4750,7 @@ class _AppRootState extends State<AppRoot>
       ),
 
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
 
       bottomNavigationBar: BottomNavigationBar(
         // Onglet courant absent de la barre (Projets ouvert via un widget
@@ -4789,12 +4806,14 @@ class _AppRootState extends State<AppRoot>
         ],
       ),
 
-      floatingActionButton: _tab == _Tab.activites
-          ? Column(mainAxisSize: MainAxisSize.min, children: [
-              _runningChrono(band: false),
-              AllActivitiesButton(onTap: _showAllActivities),
-            ])
-          : _runningChrono(band: false),
+      floatingActionButton: switch (_tab) {
+        _Tab.activites => Column(mainAxisSize: MainAxisSize.min, children: [
+            _runningChrono(band: false),
+            AllActivitiesButton(onTap: _showAllActivities),
+          ]),
+        _Tab.routines => AllRoutinesButton(onTap: _showAllRoutines),
+        _ => _runningChrono(band: false),
+      },
         ),
         // Confetti par-dessus tout
         Align(
