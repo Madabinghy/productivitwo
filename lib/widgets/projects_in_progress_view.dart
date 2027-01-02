@@ -23,6 +23,9 @@ class CurrentProjectCard extends StatelessWidget {
   final VoidCallback? onStart, onDone, onOther;
   final VoidCallback onOpen, onLongPress, onLater;
   final Widget? footer;
+
+  /// « Quand ? » : la ligne qui place le projet dans une journée.
+  final Widget? placing;
   const CurrentProjectCard(
       {super.key,
       required this.title,
@@ -38,6 +41,7 @@ class CurrentProjectCard extends StatelessWidget {
       this.onStart,
       this.onDone,
       this.onOther,
+      this.placing,
       this.footer});
 
   @override
@@ -133,6 +137,7 @@ class CurrentProjectCard extends StatelessWidget {
                 ]),
               ),
             ],
+            if (placing != null) Padding(padding: const EdgeInsets.only(top: 12), child: placing),
             if (next != null) ...[
               const SizedBox(height: 12),
               Text(next!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: text3)),

@@ -2221,6 +2221,13 @@ ne met pas ses retards dans POUR AUJOURD'HUI ni dans le Deep work (`splitOwn`, `
 mot mal compris) : dates dépassées, un projet à la fois (je le reprends = dates décalées, `restartDates` · plus tard · terminé), puis séances passées
 à clôturer sans cocher leurs actions ; tout s'annule. « Mon travail » garde son calendrier. Tests : `test/projects_in_progress_test.dart`.
 
+**Placer le projet en cours dans une journée** (2027-01-02, maquette validée) : Projets dit quoi faire, UNE ligne de la grande carte dit quand
+(`PlacingLine`, `project-placing` : « Pas encore placé · Placer », puis « Demain à 10:30 · 45 min · Changer »). Le programme entier n'est PAS recopié dans
+Projets (doublon, choix assumé), et les prochains projets n'ont pas la ligne. Feuille « Quand ? » (`widgets/project_placing_sheet.dart`) : aujourd'hui ·
+demain · lundi · une date (60 jours), durée, la journée et ses trous, le premier déjà choisi ; aujourd'hui plein = demain proposé. Le bloc vise le projet
+entier, avec son activité de temps (`projectBlock`) ; l'écriture suit l'affichage, « Annuler ». Un rendez-vous, une séance, un bloc commencé ne se changent pas
+d'ici. Pur : `utils/project_placing.dart`. Tests : `test/project_placing_test.dart` (`PlacingIo`).
+
 ## Ma vie (2026-11-01, maquette validée « Onglet Ma vie »)
 
 Retour user : « une page avec des widgets de ce que je gère dans ma vie », comme Aujourd'hui pour ce que je fais maintenant.
