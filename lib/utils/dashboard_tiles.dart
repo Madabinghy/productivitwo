@@ -6,7 +6,6 @@ import 'package:productivitwo_v1/utils/badge_today.dart' show TodayFacts;
 import 'package:productivitwo_v1/utils/badges_logic.dart';
 import 'package:productivitwo_v1/utils/badge_cards.dart';
 import 'package:productivitwo_v1/utils/collection_badges.dart';
-import 'package:productivitwo_v1/utils/duration_fmt.dart' show fmtMin;
 import 'package:productivitwo_v1/utils/project_moment.dart' show rankProjectMoments;
 import 'package:productivitwo_v1/utils/recharge.dart' show isSleepBlock;
 import 'package:productivitwo_v1/utils/stakes.dart';
@@ -112,26 +111,6 @@ ProgramTile? programTile(List<ScheduleBlock> blocks, int nowMin, {Map<String, Ac
     nowAt: stripNowAt(live, nowMin),
   );
 }
-
-/// La tuile Programme quand il ne reste plus rien à suivre (rien de posé, ou tout est passé) : ce qui a VRAIMENT été
-/// fait aujourd'hui, une case de la bande par activité chronométrée. Sans chrono : [otherwise]. [done] = (activité,
-/// minutes), sommeil exclu.
-ProgramTile programDoneTile(List<(String, int)> done, {required ProgramTile otherwise}) {
-  final list = done.where((d) => d.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
-  if (list.isEmpty) return otherwise;
-  final total = list.fold<int>(0, (s, d) => s + d.$2);
-  final more = list.length > 3 ? ' +${list.length - 3}' : '';
-  return ProgramTile(
-    badge: otherwise.badge,
-    value: '${fmtMin(total)} aujourd’hui',
-    sub: '${list.take(3).map((d) => d.$1).join(', ')}$more',
-    strip: [for (final d in list) StripPiece(d.$2, TileMark.on)],
-  );
-}
-
-/// Il reste un bloc en cours ou à venir : le programme garde la tuile.
-bool programStillRuns(List<ScheduleBlock> blocks, int nowMin, {Map<String, Activity> activities = const {}}) => blocks.any((b) =>
-    b.status != 'deleted' && b.status != 'skipped' && !isSleepBlock(b, activities) && blockStartMin(b) + b.durationMin > nowMin);
 
 /// ROUTINES : fait / total, une case par routine, ce qui reste ce moment-ci.
 DashTile? routinesTile({required int done, required int total, required List<String> toDoNow, required String momentLabel, int seriesRunning = 0}) {

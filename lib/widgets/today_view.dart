@@ -5,6 +5,8 @@ import 'package:productivitwo_v1/now_choice_now.dart';
 import 'package:productivitwo_v1/utils/activity_cards.dart';
 import 'package:productivitwo_v1/utils/block_colors.dart';
 import 'package:productivitwo_v1/utils/now_choice.dart';
+import 'package:productivitwo_v1/utils/day_flow.dart';
+import 'package:productivitwo_v1/widgets/day_flow_card.dart';
 import 'package:productivitwo_v1/widgets/activity_card_view.dart';
 import 'package:productivitwo_v1/widgets/now_choice_line.dart';
 import 'package:productivitwo_v1/widgets/mode_glyph.dart' show ModeGlyph;
@@ -46,7 +48,6 @@ import 'package:productivitwo_v1/utils/objective_trajectory.dart' show isReading
 import 'package:productivitwo_v1/widgets/fiche.dart';
 import 'package:productivitwo_v1/widgets/chain_screen.dart';
 import 'package:productivitwo_v1/utils/objective_end.dart' show endedObjectives, isObjectiveEnded;
-import 'package:productivitwo_v1/utils/routine_cover.dart' show livedMinutesOn;
 import 'package:productivitwo_v1/utils/lived_day.dart' show livedDate, livedDayStart, mergeLivedDay, nextYmd;
 import 'package:productivitwo_v1/utils/evening_ledger.dart';
 import 'package:productivitwo_v1/widgets/daily_schedule_view.dart';
@@ -1405,7 +1406,7 @@ class TodayViewState extends State<TodayView> {
     final badges = _on(AppModule.game) ? badgesTile(bc?.deck, board) : null;
     return [
       DashboardTiles(
-        program: _programNow(now),
+        day: _showTomorrow ? null : _dayFlow(now),
         objectives: widget.sync == null ? null : objectivesTile([for (final r in ranked) (r.objective.title, r.weekPercent)],
             readingsDue: live.where((o) => o.status == 'active' && isReadingDue(o, now)).length, ended: _showTomorrow ? 0 : endedObjectives(_objectives, now).length),
         badges: badges,
@@ -1415,7 +1416,6 @@ class TodayViewState extends State<TodayView> {
         actions: aimed ??
             (widget.sync == null ? null : const DashTile(label: 'ACTIONS', value: '+ Ajouter', sub: 'une action à faire aujourd\'hui')),
         projects: kTodayNowEnabled ? projectTile : null,
-        onProgram: _openProgramSheet,
         // La tuile Routines est retirée (2026-11-03) : Journée parfaite dit ce qui manque
         // aujourd'hui, le lanceur (FAB) montre toutes les routines.
         // Le mode du moment : la sixième tuile de la grille (2026-12-12).
@@ -1433,21 +1433,17 @@ class TodayViewState extends State<TodayView> {
     ];
   }
 
-  /// Le programme tant qu'il reste un bloc ; ensuite, ou sans programme, ce qui a été fait aujourd'hui.
-  ProgramTile _programNow(DateTime now) {
-    final st = widget.logic.state;
-    final byId = {for (final a in st.activities) a.id: a};
-    final nowMin = widget.logic.livedNowMinNow;
-    final planned = programTile(_liveBlocks, nowMin, activities: byId) ??
-        const ProgramTile(value: 'Rien de prévu', sub: 'touche pour voir le programme et ajouter un bloc', strip: []);
-    if (_showTomorrow || programStillRuns(_liveBlocks, nowMin, activities: byId)) return planned;
-    final from = livedDayStart(now, widget.logic.dayStartMin);
-    final ids = {for (final s in st.sessions) if (!s.deleted && (s.endAt ?? now).isAfter(from)) s.activityId};
-    return programDoneTile([
-      for (final id in ids)
-        if (byId[id] case final a? when !isSleepName(a.name)) (a.name, livedMinutesOn(id, st.sessions, now, dayStartMin: widget.logic.dayStartMin)),
-    ], otherwise: planned);
-  }
+  Widget _dayFlow(DateTime now) => DayFlowCard(
+        flow: dayFlow(
+          projects: widget.logic.currentProjects,
+          activities: widget.logic.state.activities,
+          sessions: widget.logic.state.sessions,
+          blocks: _liveBlocks,
+          now: now,
+          dayStartMin: widget.logic.dayStartMin,
+        ),
+        onTap: _openProgramSheet,
+      );
 
   void _openBadges() {
     final bc = widget.badges;

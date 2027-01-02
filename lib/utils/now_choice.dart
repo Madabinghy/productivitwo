@@ -41,6 +41,23 @@ NowAction? findAction(String? id, Iterable<Project> projects, Iterable<Activity>
   return null;
 }
 
+List<NowAction> _aims(ScheduleBlock b, Iterable<Project> projects, Iterable<Activity> activities) =>
+    b.timeBlock != null ? const [] : [for (final id in b.targetActionIds) findAction(id, projects, activities)].nonNulls.toList();
+
+/// L'action visée par un bloc et pas encore faite.
+NowAction? openAim(ScheduleBlock b, Iterable<Project> projects, Iterable<Activity> activities) =>
+    _aims(b, projects, activities).where((x) => !x.action.done).firstOrNull;
+
+/// Un bloc posé pour des actions toutes déjà faites : il laisse la place à la suite.
+bool aimsDone(ScheduleBlock b, Iterable<Project> projects, Iterable<Activity> activities) {
+  final l = _aims(b, projects, activities);
+  return l.isNotEmpty && l.length >= b.targets.length && l.every((x) => x.action.done);
+}
+
+/// [blockOfNow], sans ceux dont l'action est déjà faite.
+ScheduleBlock? blockToDo(Iterable<ScheduleBlock> blocks, int nowMin, Iterable<Project> projects, Iterable<Activity> activities) =>
+    blockOfNow(blocks.where((b) => !aimsDone(b, projects, activities)), nowMin);
+
 class NowChoice {
   final NowKind kind;
   final String title;
@@ -116,16 +133,11 @@ NowChoice chooseNow({
   List<Activity> activities = const [],
   List<Project> projects = const [],
 }) {
-  List<NowAction> aims(ScheduleBlock b) => [for (final id in b.targetActionIds) findAction(id, projects, activities)].nonNulls.toList();
-  // Un bloc posé pour une action déjà faite laisse la place à la suite.
-  final b = blockOfNow(blocks.where((b) {
-    final l = b.timeBlock == null ? aims(b) : const <NowAction>[];
-    return l.isEmpty || l.length < b.targets.length || l.any((x) => !x.action.done);
-  }), nowMin);
+  final b = blockToDo(blocks, nowMin, projects, activities);
   if (b != null) {
     final s = blockStartMin(b), end = s + b.durationMin;
     final a = activities.where((x) => x.id == b.activityId && !x.deleted).firstOrNull;
-    final x = b.timeBlock != null ? null : aims(b).where((x) => !x.action.done).firstOrNull;
+    final x = openAim(b, projects, activities);
     final from = x?.project?.title ?? x?.owner?.name;
     final name = x != null ? x.action.title : b.title.trim().isEmpty ? a?.name ?? 'Bloc' : b.title.trim();
     return s <= nowMin

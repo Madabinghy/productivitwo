@@ -24,6 +24,8 @@ class DashboardTiles extends StatelessWidget {
   final Widget? modeTile;
   /// La carte de routine qui se soude, à la place de la tuile Badges (mobile) : avec le mode, juste sous [hero].
   final Widget? weld;
+  /// « Ma journée », sur toute la largeur, à la place de la tuile Programme (mobile).
+  final Widget? day;
   final DashTile? actions;
   final DashTile? projects;
   final VoidCallback? onProgram;
@@ -54,6 +56,7 @@ class DashboardTiles extends StatelessWidget {
     this.hero,
     this.modeTile,
     this.weld,
+    this.day,
     this.onActions,
     this.onProjects,
   });
@@ -86,28 +89,25 @@ class DashboardTiles extends StatelessWidget {
         ]),
       );
     }
+    final head = weld != null && modeTile != null;
     final cells = <Widget>[
-      if (weld != null) weld!,
-      if (weld != null && modeTile != null) modeTile!,
+      if (weld != null && !head) weld!,
       for (final t in tiles) _Tile(tile: t.$1, onTap: t.$2),
       if (weld == null && modeTile != null) modeTile!,
     ];
+    Widget pair(Widget a, Widget b) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kRowHeight),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]),
+          ),
+        );
     final rows = <Widget>[
       if (hero != null) hero!,
+      if (head) pair(weld!, modeTile!),
+      if (day != null) day!,
       for (var k = 0; k < cells.length; k += 2)
         // Une tuile seule en fin de grille prend toute la largeur.
-        k + 1 < cells.length
-            ? ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: kRowHeight),
-                child: IntrinsicHeight(
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(child: cells[k]),
-                    const SizedBox(width: 8),
-                    Expanded(child: cells[k + 1]),
-                  ]),
-                ),
-              )
-            : cells[k],
+        k + 1 < cells.length ? pair(cells[k], cells[k + 1]) : cells[k],
       if (projects != null) _Tile(tile: projects!, onTap: onProjects, wide: true),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
