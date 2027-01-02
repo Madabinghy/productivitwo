@@ -4,6 +4,7 @@ import 'package:productivitwo_v1/app_logic.dart';
 import 'package:productivitwo_v1/firestore_sync.dart';
 import 'package:productivitwo_v1/launcher_tab_store.dart';
 import 'package:productivitwo_v1/models.dart';
+import 'package:productivitwo_v1/routines_mode_store.dart';
 import 'package:productivitwo_v1/widgets/routine_launcher_sheet.dart';
 import 'package:productivitwo_v1/widgets/today_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -139,5 +140,14 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('la page'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  test('le côté choisi est gardé après une relance', () async {
+    await RoutinesModeStore.load();
+    expect(RoutinesModeStore.on, isFalse);
+    await RoutinesModeStore.save(true);
+    RoutinesModeStore.on = false; // l'app redémarre
+    await RoutinesModeStore.load();
+    expect(RoutinesModeStore.on, isTrue);
   });
 }
