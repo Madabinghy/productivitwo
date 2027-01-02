@@ -480,7 +480,6 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     final cur = RunSessionStore.current;
     if (cur != null && cur.kind == kSniperKind && cur.prepared) RunSessionStore.clear();
     setState(_resetSelection);
-    ScaffoldMessenger.maybeOf(context)?.showClosingSnackBar(const SnackBar(content: Text('Sniper abandonné · l’ordre conseillé est revenu'), duration: Duration(seconds: 3)));
   }
 
   /// Garde le viseur tel quel, sans rien lancer. Faux quand une autre session en attente
@@ -655,10 +654,6 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     if (!_away && _phase == _Phase.shot && _startedAt != null && _index < _aimed.length) {
       _away = true;
       _persist(away: true);
-      final messenger = _messenger, text = _awayText;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (messenger != null && messenger.mounted) messenger.showClosingSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 4)));
-      });
     }
     if (!_away) {
       if (_startedAt != null) CoupAlarm.cancel();
@@ -672,13 +667,9 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     if (_phase == _Phase.aim && !_loading && (_touched || _prepared)) {
       if (_plan.aimed.isEmpty) {
         if (RunSessionStore.current?.prepared ?? false) RunSessionStore.clear();
-      } else if (_persistPrepared()) {
-        final messenger = _messenger, n = _plan.aimed.length;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (messenger != null && messenger.mounted) {
-            messenger.showClosingSnackBar(SnackBar(content: Text('Sniper prêt · $n cible${n > 1 ? 's' : ''} · il t’attend sur Aujourd’hui'), duration: const Duration(seconds: 3)));
-          }
-        });
+      } else {
+        // Sans message : il cacherait le bouton Sniper, qui montre déjà ses cibles prêtes.
+        _persistPrepared();
       }
     }
     WakelockPlus.disable().catchError((_) {});
@@ -750,6 +741,7 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
     return left < 0 ? -left : 0;
   }
 
+  /// « ◎ Touché » : titre lu par `AppDelegate`, qui n'affiche pas la bannière quand l'app est ouverte.
   void _arm(SniperTarget t) => CoupAlarm.schedule(logic, endsAt: _endsAt!, title: '◎ Touché', body: '${t.title} · ${t.minutes} min pile');
 
   String? _chronoActivity(SniperTarget t) {
@@ -1914,20 +1906,9 @@ class _SniperScreenState extends State<SniperScreen> with SingleTickerProviderSt
   void _goAway() {
     _away = true;
     _persist(away: true);
-    ScaffoldMessenger.maybeOf(context)?.showClosingSnackBar(SnackBar(content: Text(_awayText), duration: const Duration(seconds: 4)));
     Navigator.of(context).pop();
   }
 
-  String get _awayText => _endsAt == null ? 'Sniper en attente · reprends-le depuis Aujourd’hui' : 'Le minuteur continue · l’alarme sonnera à la fin';
-
-  /// Gardé pour le message affiché quand la feuille se referme pendant un tir.
-  ScaffoldMessengerState? _messenger;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _messenger = ScaffoldMessenger.maybeOf(context);
-  }
 
   /// L'impact : une seconde et demie après « Suivant », puis le tir suivant (ou le bilan).
   Widget _impactView() {

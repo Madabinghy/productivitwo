@@ -366,10 +366,9 @@ void main() {
     expect(RunSessionStore.current, isNull);
     expect(find.text('SNIPER PRÊT'), findsNothing);
     expect(find.textContaining('2 cibles', findRichText: true), findsWidgets);
-    // Le message « Sniper abandonné » se referme tout seul.
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pump(const Duration(seconds: 1));
     await close(tester);
+    // Aucun message ne cache le bouton Sniper.
+    expect(find.byType(SnackBar), findsNothing);
     expect(RunSessionStore.current, isNull);
   });
 
