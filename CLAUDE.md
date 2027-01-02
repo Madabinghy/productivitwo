@@ -3494,7 +3494,8 @@ cartes sur un écran, sans ligne de titre (`widgets/today_focus_cards.dart`) : *
 soude à droite, `WeldCardTile(faceOnly:)`, Commencer / Arrêter · Autre · « Ensuite 14:00 · … »), **Aujourd'hui** en trois chiffres (`TodayFiguresCard` : temps
 fait = programme, actions faites, routines à faire ; `dayFigures`) et **7 jours** (`WeekHoursHero(compact: true)`, la semaine en sept petites jauges).
 Sniper = bouton rond en bas à droite avec sa vraie lunette (`SniperModeTile(fab: true)`) ; la droite des sept jauges lui reste libre. Discipline, Objectifs,
-Badges et Parole n'ont plus de tuile ici. Les cartes passagères restent dessous. La bande du chrono et le petit ■ ne s'affichent pas dans Aujourd'hui
+Badges et Parole n'ont plus de tuile ici. Fermer le Sniper n'affiche AUCUN message (il cacherait ce bouton) et, app ouverte, la fin d'un
+tir sonne sans bannière (`AppDelegate`, titre « ◎ Touché »). Les cartes passagères restent dessous. La bande du chrono et le petit ■ ne s'affichent pas dans Aujourd'hui
 (`showsNowCard`, la carte dit et arrête) ; pendant Le minimum, la date et la bande reviennent. Ne pas y remettre de liste d'activités.
 Tests : `test/today_focus_cards_test.dart`.
 

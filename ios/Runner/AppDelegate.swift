@@ -38,6 +38,20 @@ import alarm
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  // App ouverte : la fin d'un tir du Sniper sonne sans bannière, elle cacherait
+  // l'effet à l'écran. App fermée ou en veille, la notification reste affichée.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if notification.request.content.title.hasPrefix("◎ Touché") {
+      completionHandler([.sound])
+      return
+    }
+    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
