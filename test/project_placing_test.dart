@@ -75,13 +75,20 @@ void main() {
     const w = DayWindow(480, 1320);
     final blocks = [block('a', '10:00', 30), block('b', '12:00', 60)];
     List<(int, int)> gaps(int from, {String? moving}) => [for (final g in placingGaps(blocks, w, fromMin: from, moving: moving)) (g.startMin, g.endMin)];
-    expect(gaps(0), [(480, 600), (630, 720), (780, 1440)]);
-    expect(gaps(0, moving: 'a'), [(480, 720), (780, 1440)]);
+    expect(gaps(0), [(300, 600), (630, 720), (780, 1440)]);
+    expect(gaps(0, moving: 'a'), [(300, 720), (780, 1440)]);
     expect(gaps(604), [(630, 720), (780, 1440)]);
     expect(gaps(1441), isEmpty);
     expect(firstStart(placingGaps(blocks, w, fromMin: 604), 120, w), 780);
     expect(firstStart(placingGaps(blocks, w, fromMin: 1310), 45, w), 1320);
     expect(firstStart(placingGaps(blocks, w, fromMin: 1420), 45, w), isNull);
+    // Journée vide qui commence à 4 h 30 : 9 h, pas 4 h 30 ; plus tôt seulement si la suite est pleine.
+    const tot = DayWindow(270, 1320);
+    expect(firstStart(placingGaps(const [], tot), 45, tot), 540);
+    expect(firstStart(placingGaps([block('x', '08:30', 900)], tot), 45, tot), 465);
+    // L'heure voulue est prise : la plus proche.
+    expect(nearestStart(placingGaps(blocks, w), 45, 610), 630);
+    expect(nearestStart(placingGaps(blocks, w), 45, 1000), 1000);
   });
 
   test('le bloc porte l\'activité de temps du projet, la copie garde tout', () {
@@ -158,12 +165,46 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('placing-day-Demain')));
     await t.pumpAndSettle();
-    expect(find.text('Placer demain à 08:30'), findsOneWidget);
+    expect(find.text('Placer demain à 09:00'), findsOneWidget);
     await capture(t, key, 'placer-2');
-    await t.tap(find.byKey(const ValueKey('placing-gap-780')));
+    // Glisser le bloc : 46 px par heure. Deux heures et demie plus bas, c'est dans « Manger » : juste avant ou après.
+    final bloc = find.byKey(const ValueKey('placing-block'));
+    Future<void> drag(double hours) async {
+      final g = await t.startGesture(t.getCenter(bloc));
+      await g.moveBy(const Offset(0, 20));
+      for (var i = 0; i < 8; i++) {
+        await g.moveBy(Offset(0, hours * 46 / 8));
+      }
+      await g.up();
+      await t.pumpAndSettle();
+    }
+
+    await drag(1);
+    expect(find.text('Placer demain à 10:00'), findsOneWidget);
+    await drag(1.5);
+    expect(find.text('Placer demain à 11:15'), findsOneWidget);
+    // Toucher une heure libre.
+    await t.tapAt(t.getTopLeft(bloc) + const Offset(40, 46 * 2 + 4));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('placing-later')));
-    await t.pumpAndSettle();
+    expect(find.text('Placer demain à 13:15'), findsOneWidget);
+    // Choisir l'heure directement : 12:20 est pris.
+    Future<void> type(String h, String m) async {
+      await t.tap(find.byKey(const ValueKey('placing-time')));
+      await t.pumpAndSettle();
+      await t.tap(find.byIcon(Icons.keyboard_outlined));
+      await t.pumpAndSettle();
+      final f = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+      await t.enterText(f.first, h);
+      await t.enterText(f.last, m);
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+    }
+
+    await type('12', '20');
+    expect(find.text('12:20 n\'est pas libre : 13:00 est au plus près.'), findsOneWidget);
+    await type('13', '15');
+    expect(find.text('13:15 → 14:00'), findsOneWidget);
+    await capture(t, key, 'placer-2b');
     await t.tap(go);
     await t.pumpAndSettle();
     expect(find.text('Demain à 13:15 · 45 min'), findsOneWidget);
@@ -205,7 +246,7 @@ void main() {
     expect(log, [
       'ajoute $y1 13:15 45 Publier mon app',
       'déplace $y1 13:15 60',
-      'ajoute $y2 08:00 60 Publier mon app',
+      'ajoute $y2 09:00 60 Publier mon app',
       'skipped $y1 déplacé',
       'deleted $y2',
       'pending $y1',

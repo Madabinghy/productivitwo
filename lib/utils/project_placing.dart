@@ -70,10 +70,18 @@ String placedLabel(PlacedBlock p, DateTime today, int nowMin) {
   return p.day == today ? _cap(at) : '${_cap(dayWord(p.day, today))} $at';
 }
 
-/// Les trous d'un jour, du début de la journée active à minuit. [fromMin] : aujourd'hui, rien avant maintenant.
+/// Avant 9 h, on ne propose pas de soi-même (à lui de choisir plus tôt s'il veut).
+const kPlacingFromMin = 9 * 60;
+const _kEarliest = 5 * 60;
+
+/// Le début de la journée montrée : celui de la journée active, 5 h au plus tard.
+int placingDayStart(DayWindow w) => w.startMin < _kEarliest ? w.startMin : _kEarliest;
+
+/// Les trous d'un jour, jusqu'à minuit. [fromMin] : aujourd'hui, rien avant maintenant.
 /// [moving] = le bloc qu'on change : sa place compte comme libre.
 List<PlanGap> placingGaps(List<ScheduleBlock> blocks, DayWindow w, {int fromMin = 0, String? moving}) {
-  final from = snapUp(fromMin > w.startMin ? fromMin : w.startMin);
+  final day = placingDayStart(w);
+  final from = snapUp(fromMin > day ? fromMin : day);
   if (from >= _midnight) return const [];
   return [
     for (final g in freeGaps([for (final b in blocks) if (b.id != moving) b], DayWindow(from, _midnight)))
@@ -81,14 +89,26 @@ List<PlanGap> placingGaps(List<ScheduleBlock> blocks, DayWindow w, {int fromMin 
   ];
 }
 
-/// Le premier trou où [dur] tient : dans la journée active d'abord, sinon le soir. Null = plus de place ce jour-là.
-int? firstStart(List<PlanGap> gaps, int dur, DayWindow w) {
-  for (final end in [w.endMin, _midnight]) {
-    for (final g in gaps) {
-      if (g.startMin + dur <= g.endMin && g.startMin + dur <= end) return g.startMin;
-    }
+/// L'heure libre la plus proche de [wanted] où [dur] tient. Null = plus de place.
+int? nearestStart(List<PlanGap> gaps, int dur, int wanted) {
+  int? best;
+  for (final g in gaps) {
+    if (g.minutes < dur) continue;
+    final s = wanted.clamp(g.startMin, g.endMin - dur);
+    if (best == null || (s - wanted).abs() < (best - wanted).abs()) best = s;
   }
-  return null;
+  return best;
+}
+
+/// L'heure proposée : dans la journée active, à partir de 9 h ; sinon plus tôt le matin, sinon le soir.
+int? firstStart(List<PlanGap> gaps, int dur, DayWindow w) {
+  List<PlanGap> within(int from, int to) => [
+        for (final g in gaps)
+          if (g.endMin > from && g.startMin < to) PlanGap(g.startMin < from ? from : g.startMin, g.endMin > to ? to : g.endMin),
+      ];
+  return nearestStart(within(kPlacingFromMin, w.endMin), dur, kPlacingFromMin) ??
+      nearestStart(within(w.startMin, w.endMin), dur, kPlacingFromMin) ??
+      nearestStart(gaps, dur, w.endMin);
 }
 
 /// Le bloc posé : il vise le projet entier, et porte son activité de temps pour que le chrono parte sans question.

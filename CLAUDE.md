@@ -2224,7 +2224,8 @@ mot mal compris) : dates dépassées, un projet à la fois (je le reprends = dat
 **Placer le projet en cours dans une journée** (2027-01-02, maquette validée) : Projets dit quoi faire, UNE ligne de la grande carte dit quand
 (`PlacingLine`, `project-placing` : « Pas encore placé · Placer », puis « Demain à 10:30 · 45 min · Changer »). Le programme entier n'est PAS recopié dans
 Projets (doublon, choix assumé), et les prochains projets n'ont pas la ligne. Feuille « Quand ? » (`widgets/project_placing_sheet.dart`) : aujourd'hui ·
-demain · lundi · une date (60 jours), durée, la journée et ses trous, le premier déjà choisi ; aujourd'hui plein = demain proposé. Le bloc vise le projet
+demain · lundi · une date (60 jours), durée, et TOUTE la journée heure par heure, même vide (retour user) : glisser le bloc,
+toucher une heure libre, ou « Choisir l'heure » ; heure prise = la plus proche, et on le dit. Proposition : 9 h ou après, jamais 4 h 30 ; aujourd'hui plein = demain. Le bloc vise le projet
 entier, avec son activité de temps (`projectBlock`) ; l'écriture suit l'affichage, « Annuler ». Un rendez-vous, une séance, un bloc commencé ne se changent pas
 d'ici. Pur : `utils/project_placing.dart`. Tests : `test/project_placing_test.dart` (`PlacingIo`).
 
