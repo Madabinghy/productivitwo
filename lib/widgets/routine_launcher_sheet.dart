@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:productivitwo_v1/app_font.dart';
@@ -18,61 +19,12 @@ import 'package:productivitwo_v1/widgets/task_schedule.dart' show toggleRoutineT
 import 'package:productivitwo_v1/widgets/moment_card.dart' show showMomentActions, MomentAction;
 import 'package:productivitwo_v1/widgets/undo_snack.dart';
 
-/// Lanceur de routines du FAB (maquette validée 2026-10-30) : rangé par
-/// domaine, ce qui reste à faire d'abord, « Faites · n » replié en bas.
-/// Une ligne = l'anneau (compte) qui ouvre le compteur, le nom (fiche), et
-/// au plus UN lanceur (▶ activité liée, sinon ⏱ minuteur). Le reste (−, +,
-/// chrono, minuteur, programme, réglages) vit dans le compteur.
-Future<void> showRoutineLauncher(
-  BuildContext context, {
-  required AppLogic logic,
-  required FirestoreSync sync,
-  required VoidCallback onNew,
-  required void Function(Activity linked) onChrono,
-  required void Function(Activity routine) onTimer,
-  VoidCallback? onChanged,
-  VoidCallback? onPlan,
-}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (ctx) => DraggableScrollableSheet(
-      initialChildSize: .7,
-      maxChildSize: .94,
-      minChildSize: .3,
-      expand: false,
-      builder: (_, scroll) => RoutineLauncher(
-        logic: logic,
-        sync: sync,
-        scroll: scroll,
-        onNew: () {
-          Navigator.pop(ctx);
-          onNew();
-        },
-        onChrono: (a) {
-          Navigator.pop(ctx);
-          onChrono(a);
-        },
-        onTimer: (r) {
-          Navigator.pop(ctx);
-          onTimer(r);
-        },
-        onChanged: onChanged,
-        onPlan: onPlan == null
-            ? null
-            : () {
-                Navigator.pop(ctx);
-                onPlan();
-              },
-      ),
-    ),
-  );
-}
-
 /// L'ambre des jours ratés qu'on rattrape.
 const _kCatchUp = Color(0xFFFFB866);
 
+/// La liste des routines : rangée par domaine, ce qui reste à faire d'abord. Depuis le 2027-01-02 elle prend la
+/// place de la page Aujourd'hui (`TodaySwitch`) au lieu de s'ouvrir en feuille : lancer un chrono ou un minuteur
+/// ne quitte pas la liste, le temps se lit sur la ligne. Tap = le compteur, appui long = les gestes rares.
 class RoutineLauncher extends StatefulWidget {
   final AppLogic logic;
   final FirestoreSync sync;
@@ -83,6 +35,15 @@ class RoutineLauncher extends StatefulWidget {
   final VoidCallback? onChanged;
   /// « Planifier ma journée » (2026-11-04) : son lanceur ouvre la planification.
   final VoidCallback? onPlan;
+  /// Minuteur en cours et sa routine : le temps qui reste se lit sur sa ligne.
+  final DateTime? countdownEndsAt;
+  final String? countdownRoutineId;
+  /// ■ de la ligne dont le chrono tourne.
+  final VoidCallback? onStop;
+  /// Tout est fait : « Revenir à Aujourd'hui ».
+  final VoidCallback? onBack;
+  /// De la place en bas pour les boutons flottants.
+  final double bottomPadding;
   const RoutineLauncher({
     super.key,
     required this.logic,
@@ -93,10 +54,36 @@ class RoutineLauncher extends StatefulWidget {
     required this.onTimer,
     this.onChanged,
     this.onPlan,
+    this.countdownEndsAt,
+    this.countdownRoutineId,
+    this.onStop,
+    this.onBack,
+    this.bottomPadding = 32,
   });
+
+  /// Routines encore à faire (le nombre de « Focus ») sur celles du jour.
+  static ({int left, int total}) countOf(AppLogic logic) {
+    final day = _routineDayOf(logic);
+    final live = day.slots.where((s) => !day.dismissed.contains(s.id));
+    return (left: live.where((s) => !s.reached).length, total: day.slots.length);
+  }
 
   @override
   State<RoutineLauncher> createState() => _RoutineLauncherState();
+}
+
+RoutineDay _routineDayOf(AppLogic logic) {
+  final ymd = logic.livedYmdNow;
+  return buildRoutineDay(
+    activities: logic.state.activeActivities,
+    hits: logic.state.habitHits,
+    now: DateTime.now(),
+    pushed: logic.routinePushed(ymd),
+    deferred: logic.state.nowSkippedByYmd[ymd] ?? const [],
+    dismissed: logic.nowDoneSet(ymd),
+    dayStartMin: logic.dayStartMin,
+    moments: logic.moments,
+  );
 }
 
 class _RoutineLauncherState extends State<RoutineLauncher> {
@@ -130,18 +117,24 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
     super.dispose();
   }
 
-  RoutineDay _day() {
-    final ymd = logic.livedYmdNow;
-    return buildRoutineDay(
-      activities: logic.state.activeActivities,
-      hits: logic.state.habitHits,
-      now: DateTime.now(),
-      pushed: logic.routinePushed(ymd),
-      deferred: logic.state.nowSkippedByYmd[ymd] ?? const [],
-      dismissed: logic.nowDoneSet(ymd),
-      dayStartMin: logic.dayStartMin,
-      moments: logic.moments,
-    );
+  RoutineDay _day() => _routineDayOf(logic);
+
+  /// Routines qui viennent d'être tenues : leur ligne montre son ✓ un instant, puis se replie.
+  final _leaving = <String>{};
+  Set<String>? _lastTodo;
+
+  void _noteLeaving(RoutineDay day) {
+    // Page cachée : ce qui s'est fait ailleurs ne s'anime pas au retour.
+    if (!TickerMode.of(context) || MediaQuery.disableAnimationsOf(context)) {
+      _leaving.clear();
+      _lastTodo = null;
+      return;
+    }
+    final todo = {for (final s in day.slots) if (!s.reached && !day.dismissed.contains(s.id)) s.id};
+    final held = {for (final s in day.slots) if (s.reached && !day.dismissed.contains(s.id)) s.id};
+    _leaving.addAll((_lastTodo ?? const <String>{}).intersection(held));
+    _leaving.removeWhere((id) => !held.contains(id));
+    _lastTodo = todo;
   }
 
   void _changed() {
@@ -160,6 +153,7 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final day = _day();
+    _noteLeaving(day);
     final all = day.countAll;
     final q = _search.text.trim().toLowerCase();
     bool match(RoutineSlot s) => q.isEmpty || s.activity.name.toLowerCase().contains(q);
@@ -169,10 +163,10 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
     final nowLeft = day.of(day.current.key).where((s) => !s.reached && !day.dismissed.contains(s.id)).length;
     // Une recherche cherche dans toutes, comme dans Tout.
     final focusing = _focus && q.isEmpty;
-    final shown = focusing ? todo : [...todo, ...done];
+    final shown = focusing ? slots.where((s) => todo.contains(s) || _leaving.contains(s.id)).toList() : [...todo, ...done];
     // Sur 7 jours (2026-11-19) : tenues ce soir mais demain demandera quelque chose (prendre de l'avance),
     // et celles que l'avance couvre encore (repliées sur une ligne).
-    final live = done.where((s) => !day.dismissed.contains(s.id)).toList();
+    final live = done.where((s) => !day.dismissed.contains(s.id) && !(focusing && _leaving.contains(s.id))).toList();
     // Rattrapables (2026-11-19) : tenues ce soir, un jour raté attend encore. Le rattrapage passe avant l'avance.
     final catching = live.where((s) => s.todo.cover?.canCatchUp ?? false).toList();
     final ahead = live.where((s) => (s.todo.cover?.canGetAhead ?? false) && !(s.todo.cover?.canCatchUp ?? false)).toList();
@@ -203,7 +197,7 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
 
     return ListView(
       controller: widget.scroll,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      padding: EdgeInsets.fromLTRB(16, 4, 16, widget.bottomPadding),
       children: [
         Row(children: [
           const Expanded(child: Text('Routines', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900))),
@@ -269,12 +263,21 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
         if (focusing && todo.isEmpty && done.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
-            child: Row(children: [
-              Expanded(
-                child: Text('Tout est fait pour aujourd\'hui.',
-                    style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSurface.withValues(alpha: .7))),
-              ),
-              TextButton(onPressed: () => setState(() => _focus = false), child: const Text('Voir toutes les routines')),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Tout est fait pour aujourd\'hui.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+              if (all.done > 0)
+                Text('${all.done} routine${all.done > 1 ? 's tenues' : ' tenue'}',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onSurface.withValues(alpha: .6))),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if (widget.onBack != null)
+                  FilledButton(
+                    key: const ValueKey('launcher-back'),
+                    onPressed: widget.onBack,
+                    child: const Text('Revenir à Aujourd\'hui'),
+                  ),
+                TextButton(onPressed: () => setState(() => _focus = false), child: const Text('Voir toutes les routines')),
+              ]),
             ]),
           ),
         for (final g in byDomain(shown)) ...[
@@ -291,7 +294,17 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cs.onSurface.withValues(alpha: .45))),
             ),
           ]),
-          for (final s in g.slots) _row(cs, day, s),
+          for (final s in g.slots)
+            if (focusing && _leaving.contains(s.id))
+              _LeavingRow(
+                key: ValueKey('launcher-leaving-${s.id}'),
+                onGone: () {
+                  if (mounted) setState(() => _leaving.remove(s.id));
+                },
+                child: _row(cs, day, s),
+              )
+            else
+              _row(cs, day, s),
         ],
         if (focusing && catching.isNotEmpty) ...[
           Padding(
@@ -501,6 +514,10 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
     final linked = _linkedOf(a);
     final hasTimer = (a.timerMin ?? 0) > 0;
     final plan = widget.onPlan != null && isPlanRoutine(a);
+    // Le chrono tourne pour elle : son minuteur, ou l'activité qu'elle lie.
+    final open = widget.onStop == null ? null : logic.runningActivity();
+    final timed = widget.countdownEndsAt != null && widget.countdownRoutineId == a.id;
+    final running = open != null && (timed || (widget.countdownEndsAt == null && (open.id == a.id || open.id == linked?.id)));
     final streak = a.habitFreq == HabitFreq.daily ? logic.habitCurrentStreak(a.id) : 0;
     final dc = _colorOf(a);
     final target = t.dayTarget ?? t.weekTarget;
@@ -555,10 +572,12 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
                         fontSize: 15, fontWeight: FontWeight.w800, height: 1.2, color: done && !more ? cs.onSurface.withValues(alpha: .6) : null)),
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text.rich(TextSpan(children: infos),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.3, color: muted)),
+                  child: running
+                      ? _RunningTime(key: ValueKey('launcher-time-${a.id}'), logic: logic, endsAt: timed ? widget.countdownEndsAt : null, color: dc)
+                      : Text.rich(TextSpan(children: infos),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.3, color: muted)),
                 ),
                 if (cover != null && !dismissed)
                   Padding(
@@ -576,7 +595,27 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
               ]),
             ),
           ),
-          if ((!done || more) && !dismissed && (plan || linked != null || hasTimer)) ...[
+          if (running) ...[
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Arrêter le chrono',
+              child: Material(
+                color: dc,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  key: ValueKey('launcher-stop-${a.id}'),
+                  onTap: widget.onStop,
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: Icon(Icons.stop_rounded,
+                        size: 20, color: ThemeData.estimateBrightnessForColor(dc) == Brightness.dark ? Colors.white : const Color(0xFF0D1A12)),
+                  ),
+                ),
+              ),
+            ),
+          ] else if ((!done || more) && !dismissed && (plan || linked != null || hasTimer)) ...[
             const SizedBox(width: 6),
             Tooltip(
               // Une durée réglée passe devant le chrono sans fin : le minuteur à cette durée (2026-11-19).
@@ -861,4 +900,75 @@ class _RoutineLauncherState extends State<RoutineLauncher> {
     );
     if (mounted) setState(() {});
   }
+}
+
+/// Le temps du chrono en cours, sur la ligne de sa routine.
+class _RunningTime extends StatefulWidget {
+  final AppLogic logic;
+  final DateTime? endsAt;
+  final Color color;
+  const _RunningTime({super.key, required this.logic, required this.endsAt, required this.color});
+
+  @override
+  State<_RunningTime> createState() => _RunningTimeState();
+}
+
+class _RunningTimeState extends State<_RunningTime> {
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && TickerMode.of(context)) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final start = widget.logic.state.sessions.where((s) => s.endAt == null).lastOrNull?.startAt;
+    var d = widget.endsAt?.difference(now) ?? (start == null ? Duration.zero : now.difference(start));
+    if (d.isNegative) d = Duration.zero;
+    final sec = (d.inSeconds % 60).toString().padLeft(2, '0');
+    final t = d.inHours > 0 ? '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')}:$sec' : '${d.inMinutes}:$sec';
+    return Text(widget.endsAt != null ? 'encore $t' : 'en cours · $t',
+        style: TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w900, height: 1.3, color: widget.color, fontFeatures: const [FontFeature.tabularFigures()]));
+  }
+}
+
+/// Une ligne tenue : elle reste 1,1 s avec son ✓, puis se replie.
+class _LeavingRow extends StatefulWidget {
+  final VoidCallback onGone;
+  final Widget child;
+  const _LeavingRow({super.key, required this.onGone, required this.child});
+
+  @override
+  State<_LeavingRow> createState() => _LeavingRowState();
+}
+
+class _LeavingRowState extends State<_LeavingRow> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed) widget.onGone();
+    })
+    ..forward();
+  late final _out = Tween(begin: 1.0, end: 0.0).animate(CurvedAnimation(parent: _c, curve: const Interval(.78, 1, curve: Curves.easeInOut)));
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SizeTransition(sizeFactor: _out, child: FadeTransition(opacity: _out, child: widget.child));
 }

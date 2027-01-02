@@ -135,6 +135,7 @@ import 'package:productivitwo_v1/gold_engine.dart';
 import 'package:productivitwo_v1/widgets/orion_screen.dart';
 import 'package:productivitwo_v1/widgets/habit_count_sheet.dart';
 import 'package:productivitwo_v1/widgets/proposals_sheet.dart';
+import 'package:productivitwo_v1/widgets/today_switch.dart';
 import 'package:productivitwo_v1/widgets/today_view.dart';
 import 'package:productivitwo_v1/web/assistant_engine.dart';
 import 'package:productivitwo_v1/web/assistant_widget.dart';
@@ -2038,7 +2039,10 @@ class _AppRootState extends State<AppRoot>
   // « vers Maintenant » atterrit ici, carte MAINTENANT en tête.
   final _todayKey = GlobalKey<TodayViewState>();
   final _lifeKey = GlobalKey<LifeViewState>();
+  /// Aujourd'hui montre la liste des routines à la place de la page (2027-01-02, `TodaySwitch`).
+  bool _routinesMode = false;
   _Tab _goNowTab() {
+    _routinesMode = false;
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _todayKey.currentState?.scrollToTop());
     return _Tab.aujourdhui;
@@ -3177,6 +3181,9 @@ class _AppRootState extends State<AppRoot>
           _countdownTotalSec = int.tryParse(a.payload ?? '') ??
               a.dateTime.difference(now).inSeconds;
           _countdownActivityName = running.name;
+          final p = a.payload ?? '';
+          final i = p.indexOf('|r:');
+          _countdownRoutineId = i < 0 ? null : p.substring(i + 3);
         });
       }
     } catch (_) {}
@@ -4138,7 +4145,12 @@ class _AppRootState extends State<AppRoot>
             },
           )),
           // Onglet Aujourd'hui : programme du jour + planif du lendemain.
-          _TabFreeze(active: active == 2, child: TodayView(
+          _TabFreeze(active: active == 2, child: TodaySwitch(
+            routines: _routinesMode,
+            onChanged: (v) => setState(() => _routinesMode = v),
+            count: () => RoutineLauncher.countOf(logic),
+            routinesPage: _routinesPage(context),
+            today: _TabFreeze(active: active == 2 && !_routinesMode, child: TodayView(
             onOpenCoach: _openCoachSpace,
             key: _todayKey,
             logic: logic,
@@ -4148,7 +4160,7 @@ class _AppRootState extends State<AppRoot>
             onOpenSource: _openBlockSource,
             // L'auto-scroll « maintenant » attend la 1ʳᵉ ouverture VISIBLE
             // (l'IndexedStack construit l'onglet dès le lancement).
-            visible: _tab == _Tab.aujourdhui,
+            visible: _tab == _Tab.aujourdhui && !_routinesMode,
             // Carte MAINTENANT en tête (handoff iOS 2026-09, PR 1).
             focusProject: _focusProject,
             focusTask: _focusTask,
@@ -4178,7 +4190,7 @@ class _AppRootState extends State<AppRoot>
               logic.stopActive(notify: false);
               setState(() {});
             },
-            onOpenRoutines: () => _showRoutinesSheet(context),
+            onOpenRoutines: () => _showRoutines(),
             onOpenActivities: () => _showLaunchActivitySheet(context),
             onOpenGoal: (h, g) => _showLaunchActivitySheet(context, goal: (hours: h, priority: g)),
             onOpenActions: () => setState(() => _tab = _visibleTabs.contains(_Tab.projets) ? _Tab.projets : _Tab.actions),
@@ -4211,7 +4223,7 @@ class _AppRootState extends State<AppRoot>
                 _focusTask = null;
               });
             },
-          )),
+          )))),
           // Onglet « Actions » (index 3) : liste GTD par projet + contexte du
           // moment — remplace « Projets » quand le Gantt est en retrait.
           _TabFreeze(active: active == 3, child: ActionsView(logic: logic)),
@@ -4600,9 +4612,11 @@ class _AppRootState extends State<AppRoot>
         FloatingActionButton(
           heroTag: 'fab_now_routine',
           mini: true,
-          tooltip: 'Lancer une routine',
-          onPressed: () => _showRoutinesSheet(context),
-          child: const Icon(Icons.repeat_rounded),
+          tooltip: _onRoutines ? 'Revenir à Aujourd\'hui' : 'Mes routines',
+          foregroundColor: _onRoutines ? Colors.white : null,
+          backgroundColor: _onRoutines ? const Color(0xFF1B8A64) : null,
+          onPressed: _onRoutines ? () => setState(() => _routinesMode = false) : _showRoutines,
+          child: Icon(_onRoutines ? Icons.gps_fixed : Icons.repeat_rounded),
         ),
         const SizedBox(width: 10),
           ]),
@@ -4638,7 +4652,8 @@ class _AppRootState extends State<AppRoot>
 
   /// Lance le minuteur d'une routine : démarre l'activité liée + le décompte
   /// (l'anneau s'affiche), et la routine sera cochée à la fin (voir _onAlarmRing).
-  void _startRoutineTimer(Activity r) {
+  /// [stay] : lancé depuis la liste des routines, on y reste.
+  void _startRoutineTimer(Activity r, {bool stay = false}) {
     final linkedId = (r.linkedActivityId ?? '').trim();
     final linked = linkedId.isEmpty
         ? null
@@ -4650,7 +4665,9 @@ class _AppRootState extends State<AppRoot>
     final target = linked ?? r;
     logic.start(target.id);
     _startCountdown(minutes, target.name, routineId: r.id);
-    setState(() => _tab = _goNowTab());
+    setState(() {
+      if (!stay) _tab = _goNowTab();
+    });
   }
 
   /// ▶ sur une routine sans activité liée : « Où tracer le temps ? » — les
@@ -4748,29 +4765,39 @@ class _AppRootState extends State<AppRoot>
     );
   }
 
-  /// Mini-menu d'actions au tap d'une routine dans le lanceur (FAB).
-  /// Lanceur de routines (FAB) : `widgets/routine_launcher_sheet.dart`.
-  void _showRoutinesSheet(BuildContext context) {
-    showRoutineLauncher(
-      context,
-      logic: logic,
-      sync: _sync,
-      onNew: () async {
-        await _createRoutineFromNow(context);
-        if (mounted) setState(() {});
-      },
-      onChrono: (linked) {
-        logic.start(linked.id);
-        logic.rev.value++;
-        setState(() => _tab = _goNowTab());
-      },
-      onTimer: _startRoutineTimer,
-      onChanged: () {
-        if (mounted) setState(() {});
-      },
-      onPlan: () => showPlanScreen(context, logic, badges: _badges),
-    );
-  }
+  bool get _onRoutines => _tab == _Tab.aujourdhui && _routinesMode;
+
+  /// Le bouton flottant des routines : leur liste prend la place d'Aujourd'hui.
+  void _showRoutines() => setState(() {
+        _tab = _Tab.aujourdhui;
+        _routinesMode = true;
+      });
+
+  Widget _routinesPage(BuildContext context) => RoutineLauncher(
+        logic: logic,
+        sync: _sync,
+        bottomPadding: 120,
+        countdownEndsAt: _countdownEndsAt,
+        countdownRoutineId: _countdownRoutineId,
+        onStop: _stopFromFab,
+        onBack: () => setState(() => _routinesMode = false),
+        onNew: () async {
+          await _createRoutineFromNow(context);
+          if (mounted) setState(() {});
+        },
+        onChrono: (linked) {
+          // Un minuteur lancé pour une autre routine ne doit pas sonner sur ce chrono.
+          if (_countdownEndsAt != null) _cancelCountdown();
+          logic.start(linked.id);
+          logic.rev.value++;
+          setState(() {});
+        },
+        onTimer: (r) => _startRoutineTimer(r, stay: true),
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
+        onPlan: () => showPlanScreen(context, logic, badges: _badges),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -5114,7 +5141,11 @@ class _AppRootState extends State<AppRoot>
             : 0,
         onTap: (i) {
           final tapped = _visibleTabs[i];
-          setState(() => _tab = tapped);
+          setState(() {
+            // Retoucher Aujourd'hui depuis la liste des routines = revenir à la page.
+            if (tapped == _Tab.aujourdhui && _tab == tapped) _routinesMode = false;
+            _tab = tapped;
+          });
         },
         type: BottomNavigationBarType.fixed,
         // 5 onglets (Maintenant fusionné dans Aujourd'hui) : les libellés
